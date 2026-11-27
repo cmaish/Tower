@@ -36,8 +36,13 @@ export class Input {
     if (!this.enabled) return;
     e.preventDefault();
     this.canvas.setPointerCapture?.(e.pointerId);
+    this.fling = null;
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: e.button, type: e.pointerType, moved: 0, t: performance.now() });
-    if (this.pointers.size === 2) this.lastPinch = this.pinchState();
+    if (this.pointers.size === 2) {
+      this.lastPinch = this.pinchState();
+      this.twist = 0; // rotation only starts once the fingers have clearly twisted
+      this.twistOn = false;
+    }
   }
 
   pinchState() {
@@ -67,12 +72,16 @@ export class Input {
         let da = s.a - this.lastPinch.a;
         if (da > Math.PI) da -= Math.PI * 2;
         if (da < -Math.PI) da += Math.PI * 2;
-        this.cam.rotateBy(-da);
+        // a pinch always drifts a few degrees; ignore it until the twist passes ~12°
+        this.twist += da;
+        if (!this.twistOn && Math.abs(this.twist) > 0.21) this.twistOn = true;
+        if (this.twistOn) this.cam.rotateBy(-da);
         const k = this.worldPerPixel();
         this.cam.panBy(-(s.mx - this.lastPinch.mx) * k, -(s.my - this.lastPinch.my) * k * 1.3);
       }
       this.lastPinch = s;
       this.dragging = true;
+      this.lastPinchUsed = true; // no fling when the last finger lifts after a pinch
       return;
     }
     const threshold = p.type === 'touch' ? 10 : 6;
@@ -84,6 +93,15 @@ export class Input {
       } else {
         const k = this.worldPerPixel();
         this.cam.panBy(-dx * k, -dy * k * 1.3);
+        if (p.type === 'touch') {
+          // smoothed drag velocity (world units / s) for the release fling
+          const now = e.timeStamp || performance.now();
+          const dtm = Math.max(4, now - (p.lastT || now - 16)) / 1000;
+          p.lastT = now;
+          const vx = (-dx * k) / dtm, vz = (-dy * k * 1.3) / dtm;
+          p.vx = (p.vx || 0) * 0.6 + vx * 0.4;
+          p.vz = (p.vz || 0) * 0.6 + vz * 0.4;
+        }
       }
     }
     if (p.type !== 'touch') this.h.onHover?.(e.clientX, e.clientY);
@@ -98,7 +116,20 @@ export class Input {
     if (!this.enabled) return;
     const threshold = p.type === 'touch' ? 12 : 6;
     const wasDrag = p.moved > threshold || this.dragging;
-    if (this.pointers.size === 0) this.dragging = false;
+    // a one-finger flick keeps the map gliding briefly, as touch users expect
+    if (p.type === 'touch' && this.pointers.size === 0 && !this.lastPinchUsed && p.lastT) {
+      const idle = (e.timeStamp || performance.now()) - p.lastT;
+      const speed = Math.hypot(p.vx || 0, p.vz || 0);
+      if (idle < 60 && speed > this.cam.dist * 0.25) {
+        const cap = this.cam.dist * 3;
+        const f = speed > cap ? cap / speed : 1;
+        this.fling = { vx: p.vx * f, vz: p.vz * f };
+      }
+    }
+    if (this.pointers.size === 0) {
+      this.dragging = false;
+      this.lastPinchUsed = false;
+    }
     if (wasDrag) return;
     if (p.button === 2) this.h.onRightClick?.(e.clientX, e.clientY);
     else if (p.button === 0) this.h.onClick?.(e.clientX, e.clientY, e, p.type);
@@ -136,6 +167,14 @@ export class Input {
       if (y > H - m) pz += 1;
     }
     if (px || pz) this.cam.panBy(px * speed, pz * speed);
+    if (this.fling) {
+      const f = this.fling;
+      this.cam.panBy(f.vx * dt, f.vz * dt);
+      const decay = Math.exp(-dt * 4.5);
+      f.vx *= decay;
+      f.vz *= decay;
+      if (Math.hypot(f.vx, f.vz) < this.cam.dist * 0.05) this.fling = null;
+    }
     if (k.has('KeyQ')) this.cam.rotateBy(dt * 1.6);
     if (k.has('KeyE')) this.cam.rotateBy(-dt * 1.6);
     if (k.has('Equal') || k.has('NumpadAdd')) this.cam.zoomBy(1 - dt * 1.5);

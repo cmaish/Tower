@@ -85,6 +85,16 @@ the line.
 - Elite enemy variants (gold-rimmed, tougher, richer bounty) appear in later
   waves.
 
+**Phones and tablets**
+- A compact landscape layout for screens down to 568×320: the menus, briefing,
+  pause, settings and results screens fit without scrolling, and the HUD
+  keeps clear of notches and the home indicator.
+- Touch-sized buttons, tap-to-preview placement with a cancel button, a stats
+  card when you tap a structure, momentum panning, and pinch-zoom that only
+  rotates the view once you clearly twist.
+- Hints and the Field Manual describe taps instead of keys, and Android phones
+  vibrate briefly when you build, upgrade or sell.
+
 **Audio**
 - Synthesised weapons, explosions and UI sounds with spatial panning and voice
   limiting.
@@ -101,7 +111,7 @@ the line.
 | Zoom | mouse wheel, `+` / `-` | pinch |
 | Rotate | `Q` / `E`, Alt+drag | two-finger twist |
 | Build | sidebar or `1`–`0`, then click a tile (Shift places several) | tap a cameo, tap a tile to preview, tap again to place |
-| Cancel | right-click / `Esc` | — |
+| Cancel | right-click / `Esc` | ✕ on the hint bar |
 | Select structure | click | tap |
 | Upgrade / Sell / Repair | `U` / `X` or `Delete` / `R` | panel buttons |
 | Targeting mode | `T` | panel buttons |
@@ -109,6 +119,12 @@ the line.
 | Game speed | `F` | speed buttons |
 | Airstrike / Armour / Orbital | `Z` / `V` / `C` | power buttons |
 | Pause | `P` / `Esc` | menu button |
+
+Starting an operation or resuming from the pause menu enters fullscreen
+(and locks landscape on Android). Leaving fullscreen mid-battle pauses the
+game, so the next Resume goes straight back to fullscreen. Turn this off with
+**Fullscreen on resume** in Settings. iPhone Safari has no fullscreen API;
+there, install the app to the home screen to hide the browser bars.
 
 ## Project layout
 

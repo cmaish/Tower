@@ -1,7 +1,7 @@
 // In-battle HUD: sidebar, top bar, selection panel, tooltips, messages, overlay canvas.
 import * as THREE from 'three';
 import { BUILDINGS, DEFENSES, SUPPORT, ENEMIES, RANKS, ARMOR_LABEL, totalCost } from '../game/defs.js';
-import { formatCredits, clamp } from '../core/util.js';
+import { formatCredits, clamp, touchUI } from '../core/util.js';
 import { T, TILE } from '../world/level.js';
 
 export const ICON = {
@@ -99,7 +99,7 @@ export class HUD {
       <div class="tooltip hidden"></div>
       <div class="pw-low hidden">${ICON.bolt} LOW POWER</div>
       <div class="bossbar hidden"><div class="bb-name"></div><div class="bb-track"><div class="bb-fill"></div></div></div>
-      <div class="modehint hidden"></div>
+      <div class="modehint hidden"><span class="mh-text"></span><button class="btn mh-cancel" aria-label="Cancel">✕</button></div>
     `;
     this.root.appendChild(el);
     this.el = el;
@@ -111,6 +111,12 @@ export class HUD {
     this.rctx = this.radar.getContext('2d');
     // build cameos
     this.buildCameos();
+    // touch has no right-click or Esc, so the hint bar carries its own cancel button
+    $('.mh-cancel').addEventListener('click', () => {
+      this.app.audio.play('ui_click');
+      this.hideTip();
+      game.cancelModes();
+    });
     el.querySelectorAll('.tab').forEach((b) =>
       b.addEventListener('click', () => {
         this.tab = b.dataset.tab;
@@ -217,16 +223,24 @@ export class HUD {
       b.className = 'cameo';
       b.dataset.type = type;
       b.innerHTML = `<img src="${this.cameos[type]}" alt="" draggable="false"><span class="c-name">${def.short}</span><span class="c-cost">$${def.tiers[0].cost}</span><span class="c-key">${def.hotkey}</span><span class="c-pow ${def.power < 0 ? 'gen' : ''}">${ICON.bolt}${Math.abs(def.power)}</span><div class="c-lock"></div>`;
-      b.addEventListener('click', () => this.game.startPlacing(type));
-      b.addEventListener('pointerenter', (e) => this.showTip(type, b));
-      b.addEventListener('pointerleave', () => this.hideTip());
+      b.addEventListener('click', () => {
+        this.game.startPlacing(type);
+        // touch has no hover, so a tap shows the stats card for a few seconds
+        if (touchUI() && this.game.placing === type) {
+          this.showTip(type, b, true);
+          clearTimeout(this.tipT);
+          this.tipT = setTimeout(() => this.hideTip(), 4500);
+        }
+      });
+      b.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && this.showTip(type, b));
+      b.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && this.hideTip());
       box.appendChild(b);
     }
     this.cameoEls = [...box.querySelectorAll('.cameo')];
   }
 
-  showTip(type, anchor) {
-    if (matchMedia('(hover: none)').matches) return;
+  showTip(type, anchor, fromTap = false) {
+    if (!fromTap && touchUI()) return;
     const def = BUILDINGS[type];
     const t0 = def.tiers[0];
     const tip = this.$('.tooltip');
@@ -248,7 +262,8 @@ export class HUD {
     tip.style.top = clamp(r.top - 10, 8, innerHeight - tr.height - 8) + 'px';
   }
   hideTip() {
-    this.$('.tooltip')?.classList.add('hidden');
+    clearTimeout(this.tipT);
+    this.$?.('.tooltip')?.classList.add('hidden');
   }
 
   // ------------------------------------------------------------------ preview
@@ -356,15 +371,17 @@ export class HUD {
     this.cameoEls?.forEach((c) => c.classList.toggle('on', g.placing === c.dataset.type));
     const hint = this.$('.modehint');
     let txt = '';
-    const touch = matchMedia('(hover: none)').matches;
+    const touch = touchUI();
+    const act = touch ? 'tap' : 'click';
     if (g.placing) txt = touch ? `Tap a tile to preview, tap again to deploy ${BUILDINGS[g.placing].name}` : `Deploy ${BUILDINGS[g.placing].name} — Left click to place · Shift to place multiple · Right click to cancel`;
-    else if (g.mode === 'sell') txt = 'SELL MODE — click a structure to decommission it';
-    else if (g.mode === 'repair') txt = 'REPAIR MODE — click a structure to toggle repairs';
+    else if (g.mode === 'sell') txt = `SELL MODE — ${act} a structure to decommission it`;
+    else if (g.mode === 'repair') txt = `REPAIR MODE — ${act} a structure to toggle repairs`;
     else if (g.mode === 'air') txt = 'AIRSTRIKE — select target area';
     else if (g.mode === 'orbital') txt = 'ORBITAL STRIKE — select target area';
     else if (g.mode === 'reinf') txt = 'ARMOURED SUPPORT — select a drop point on a road';
-    hint.textContent = txt;
+    hint.querySelector('.mh-text').textContent = txt;
     hint.classList.toggle('hidden', !txt);
+    if (!g.placing && touch) this.hideTip(); // desktop tooltips follow the mouse instead
     document.body.dataset.mode = g.mode || (g.placing ? 'place' : '');
   }
 

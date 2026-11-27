@@ -18,7 +18,7 @@ import { BUILDINGS, DEFENSES, SUPPORT } from './game/defs.js';
 import { HUD } from './ui/hud.js';
 import { Menus } from './ui/menus.js';
 import { renderCameos } from './ui/cameos.js';
-import { rand } from './core/util.js';
+import { rand, touchUI, fullscreenSupported } from './core/util.js';
 
 const VERSION = '1.0.0';
 const LS_SETTINGS = 'ironperimeter.settings.v1';
@@ -40,6 +40,10 @@ function save(key, v) {
 
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
 
+// Fullscreen API (prefixed on older Safari). iPhone Safari has none: there, installing to the
+// home screen is the only way to hide the browser bars.
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+
 class App {
   constructor() {
     this.version = VERSION;
@@ -54,6 +58,7 @@ class App {
       edgeScroll: true,
       difficulty: 'veteran',
     });
+    if (this.settings.autoFullscreen === undefined) this.settings.autoFullscreen = true;
     if (this.params.get('q')) this.settings.quality = this.params.get('q');
     this.progress = load(LS_PROGRESS, {});
     this.canvas = document.getElementById('view');
@@ -76,6 +81,23 @@ class App {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.game && this.mode === 'game' && !this.game.paused && this.game.phase === 'battle') this.togglePause(true, true);
     });
+    // Leaving fullscreen mid-battle (Esc, the Android back gesture) pauses the game, so the
+    // Resume tap that follows can put it straight back into fullscreen.
+    const onFullscreenChange = () => {
+      if (fsElement()) {
+        this.inFullscreen = true;
+        return;
+      }
+      if (!this.inFullscreen) return;
+      this.inFullscreen = false;
+      this.fsExitAt = performance.now();
+      const g = this.game;
+      if (this.settings.autoFullscreen && g && this.mode === 'game' && g.phase === 'battle' && !g.paused) this.togglePause(true);
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    // iOS Safari ignores user-scalable=no; stop its page pinch-zoom so two-finger gestures reach the map.
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
     const unlock = () => {
       const was = this.audio.ready;
       this.audio.unlock();
@@ -234,7 +256,27 @@ class App {
   }
 
   // ------------------------------------------------------------------ missions
+  /**
+   * Enter fullscreen (and lock landscape where the browser allows it). Must run inside a user
+   * gesture; everywhere it is refused (iPhone Safari, some embedded views) it does nothing.
+   */
+  enterFullscreen() {
+    if (!this.settings.autoFullscreen || !fullscreenSupported() || fsElement()) return;
+    if (navigator.userActivation && !navigator.userActivation.isActive) return;
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return;
+    try {
+      Promise.resolve(req.call(el, { navigationUI: 'hide' }))
+        .then(() => (isMobile ? screen.orientation?.lock?.('landscape') : null))
+        .catch(() => {});
+    } catch {
+      /* refused */
+    }
+  }
+
   async startMission(mapId, diff, endless = false, existingLoader = null) {
+    this.enterFullscreen();
     this.menus.clear();
     this.hud.unmount();
     const ld = existingLoader || this.menus.loading();
@@ -259,7 +301,8 @@ class App {
     this.audio.music.play('battle');
     g.startAmbience();
     setTimeout(() => g.say('welcome'), 600);
-    setTimeout(() => g.notify('Build defences along the roads. Press SPACE to deploy the first wave early.', 'info'), 2600);
+    const deployTip = touchUI() ? 'Tap DEPLOY to send the first wave early for bonus credits.' : 'Press SPACE to deploy the first wave early.';
+    setTimeout(() => g.notify(`Build defences along the roads. ${deployTip}`, 'info'), 2600);
   }
 
   restart() {
@@ -270,6 +313,7 @@ class App {
   }
 
   continueEndless() {
+    this.enterFullscreen();
     const g = this.game;
     g.endless = true;
     g.phase = 'battle';
@@ -303,6 +347,9 @@ class App {
     const g = this.game;
     if (!g || this.mode !== 'game') return;
     const want = force ?? !g.paused;
+    // Esc both exits fullscreen and reaches us as a key press; don't let it undo the pause.
+    if (!want && performance.now() - (this.fsExitAt || 0) < 500) return;
+    if (!want) this.enterFullscreen();
     g.paused = want;
     this.audio.setPaused?.(want);
     document.querySelectorAll('.modal.pause').forEach((e) => e.remove());
@@ -336,7 +383,10 @@ class App {
   inputHandler() {
     const app = this;
     return {
-      onClick: (x, y, e, type) => app.mode === 'game' && !app.game?.skipIntro() && app.game?.click(x, y, e, type),
+      onClick: (x, y, e, type) => {
+        if (type === 'touch') app.hud.hideTip();
+        return app.mode === 'game' && !app.game?.skipIntro() && app.game?.click(x, y, e, type);
+      },
       onRightClick: () => app.mode === 'game' && app.game?.rightClick(),
       onHover: (x, y) => app.mode === 'game' && app.game?.pointerMove(x, y),
       onTouchMove: () => {},

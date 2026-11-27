@@ -19,7 +19,7 @@ import { Weapons } from './weapons.js';
 import { Powers } from './powers.js';
 import { BUILDINGS, DIFFICULTY, ENEMIES, totalCost } from './defs.js';
 import { generateWaves, hpScale, summarize } from './waves.js';
-import { clamp, damp, rand } from '../core/util.js';
+import { clamp, damp, rand, touchUI, haptic } from '../core/util.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _ray = new THREE.Ray(), _ndc = new THREE.Vector2();
 
@@ -385,7 +385,7 @@ export class Game {
     if (low !== this.lowPower) {
       this.lowPower = low;
       if (low) {
-        this.hint('power', 'TIP: Build Power Plants (key 8) — towers fire at half rate and Arc Coils / Lance Spires shut down while power is low.');
+        this.hint('power', `TIP: Build Power Plants (${touchUI() ? 'Support tab' : 'key 8'}) — towers fire at half rate and Arc Coils / Lance Spires shut down while power is low.`);
         this.say('low_power');
         this.audio.play('power_down', { volume: 0.7 });
       } else if (this.buildings.length) {
@@ -473,6 +473,7 @@ export class Game {
     this.buildings.push(b);
     this.stats.built++;
     this.audio.play('build_place', { x: b.pos.x, z: b.pos.z });
+    if (!this.attract) haptic(12);
     this.say('deploying');
     this.fx.dust(b.pos, 2.5);
     for (let k = 0; k < 8; k++) this.fx.dust(_v.set(b.pos.x + rand(-1, 1) * b.size, b.pos.y + 0.2, b.pos.z + rand(-1, 1) * b.size), 1.4);
@@ -508,6 +509,7 @@ export class Game {
     const specialising = b.choosingSpec;
     b.upgrade(spec);
     this.audio.play(specialising ? 'ui_upgrade_choice' : 'upgrade', { x: b.pos.x, z: b.pos.z });
+    haptic(specialising ? 24 : 12);
     if (specialising) b.specialised = true;
     this.emit('select', b);
   }
@@ -518,6 +520,7 @@ export class Game {
     this.earn(v, _v.copy(b.pos).setY(b.pos.y + 2));
     this.removeBuilding(b);
     this.audio.play('sell', { x: b.pos.x, z: b.pos.z });
+    haptic(12);
     this.say('sold');
     for (let k = 0; k < 6; k++) this.fx.dust(_v.set(b.pos.x + rand(-1, 1) * b.size, b.pos.y + 0.3, b.pos.z + rand(-1, 1) * b.size), 1.6);
   }

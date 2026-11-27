@@ -8,6 +8,22 @@ export const smoothstep = (a, b, v) => {
 };
 export const TAU = Math.PI * 2;
 
+/** True on touch-first devices (no hover), where hints should talk about taps instead of keys. */
+export const touchUI = () => typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
+
+/** Whether this page may go fullscreen (false on iPhone Safari and in frames that disallow it). */
+export const fullscreenSupported = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+
+/** Short vibration on touch devices that support it (Android); silently ignored elsewhere. */
+export function haptic(ms = 10) {
+  if (!touchUI()) return;
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* blocked in some embedded views */
+  }
+}
+
 /** Shortest signed angle from a to b. */
 export function angleDiff(a, b) {
   let d = (b - a) % TAU;

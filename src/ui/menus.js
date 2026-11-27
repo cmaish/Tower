@@ -2,6 +2,7 @@
 import { MAPS, THEMES } from '../world/maps.js';
 import { DIFFICULTY, BUILDINGS, ENEMIES } from '../game/defs.js';
 import { ICON } from './hud.js';
+import { touchUI, fullscreenSupported } from '../core/util.js';
 
 const h = (html) => {
   const d = document.createElement('div');
@@ -45,7 +46,9 @@ export class Menus {
       'Inferno Projectors set targets ablaze — burning damage keeps ticking.',
       'Extractors must be placed next to a Viridium crystal field.',
       'Hauler APCs release infantry when destroyed.',
-      'Right-click cancels placement. Hold Shift to place several structures.',
+      touchUI()
+        ? 'Pinch to zoom and twist two fingers to rotate the battlefield. Tap ✕ on the hint bar to cancel a placement.'
+        : 'Right-click cancels placement. Hold Shift to place several structures.',
     ];
     el.querySelector('.load-tip').textContent = 'TIP: ' + tips[Math.floor(Math.random() * tips.length)];
     return {
@@ -204,7 +207,8 @@ export class Menus {
         ${[['master', 'Master'], ['music', 'Music'], ['sfx', 'Effects'], ['voice', 'Announcer']].map(([k, lbl]) => `<label>${lbl}<input type="range" min="0" max="100" data-k="vol_${k}" value="${Math.round((s.volumes[k] ?? 1) * 100)}"></label>`).join('')}
         <label>Announcer speech<input type="checkbox" data-k="speech" ${s.speech ? 'checked' : ''}></label>
         <div class="set-sec">CONTROLS</div>
-        <label>Edge scrolling<input type="checkbox" data-k="edge" ${s.edgeScroll ? 'checked' : ''}></label>
+        ${fullscreenSupported() ? `<label>Fullscreen on resume<input type="checkbox" data-k="autofs" ${s.autoFullscreen ? 'checked' : ''}></label>` : ''}
+        ${touchUI() ? '' : `<label>Edge scrolling<input type="checkbox" data-k="edge" ${s.edgeScroll ? 'checked' : ''}></label>`}
       </div>
       <div class="dlg-actions"><button class="mbtn primary close"><span>DONE</span></button></div>
     </div></div>`);
@@ -224,6 +228,9 @@ export class Menus {
         else if (k === 'speech') {
           s.speech = inp.checked;
           this.app.applyAudio();
+        } else if (k === 'autofs') {
+          s.autoFullscreen = inp.checked;
+          if (inp.checked) this.app.enterFullscreen();
         } else if (k === 'edge') {
           s.edgeScroll = inp.checked;
           if (this.app.input) this.app.input.edgeScroll = s.edgeScroll;
@@ -240,19 +247,27 @@ export class Menus {
 
   // ------------------------------------------------------------------ help
   help(onClose) {
+    const touch = touchUI();
+    const building = touch
+      ? 'Tap a structure in the sidebar to see its stats, then tap a highlighted tile to preview it and tap the same tile again to deploy. Towers on <b>high ground</b> gain +15% range. Tap <b>✕</b> on the hint bar to cancel.'
+      : 'Choose a structure from the sidebar (or press <kbd>1</kbd>–<kbd>0</kbd>) and click a highlighted tile. Towers on <b>high ground</b> gain +15% range. Hold <kbd>Shift</kbd> to place several. <kbd>Right-click</kbd> cancels.';
+    const early = touch ? 'with the <b>DEPLOY</b> button' : 'with <kbd>Space</kbd>';
+    const controls = touch
+      ? 'Drag one finger to pan · pinch to zoom · twist two fingers to rotate · tap a structure for its panel · speed buttons at the top · the ☰ button pauses. With <b>Fullscreen on resume</b> on (Settings), the browser bars are hidden while you play.'
+      : '<kbd>WASD</kbd>/arrows or screen edges: pan · Right/middle-drag: pan · Wheel: zoom · <kbd>Q</kbd>/<kbd>E</kbd>: rotate · <kbd>R</kbd> repair · <kbd>X</kbd> sell · <kbd>U</kbd> upgrade · <kbd>T</kbd> targeting · <kbd>Z</kbd> airstrike · <kbd>V</kbd> armour · <kbd>C</kbd> orbital · <kbd>F</kbd> speed · <kbd>P</kbd> pause · <kbd>Esc</kbd> menu. Touch: drag to pan, pinch to zoom/rotate, tap twice to place.';
     const el = h(`<div class="modal"><div class="panel dlg help">
       <div class="dlg-title">FIELD MANUAL</div>
       <div class="help-body">
         <section><h3>OBJECTIVE</h3><p>Crimson Legion forces advance along the roads toward your Command Center. Every unit that reaches it reduces <b>Perimeter Integrity</b>. Survive every assault wave to secure the sector.</p></section>
-        <section><h3>BUILDING</h3><p>Choose a structure from the sidebar (or press <kbd>1</kbd>–<kbd>0</kbd>) and click a highlighted tile. Towers on <b>high ground</b> gain +15% range. Hold <kbd>Shift</kbd> to place several. <kbd>Right-click</kbd> cancels.</p></section>
+        <section><h3>BUILDING</h3><p>${building}</p></section>
         <section><h3>POWER</h3><p>Defences draw power. Build <b>Power Plants</b> to keep supply above demand (the vertical bar beside the build menu). When power is low every tower fires at half rate and <b>Arc Coils</b> and <b>Lance Spires</b> go offline.</p></section>
-        <section><h3>ECONOMY</h3><p>Destroyed enemies pay a bounty. <b>Viridium Extractors</b> placed next to crystal fields generate steady income. Deploying a wave early with <kbd>Space</kbd> pays a bonus.</p></section>
+        <section><h3>ECONOMY</h3><p>Destroyed enemies pay a bounty. <b>Viridium Extractors</b> placed next to crystal fields generate steady income. Deploying a wave early ${early} pays a bonus.</p></section>
         <section><h3>TOWERS</h3><div class="help-towers">${['vulcan', 'cannon', 'sam', 'flame', 'howitzer', 'arc', 'lance'].map((t) => `<div><img src="${this.app.cameos[t]}"><b>${BUILDINGS[t].name}</b><span>${BUILDINGS[t].strong}</span></div>`).join('')}</div></section>
         <section><h3>SPECIALISATION</h3><p>Every defence upgrades twice. At the final level you <b>choose a specialisation</b>: Vulcan → Quad Mount or <b>Flak Battery</b>, Bulwark → Twin Heavy or <b>Railgun</b>, Hydra → Twin Pods or <b>Swarm Battery</b>, Inferno → Twin Nozzles or <b>Napalm Mortar</b>, Thumper → Twin Battery or <b>Cluster Shells</b>, Arc Coil → Storm Emitter or <b>EMP Coil</b>, Lance → Twin Lens or <b>Prism Splitter</b>.</p></section>
         <section><h3>VETERANCY</h3><p>Towers earn ranks through kills: <b>Veteran</b> (+15% damage) and <b>Elite</b> (+30% damage, self-repair). Set each tower's targeting priority in its panel.</p></section>
         <section><h3>KNOW YOUR ENEMY</h3><p><b>Menders</b> repair nearby units. <b>Aegis projectors</b> shield everything in their bubble until it bursts (fire ignores shields). <b>Mortar crawlers</b> stop to shell your towers from long range. Cloaked tanks appear only near your structures.</p></section>
         <section><h3>SUPPORT POWERS</h3><p><b>Airstrike</b> carpet-bombs a line. <b>Armoured Support</b> drops three Guardian tanks onto a road to push back the attack. Build an <b>Orbital Uplink</b> to unlock the <b>Orbital Strike</b>.</p></section>
-        <section><h3>CONTROLS</h3><p><kbd>WASD</kbd>/arrows or screen edges: pan · Right/middle-drag: pan · Wheel: zoom · <kbd>Q</kbd>/<kbd>E</kbd>: rotate · <kbd>R</kbd> repair · <kbd>X</kbd> sell · <kbd>U</kbd> upgrade · <kbd>T</kbd> targeting · <kbd>Z</kbd> airstrike · <kbd>V</kbd> armour · <kbd>C</kbd> orbital · <kbd>F</kbd> speed · <kbd>P</kbd> pause · <kbd>Esc</kbd> menu. Touch: drag to pan, pinch to zoom/rotate, tap twice to place.</p></section>
+        <section><h3>CONTROLS</h3><p>${controls}</p></section>
       </div>
       <div class="dlg-actions"><button class="mbtn primary close"><span>UNDERSTOOD</span></button></div>
     </div></div>`);
