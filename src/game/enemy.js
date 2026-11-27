@@ -79,6 +79,35 @@ export class Enemy {
     if (this.rig) this.rig.root.position.copy(this.pos);
   }
 
+  /** Behemoth phases: launches drone squadrons at 66% and 33%, then enrages. */
+  bossPhase() {
+    const f = this.hp / this.maxHp;
+    const phase = f < 0.33 ? 2 : f < 0.66 ? 1 : 0;
+    if (phase <= (this.phase || 0)) return;
+    this.phase = phase;
+    const g = this.game;
+    g.audio.play('boss_horn', { x: this.pos.x, z: this.pos.z, volume: 0.9 });
+    g.fx.shockwave(this.pos, 6, [4, 1.2, 0.6, 1], 0.6);
+    g.fx.energyBurst(this.aimPoint, [5, 1.5, 0.6], 2.5);
+    g.shake(0.35);
+    g.notify(phase === 1 ? 'The Behemoth is launching drone squadrons!' : 'Behemoth critical: it is overloading its main guns!', 'warn');
+    const n = phase === 1 ? 3 : 4;
+    for (let i = 0; i < n; i++) {
+      const air = g.level.airRoutes[this.routeIdx];
+      // start the drones at the closest point on the air lane
+      let best = 0, bd = Infinity;
+      for (let k = 0; k < air.points.length; k += 2) {
+        const d = Math.hypot(air.points[k].x - this.pos.x, air.points[k].z - this.pos.z);
+        if (d < bd) {
+          bd = d;
+          best = air.dist[k];
+        }
+      }
+      g.spawnEnemy('hornet', this.routeIdx, { dist: Math.max(0, best - i * 0.8), noElite: true });
+    }
+    if (phase === 2) this.enraged = true;
+  }
+
   get shieldUp() {
     return this.shieldHp > 0 && this.alive;
   }
@@ -151,6 +180,7 @@ export class Enemy {
     }
     this.hp -= amount;
     this.flash = Math.min(1, this.flash + Math.min(0.6, (amount / this.maxHp) * 5));
+    if (this.boss && this.hp > 0) this.bossPhase();
     if (this.cloaked) this.revealT = Math.max(this.revealT, 1.2);
     if (this.hp <= 0) {
       this.hp = 0;
@@ -359,7 +389,7 @@ export class Enemy {
       aligned = Math.abs(angleDiff(this.rig.turret.rotation.y, want)) < 0.2;
     }
     if (this.cooldown <= 0 && aligned) {
-      this.cooldown = 1 / w.rof * rand(0.9, 1.1);
+      this.cooldown = (1 / w.rof) * rand(0.9, 1.1) * (this.enraged ? 0.5 : 1);
       if (this.cloaked) this.revealT = Math.max(this.revealT, 1.5);
       g.enemyFire(this, t, w);
     }
