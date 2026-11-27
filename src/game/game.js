@@ -86,6 +86,7 @@ export class Game {
     this.fx = new Effects(this.scene, textures.atlas, textures.scorch, this.cam.camera, { particles: q.particles, lights: q.lights });
     this.fx.groundAt = (x, z) => L.groundHeight(x, z);
     this.fx.shake = (v) => this.shake(v);
+    this.fx.onBlast = (pos, r) => this.props.blast(pos, r, this.fx);
     this.infantry = new InfantryRenderer(this.scene);
     this.weapons = new Weapons(this);
     this.powers = new Powers(this);
@@ -170,6 +171,54 @@ export class Game {
     m.renderOrder = 15;
     m.frustumCulled = false;
     return m;
+  }
+
+  /** Opening flyover: sweep along the first enemy route from spawn to the HQ. */
+  introFlyover(duration = 4.2) {
+    const L = this.level, cam = this.cam;
+    const r = L.routes[0];
+    const p = new THREE.Vector3(), d = new THREE.Vector3();
+    let t = 0;
+    cam.cinematic = {
+      update(c, dt) {
+        t += dt;
+        const k = Math.min(1, t / duration);
+        const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        L.samplePath(r, r.length * (0.08 + 0.92 * e), p, d);
+        const dist = 30 + 26 * e;
+        const pitch = THREE.MathUtils.degToRad(38 + 14 * e);
+        const yaw = c.yawGoal;
+        c.camera.position.set(p.x + Math.sin(yaw) * Math.cos(pitch) * dist, p.y + Math.sin(pitch) * dist, p.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+        c.camera.lookAt(p.x, p.y, p.z);
+        if (k >= 1) {
+          c.cinematic = null;
+          c.target.copy(p);
+          c.goal.set(p.x, 0, p.z);
+          c.dist = c.distGoal = dist;
+        }
+      },
+    };
+  }
+
+  skipIntro() {
+    if (!this.cam.cinematic || this.phase !== 'battle') return false;
+    const L = this.level;
+    this.cam.cinematic = null;
+    this.cam.jumpTo(L.hqCenter.x * 0.45, L.hqCenter.z * 0.45, 52);
+    return true;
+  }
+
+  /** Slow victory orbit around the command centre. */
+  victoryOrbit() {
+    const c0 = this.level.hqCenter.clone();
+    let a = this.cam.yaw;
+    this.cam.cinematic = {
+      update(c, dt) {
+        a += dt * 0.12;
+        c.camera.position.set(c0.x + Math.sin(a) * 24, 16, c0.z + Math.cos(a) * 24);
+        c.camera.lookAt(c0.x, 1.5, c0.z);
+      },
+    };
   }
 
   // ------------------------------------------------------------------ helpers
@@ -274,13 +323,24 @@ export class Game {
       this.say('stealth');
     } else if (w.tags.includes('air')) this.say('air_incoming');
     else this.say('wave_incoming');
-    // wave bonus income
-    if (w.n > 1) this.earn(90 + w.n * 15, null);
+    // wave bonus income, plus a reward for holding the perimeter
+    if (w.n > 1) {
+      this.earn(90 + w.n * 15, null);
+      if (this.leaksThisWave === 0) {
+        const bonus = 40 + w.n * 8;
+        this.earn(bonus, null);
+        this.notify('Perimeter held: no breaches. Bonus $' + bonus, 'good');
+      }
+    }
+    this.leaksThisWave = 0;
     this.emit('wave', w);
   }
 
   spawnEnemy(type, route, opts = {}) {
-    const e = new Enemy(this, type, route, { hpMul: opts.hpMul ?? this.waveHpMul, bountyMul: this.diff.bounty, ...opts });
+    // veteran Legion units appear from wave 10 onward
+    const eliteChance = Math.min(0.28, Math.max(0, (this.waveIdx - 9) * 0.018));
+    const elite = !opts.noElite && !ENEMIES[type].boss && Math.random() < eliteChance;
+    const e = new Enemy(this, type, route, { ...opts, hpMul: (opts.hpMul ?? this.waveHpMul) * (elite ? 1.7 : 1), bountyMul: this.diff.bounty * (elite ? 1.6 : 1), elite });
     this.enemies.push(e);
     return e;
   }
@@ -511,6 +571,7 @@ export class Game {
   onEnemyLeak(e) {
     const L = this.level;
     this.integrity = Math.max(0, this.integrity - e.def.leak);
+    this.leaksThisWave = (this.leaksThisWave || 0) + 1;
     this.stats.leaked++;
     const p = _v.copy(L.hqCenter).add(_w.set(rand(-1.5, 1.5), 1.5, rand(-1.5, 1.5)));
     this.fx.explosion(p, e.boss ? 2.5 : 1.0);
@@ -566,6 +627,7 @@ export class Game {
     this.cancelModes();
     this.say('victory');
     this.audio.music.sting('victory');
+    this.victoryOrbit();
     const stars = this.integrity >= this.maxIntegrity ? 3 : this.integrity >= this.maxIntegrity * 0.5 ? 2 : 1;
     this.result = { win: true, stars };
     setTimeout(() => this.emit('end', this.result), 2500);
@@ -786,7 +848,15 @@ export class Game {
     this.cam.update(dtReal);
     this.env.update(dtReal);
     this.props.update(dtReal, globalUniforms.uTime.value);
+    if (scale > 0) this.props.updateTrees(dtReal * scale, this.fx);
     this.hq.radar.rotation.y += dtReal * 0.8 * (scale > 0 ? 1 : 0);
+    const hqf = this.integrity / this.maxIntegrity;
+    if (scale > 0 && hqf < 0.6) {
+      const hp = this.level.hqCenter;
+      if (Math.random() < dtReal * (hqf < 0.3 ? 10 : 4) * this.fx.q) this.fx.smokePuff(_v.set(hp.x + rand(-1.8, 1.8), hp.y + rand(1.8, 3.2), hp.z + rand(-1.8, 1.8)), 1.2, [0.1, 0.1, 0.1, 0.55], 3.5);
+      if (hqf < 0.35 && Math.random() < dtReal * 8 * this.fx.q) this.fx.fire(_v.set(hp.x + rand(-1.6, 1.6), hp.y + rand(1.2, 2.4), hp.z + rand(-1.6, 1.6)), 1.1);
+      this.hq.material.userData.uniforms.uChar.value = (0.6 - hqf) * 0.6;
+    }
     this.infantry.update(this.enemies.filter((e) => e.infantry));
     if (scale > 0) this.weather.update(dtReal);
     this.routeMarkers.update(dtReal);

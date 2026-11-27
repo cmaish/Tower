@@ -418,6 +418,7 @@ export class Effects {
     }
     const base = _a.copy(pos);
     if (size >= 0.5) this.fireballs.spawn(base, size * 0.9);
+    if (size >= 1.0 && pos.y - g < 1.5) this.onBlast?.(pos, size * 1.6);
     // flash
     p.emit({ additive: true, pos: base, size: 1.4 * size, size1: 3.2 * size, life: 0.12, cell: ATLAS.GLOW, color: [6 / Math.max(1, size * 0.6), 4.5 / Math.max(1, size * 0.6), 3 / Math.max(1, size * 0.6), 1], color1: [3, 1.2, 0.3, 0] });
     p.emit({ additive: true, pos: base, size: 1.2 * size, size1: 2.4 * size, life: 0.18, cell: ATLAS.STAR, rot: rand(0, 6), color: [6, 4, 2, 1], color1: [2, 0.6, 0.1, 0] });

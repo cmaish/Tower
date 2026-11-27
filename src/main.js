@@ -253,11 +253,8 @@ class App {
     this.mode = 'game';
     document.body.classList.remove('in-menu');
     document.body.classList.add('in-game');
-    // intro sweep from far to HQ approach
-    const L = g.level;
-    g.cam.jumpTo(0, 0, 80);
-    g.cam.goal.set(L.hqCenter.x * 0.45, 0, L.hqCenter.z * 0.45);
-    g.cam.distGoal = 52;
+    // intro: fly along the enemy approach route to the command centre
+    g.introFlyover();
     this.audio.music.setTheme?.(def.theme);
     this.audio.music.play('battle');
     g.startAmbience();
@@ -339,7 +336,7 @@ class App {
   inputHandler() {
     const app = this;
     return {
-      onClick: (x, y, e, type) => app.mode === 'game' && app.game?.click(x, y, e, type),
+      onClick: (x, y, e, type) => app.mode === 'game' && !app.game?.skipIntro() && app.game?.click(x, y, e, type),
       onRightClick: () => app.mode === 'game' && app.game?.rightClick(),
       onHover: (x, y) => app.mode === 'game' && app.game?.pointerMove(x, y),
       onTouchMove: () => {},
@@ -352,6 +349,7 @@ class App {
   onKey(e) {
     const g = this.game;
     if (this.mode !== 'game' || !g) return;
+    if (g.skipIntro()) return;
     if (e.code === 'Escape') {
       if (g.placing || g.mode) g.cancelModes();
       else if (g.selected) g.select(null);

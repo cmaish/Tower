@@ -126,7 +126,10 @@ class Scatter {
     this.items = geos.map(() => []);
   }
   add(variant, x, y, z, rotY, scale, tilt = 0) {
-    this.items[variant % this.geos.length].push([x, y, z, rotY, scale, tilt]);
+    const v = variant % this.geos.length;
+    const rec = [x, y, z, rotY, scale, tilt];
+    this.items[v].push(rec);
+    return { v, i: this.items[v].length - 1, rec };
   }
   build(group) {
     this.meshes = [];
@@ -145,6 +148,8 @@ class Scatter {
       im.computeBoundingSphere();
       group.add(im);
       this.meshes.push(im);
+      this.byVariant ||= [];
+      this.byVariant[vi] = im;
     });
   }
 }
@@ -175,14 +180,20 @@ export class Props {
       this.leafMat = leafMaterial();
       canopies = new Scatter([0, 1, 2, 3].map((i) => leafCanopy(L.def.seed * 31 + i, heights[i], th)), this.leafMat);
     }
+    this.treeList = [];
     const trees = {
       add: (v, x, y, z, r, sc) => {
-        trunks.add(v, x, y, z, r, sc);
-        canopies?.add(v, x, y, z, r, sc);
+        const a = trunks.add(v, x, y, z, r, sc);
+        const b = canopies?.add(v, x, y, z, r, sc);
+        this.treeList.push({ x, y, z, r, sc, parts: [a, b].filter(Boolean), state: 0 });
       },
       build: (grp) => {
         trunks.build(grp);
         canopies?.build(grp);
+        this.treeScatters = [trunks, canopies].filter(Boolean);
+        // pre-create instance colours so scorching later doesn't force a shader recompile
+        const white = new THREE.Color(1, 1, 1);
+        for (const sc of this.treeScatters) for (const im of sc.meshes) for (let i = 0; i < im.count; i++) im.setColorAt(i, white);
       },
     };
     const rocks = new Scatter(rockGeos, this.rockMat);
@@ -503,6 +514,55 @@ export class Props {
       }
     }
     sc.build(this.group);
+  }
+
+  /** Explosions scorch, ignite and topple nearby trees. */
+  blast(pos, radius, fx) {
+    for (const t of this.treeList) {
+      if (t.state) continue;
+      const d = Math.hypot(t.x - pos.x, t.z - pos.z);
+      if (d > radius) continue;
+      t.state = 1;
+      t.t = 0;
+      t.burn = 2.5 + Math.random() * 3;
+      t.fall = d < radius * 0.6 && Math.random() < 0.75;
+      t.axis = new THREE.Vector3(t.z - pos.z, 0, -(t.x - pos.x)).normalize();
+      if (!t.axis.lengthSq()) t.axis.set(1, 0, 0);
+      (this.burning ||= []).push(t);
+    }
+  }
+
+  updateTrees(dt, fx) {
+    if (!this.burning?.length) return;
+    const col = new THREE.Color();
+    for (let k = 0; k < this.burning.length; k++) {
+      const t = this.burning[k];
+      t.t += dt;
+      const fallK = t.fall ? Math.min(1, Math.pow(t.t / 1.4, 2)) : 0;
+      const charK = Math.min(1, t.t / 1.2);
+      for (const part of t.parts) {
+        const sc = this.treeScatters.find((s) => s.items[part.v] && s.items[part.v][part.i] === part.rec);
+        const im = sc?.byVariant?.[part.v];
+        if (!im) continue;
+        _e.set(0, t.r, 0);
+        _q.setFromEuler(_e);
+        const tilt = new THREE.Quaternion().setFromAxisAngle(t.axis, fallK * 1.45);
+        tilt.multiply(_q);
+        _m.compose(_p.set(t.x, t.y, t.z), tilt, _s.set(t.sc, t.sc, t.sc));
+        im.setMatrixAt(part.i, _m);
+        im.instanceMatrix.needsUpdate = true;
+        const c = 1 - charK * 0.85;
+        col.setRGB(c, c * 0.95, c * 0.9);
+        im.setColorAt(part.i, col);
+        if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      }
+      if (t.t < t.burn && fx) {
+        const h = 2.2 * t.sc * (1 - fallK * 0.7);
+        if (Math.random() < dt * 10 * fx.q) fx.fire(_p.set(t.x + (Math.random() - 0.5) * 0.8, t.y + h * Math.random(), t.z + (Math.random() - 0.5) * 0.8), 0.9);
+        if (Math.random() < dt * 4 * fx.q) fx.smokePuff(_p.set(t.x, t.y + h, t.z), 0.8, [0.1, 0.09, 0.08, 0.5], 3);
+      }
+      if (t.t > Math.max(t.burn, 1.5)) this.burning.splice(k--, 1);
+    }
   }
 
   update(dt, time) {

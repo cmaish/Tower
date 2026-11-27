@@ -576,11 +576,16 @@ export class HUD {
       if (!this.project(tmp, P)) continue;
       const w = e.boss ? 90 : e.infantry ? 16 : 30;
       this.pips(ctx, P[0] - w / 2, P[1], w, e.boss ? 6 : 4, e.hp / e.maxHp, e.boss ? 24 : e.infantry ? 4 : 8);
+      if (e.elite) this.chevrons(ctx, P[0] - w / 2 - 7, P[1] + 2, 2);
+      if (e.protector && e.protector.shieldUp) {
+        ctx.fillStyle = 'rgba(255,120,80,0.9)';
+        ctx.fillRect(P[0] - w / 2, P[1] - 3, w * (e.protector.shieldHp / e.protector.shieldMax), 2);
+      }
       if (hovered) {
         ctx.font = '600 12px Rajdhani, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(0,0,0,0.65)';
-        const label = `${e.def.name.toUpperCase()}`;
+        const label = (e.elite ? 'ELITE ' : '') + e.def.name.toUpperCase();
         const tw = ctx.measureText(label).width + 10;
         ctx.fillRect(P[0] - tw / 2, P[1] - 22, tw, 16);
         ctx.fillStyle = '#ff8a7a';

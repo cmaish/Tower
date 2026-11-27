@@ -1,17 +1,28 @@
 // Iron Perimeter audio engine: mixer, voice-limited procedural SFX, spatial
 // panning/attenuation, continuous loops, plus music + announcer subsystems.
 // Everything is synthesized at runtime with the Web Audio API.
+//
+// Signal flow
+//   one-shots ─┬─ gameBus (muted on pause) ─┐
+//              ├─ uiBus ─────────────────────┼─ sfxBus ─┐
+//   loops ─────┤  ambBus (ducked a little) ──┘          │
+//              ├─ slapback echo bus ─┐                  ├─ master ─ EQ ─ glue comp ─ limiter ─ out
+//              ├─ valley echo bus ───┤                  │
+//              └─ shared reverb ─────┘                  │
+//   music ─ duck ─ auto-mix ─ musicBus ─────────────────┤
+//   announcer chirps ─ voiceBus ────────────────────────┘
 
 import { SFX, LOOPS, GROUP_LIMITS, SFX_NAMES, LOOP_NAMES } from './sfx.js';
-import { Synth, getCache, clamp } from './dsp.js';
+import { Synth, getCache, clamp, smoothstep, foldLoop } from './dsp.js';
 import { MusicSystem } from './music.js';
 import { Announcer } from './voice.js';
 
 const MAX_VOICES = 48; // global cap on concurrent one-shot voices
-const MAX_LOOPS_LIVE = 12; // global cap on realized loops
+const MAX_LOOPS_LIVE = 16; // global cap on realized loops
 const LATENCY = 0.008; // scheduling offset for one-shots (s)
 const MASTER_TRIM = 0.9;
 const MASK_AT = 32; // when this many voices are active, very quiet new sounds are skipped (masked anyway)
+const MIX_MS = 250; // auto-mix update period
 
 const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 /** Perceptual volume curve for 0..1 slider values. */
@@ -47,6 +58,29 @@ function trimBuffer(ctx, buf) {
   const f = Math.min(len, 64);
   for (let i = 0; i < f; i++) od[len - 1 - i] *= i / f;
   return out;
+}
+
+function renderOffline(oc) {
+  return new Promise((res, rej) => {
+    oc.oncomplete = (e) => res(e.renderedBuffer);
+    const pr = oc.startRendering();
+    if (pr && pr.then) pr.then(res, rej);
+  });
+}
+
+/** Holds a param at its current value from `t` on (cancelAndHold where available). */
+function hold(p, t) {
+  try {
+    if (p.cancelAndHoldAtTime) {
+      p.cancelAndHoldAtTime(t);
+      return;
+    }
+  } catch (e) {
+    /* fall through */
+  }
+  const v = p.value;
+  p.cancelScheduledValues(t);
+  p.setValueAtTime(v, t);
 }
 
 /** Handle for a continuous sound. Always safe to call, even if audio is unavailable. */
@@ -114,10 +148,16 @@ export class AudioSystem {
     this._loops = new Set();
     this._evalTimer = null;
     this._sweeper = null;
+    this._mixTimer = null;
     this._peakVoices = 0;
     this._dropped = 0;
     this._baked = new Map(); // name -> AudioBuffer[] (pre-rendered variants)
+    this._lastVariant = new Map();
+    this._loopBufs = new Map(); // loop name -> AudioBuffer[] (seamless layers)
     this._bakePromise = null;
+    this._duckSt = null;
+    this._mixLevel = 1;
+    this._activity = 0;
     this.music = new MusicSystem(null, null);
     this.voice = new Announcer(this);
   }
@@ -161,8 +201,9 @@ export class AudioSystem {
         ctx.onstatechange = () => {
           if (ctx.state === 'running') this._queueLoopEval(10);
         };
-        this.music._attach(ctx, this._musicBus, { reverbIn: this._musicRev });
+        this.music._attach(ctx, this._musicIn, { reverbIn: this._musicRevIn });
         this._sweeper = setInterval(() => this._sweep(), 1000);
+        this._mixTimer = setInterval(() => this._autoMix(), MIX_MS);
         this._bakePromise = this._bake();
       }
       const ctx = this._ctx;
@@ -192,7 +233,27 @@ export class AudioSystem {
       g.gain.value = v;
       return g;
     };
+    const F = (type, f, q = 0.707, gain = 0) => {
+      const b = ctx.createBiquadFilter();
+      b.type = type;
+      b.frequency.value = f;
+      b.Q.value = q;
+      b.gain.value = gain;
+      return b;
+    };
+    const P = (v) => {
+      if (!ctx.createStereoPanner) return G(1);
+      const p = ctx.createStereoPanner();
+      p.pan.value = v;
+      return p;
+    };
+
+    // Master: gentle EQ (low-shelf warmth, slight low-mid de-mud, high-shelf air),
+    // a soft glue compressor and a brick-wall-ish limiter.
     this._master = G(vcurve(this._vol.master) * MASTER_TRIM);
+    const warm = F('lowshelf', 115, 0.707, 1.8);
+    const mud = F('peaking', 380, 0.9, -1.2);
+    const air = F('highshelf', 9000, 0.707, 1.8);
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
     comp.knee.value = 10;
@@ -205,10 +266,14 @@ export class AudioSystem {
     lim.ratio.value = 20;
     lim.attack.value = 0.001;
     lim.release.value = 0.08;
-    this._master.connect(comp);
+    this._master.connect(warm);
+    warm.connect(mud);
+    mud.connect(air);
+    air.connect(comp);
     comp.connect(lim);
     lim.connect(ctx.destination);
     this._comp = comp;
+    this._limiter = lim;
     this._output = lim; // tap point for analysers
 
     this._sfxBus = G(vcurve(this._vol.sfx));
@@ -221,16 +286,24 @@ export class AudioSystem {
     this._uiBus = G(1);
     this._gameBus.connect(this._sfxBus);
     this._uiBus.connect(this._sfxBus);
+    this._ambBus = G(1); // ambience beds: lightly ducked under big explosions
+    this._ambBus.connect(this._gameBus);
+
+    // Music path: sidechain-style duck, then combat-aware auto-mix level.
+    this._musicIn = G(1);
+    this._musicAuto = G(1);
+    this._musicIn.connect(this._musicAuto);
+    this._musicAuto.connect(this._musicBus);
 
     // Shared reverb (SFX + music). Per-bus send gains track the bus volumes.
     this._revIn = G(1);
     this._sfxRev = G(vcurve(this._vol.sfx));
     this._musicRev = G(vcurve(this._vol.music));
+    this._musicRevIn = G(1); // ducked together with the dry music
+    this._musicRevIn.connect(this._musicRev);
     this._sfxRev.connect(this._revIn);
     this._musicRev.connect(this._revIn);
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 140;
+    const hp = F('highpass', 140);
     const pre = ctx.createDelay(0.1);
     pre.delayTime.value = 0.022;
     const conv = ctx.createConvolver();
@@ -241,17 +314,90 @@ export class AudioSystem {
     pre.connect(conv);
     conv.connect(ret);
     ret.connect(this._master);
+
+    // Echo buses: a tight stereo slapback (near walls/structures) and a long,
+    // darker ping-pong "valley" echo for artillery and big blasts. Each repeat
+    // is filtered again inside the feedback loop so it dulls naturally.
+    const echo = (tL, tR, fb, lpF, hpF, outGain, revAmt) => {
+      const inp = G(1);
+      const h = F('highpass', hpF);
+      const l = F('lowpass', lpF, 0.6);
+      inp.connect(h);
+      h.connect(l);
+      const out = G(outGain);
+      out.connect(this._gameBus);
+      if (revAmt) {
+        const rs = G(revAmt);
+        out.connect(rs);
+        rs.connect(this._sfxRev);
+      }
+      const dL = ctx.createDelay(1.5);
+      const dR = ctx.createDelay(1.5);
+      dL.delayTime.value = tL;
+      dR.delayTime.value = tR;
+      l.connect(dL);
+      l.connect(dR);
+      const pL = P(-0.6);
+      const pR = P(0.6);
+      dL.connect(pL);
+      pL.connect(out);
+      dR.connect(pR);
+      pR.connect(out);
+      if (fb > 0) {
+        // Ping-pong feedback, darkened on every pass.
+        for (const [a, b] of [[dL, dR], [dR, dL]]) {
+          const f = F('lowpass', lpF * 0.65, 0.5);
+          const g = G(fb);
+          a.connect(f);
+          f.connect(g);
+          g.connect(b);
+        }
+      }
+      return inp;
+    };
+    this._slapIn = echo(0.095, 0.137, 0.12, 3400, 220, 0.5, 0);
+    this._valleyIn = echo(0.34, 0.49, 0.34, 1500, 110, 0.55, 0.25);
   }
 
   /**
-   * Pre-render frequently spammed sounds into cached mono buffers (several
-   * randomized variants each) on background OfflineAudioContexts. Playback of a
-   * baked sound is one buffer source instead of a 10–30 node graph.
+   * Pre-render loop layers (seamless buffers; loops wait for these) and then
+   * frequently spammed sounds into cached mono buffers (several randomized
+   * variants each) on background OfflineAudioContexts. Playback of a baked
+   * sound is one buffer source instead of a 10–30 node graph.
    */
   async _bake() {
     const OAC = typeof window !== 'undefined' && (window.OfflineAudioContext || window.webkitOfflineAudioContext);
     if (!OAC || !this._ctx) return;
     const sr = this._ctx.sampleRate;
+    // 1) Loop layers.
+    for (const name of Object.keys(LOOPS)) {
+      const def = LOOPS[name];
+      if (!def.layers) continue;
+      try {
+        const bufs = [];
+        for (const layer of def.layers) {
+          if (!this._ctx || this._ctx.state === 'closed') return;
+          const len = Math.round(layer.len * sr);
+          const tail = Math.round((layer.tail ?? (layer.mode === 'wrap' ? 0.45 : 0.25)) * sr);
+          const oc = new OAC(1, len + tail, sr);
+          const S = new Synth(oc, oc.destination, 0, getCache(oc));
+          layer.fn(S, { r: Math.random, len: layer.len });
+          const raw = (await renderOffline(oc)).getChannelData(0);
+          const data = foldLoop(raw, len, layer.mode);
+          let ok = true;
+          for (let i = 0; i < data.length; i += 97) if (!Number.isFinite(data[i])) { ok = false; break; }
+          if (!ok) throw new Error('NaN in loop layer');
+          const b = this._ctx.createBuffer(1, len, sr);
+          b.getChannelData(0).set(data);
+          bufs.push(b);
+        }
+        this._loopBufs.set(name, bufs);
+        this._queueLoopEval(0);
+      } catch (e) {
+        warnOnce('bakeloop:' + name, `loop "${name}" could not be prepared`, e);
+      }
+    }
+    // 2) One-shot variants.
     const names = Object.keys(SFX).filter((n) => SFX[n].bake > 0);
     for (const name of names) {
       const def = SFX[name];
@@ -264,12 +410,7 @@ export class AudioSystem {
           const S = new Synth(oc, oc.destination, 0, getCache(oc));
           const spread = def.bake > 1 ? (i / (def.bake - 1)) * 2 - 1 : 0;
           def.fn(S, { pitch: 1 + spread * def.pv * 0.6, r: Math.random });
-          const buf = await new Promise((res, rej) => {
-            oc.oncomplete = (e) => res(e.renderedBuffer);
-            const pr = oc.startRendering();
-            if (pr && pr.then) pr.then(res, rej);
-          });
-          const tb = trimBuffer(this._ctx, buf);
+          const tb = trimBuffer(this._ctx, await renderOffline(oc));
           if (tb) arr.push(tb);
         }
         if (arr.length) this._baked.set(name, arr);
@@ -294,7 +435,7 @@ export class AudioSystem {
     this._ctx = ctx;
     this._forceReady = true;
     this._build();
-    this.music._attach(ctx, this._musicBus, { reverbIn: this._musicRev });
+    this.music._attach(ctx, this._musicIn, { reverbIn: this._musicRevIn });
     this._bakePromise = this._bake();
     return this._bakePromise;
   }
@@ -341,7 +482,7 @@ export class AudioSystem {
     return clamp(Math.pow(35 / this._vr, 0.25), 0.8, 1.12);
   }
 
-  /** Returns null when culled, else { g, pan, far }. */
+  /** Returns null when culled, else { g, pan, far, lp }. */
   _spatial(x, z, range = 1) {
     const vr = this._vr;
     const dx = x - this._lx;
@@ -356,9 +497,11 @@ export class AudioSystem {
       g = (1 - u) * (1 - u);
     }
     const pan = clamp(dx / vr, -1, 1) * 0.8;
-    const farStart = vr * 0.6;
-    const far = clamp((d - farStart) / (Math.min(cull, 3.2 * vr) - farStart), 0, 1);
-    return { g: g * this._zoomGain(), pan, far };
+    // Air absorption: highs roll off progressively with distance.
+    const farStart = vr * 0.35;
+    const far = clamp((d - farStart) / (Math.min(cull, 3.0 * vr) - farStart), 0, 1);
+    const lp = 19000 * Math.pow(0.085, Math.pow(far, 0.85));
+    return { g: g * this._zoomGain(), pan, far, lp };
   }
 
   _score(v, now) {
@@ -439,7 +582,10 @@ export class AudioSystem {
       rl.n++;
       if (g > rl.level) rl.level = g;
       const pitch = Number.isFinite(opts.pitch) && opts.pitch > 0 ? opts.pitch : 1;
-      this._start(def, g, sp, pitch, ui);
+      // Small random level variation so repeats never sound machine-identical.
+      const gj = g * Math.pow(10, ((Math.random() * 2 - 1) * (def.gv || 0)) / 20);
+      this._start(def, gj, sp, pitch, ui);
+      if (def.duck > 0 && !ui) this._duck(def.duck * clamp(g / def.gain, 0, 1.25), def.duckHold ?? 0.22 + def.duck * 0.5, def.duckRel ?? 0.9 + def.duck * 1.2);
       return true;
     } catch (e) {
       warnOnce('play:' + name, `play("${name}") failed`, e);
@@ -458,6 +604,15 @@ export class AudioSystem {
     return false;
   }
 
+  _pickVariant(name, arr) {
+    if (arr.length === 1) return arr[0];
+    const last = this._lastVariant.get(name);
+    let i = (Math.random() * arr.length) | 0;
+    if (i === last) i = (i + 1 + ((Math.random() * (arr.length - 1)) | 0)) % arr.length;
+    this._lastVariant.set(name, i);
+    return arr[i];
+  }
+
   _start(def, g, sp, pitch, ui) {
     const ctx = this._ctx;
     const t = ctx.currentTime + LATENCY;
@@ -465,10 +620,11 @@ export class AudioSystem {
     out.gain.value = g;
     const extra = [out];
     let node = out;
-    if (sp && sp.far > 0.15) {
+    if (sp && sp.lp < 15500) {
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 16000 * Math.pow(0.15, sp.far);
+      lp.frequency.value = sp.lp;
+      lp.Q.value = 0.5;
       node.connect(lp);
       node = lp;
       extra.push(lp);
@@ -482,18 +638,24 @@ export class AudioSystem {
     }
     const bus = def.bus === 'voice' ? this._voiceBus : ui ? this._uiBus : this._gameBus;
     node.connect(bus);
-    if (def.reverb > 0) {
+    const send = (amt, dest) => {
+      if (!(amt > 0)) return;
       const s = ctx.createGain();
-      s.gain.value = def.reverb * (sp ? 0.75 + 0.9 * sp.far : 1);
+      s.gain.value = amt * (sp ? 0.7 + 0.9 * sp.far : 1);
       out.connect(s);
-      s.connect(this._sfxRev);
+      s.connect(dest);
       extra.push(s);
+    };
+    send(def.reverb, this._sfxRev);
+    if (!ui && def.bus !== 'voice') {
+      send(def.echo, this._slapIn);
+      send(def.valley, this._valleyIn);
     }
     const S = new Synth(ctx, out, t, this._cache);
     const rate = pitch * (1 + (Math.random() * 2 - 1) * def.pv);
     const baked = this._baked.get(def.name);
     try {
-      if (baked) S.buf(baked[(Math.random() * baked.length) | 0], t, rate);
+      if (baked) S.buf(this._pickVariant(def.name, baked), t, rate);
       else def.fn(S, { pitch: rate, r: Math.random });
     } catch (e) {
       S.stopAll(t);
@@ -502,7 +664,7 @@ export class AudioSystem {
       throw e;
     }
     const v = {
-      name: def.name, group: def.group, pri: def.pri, level: g,
+      name: def.name, group: def.group, pri: def.pri, level: g, ui: ui || def.bus === 'voice',
       start: t, end: S.end, S, out, extra, dying: false, done: false,
     };
     S.onEnd(() => this._finish(v));
@@ -558,6 +720,74 @@ export class AudioSystem {
     }
   }
 
+  // ------------------------------------------------------------------ mix
+
+  /**
+   * Sidechain-style duck of the music (and, less, the ambience beds), e.g.
+   * under a big explosion. Overlapping requests merge: the deeper one wins
+   * and the hold is extended rather than restarted.
+   * @param depth 0..0.85 fraction of level removed
+   * @param holdSec time held at full depth
+   * @param releaseSec time to recover
+   */
+  duck(depth = 0.5, holdSec = 0.3, releaseSec = 1.5) {
+    try {
+      this._duck(Number(depth) || 0, Number(holdSec) || 0.3, Number(releaseSec) || 1.5);
+    } catch (e) {
+      warnOnce('duck', e);
+    }
+  }
+
+  _duck(depth, holdSec, releaseSec) {
+    const ctx = this._ctx;
+    if (!ctx || !this._musicIn) return;
+    depth = clamp(depth, 0, 0.85);
+    if (depth < 0.03) return;
+    const now = ctx.currentTime;
+    const st = this._duckSt;
+    let cur = 0;
+    if (st) cur = now < st.until ? st.depth : st.depth * Math.exp(-(now - st.until) / Math.max(0.05, st.rel / 3));
+    const until = Math.max(now + holdSec, st && now < st.until ? st.until : 0);
+    if (st && depth <= cur * 1.05 && until <= st.until + 0.05) return;
+    const d = Math.max(depth, cur);
+    const rel = Math.max(releaseSec, st && now < st.until ? st.rel : 0);
+    this._duckSt = { depth: d, until, rel };
+    for (const [node, amt] of [[this._musicIn, 1], [this._musicRevIn, 1], [this._ambBus, 0.4]]) {
+      const p = node.gain;
+      hold(p, now);
+      p.setTargetAtTime(1 - d * amt, now, 0.015);
+      p.setTargetAtTime(1, until, rel / 3);
+    }
+  }
+
+  /**
+   * Combat-aware music level: the busier the battlefield (summed level of the
+   * live game voices), the further the music sits under it; in quiet build
+   * phases it comes back up to full.
+   */
+  _autoMix() {
+    try {
+      const ctx = this._ctx;
+      if (!ctx || !this._musicAuto) return;
+      const now = ctx.currentTime;
+      let act = 0;
+      for (const v of this._voices) {
+        if (v.dying || v.ui || now > v.end) continue;
+        act += v.level * (0.6 + 0.2 * v.pri);
+      }
+      // Smooth: fast to rise, slow to fall.
+      this._activity += (act - this._activity) * (act > this._activity ? 0.5 : 0.12);
+      const target = 1 - 0.34 * smoothstep(0.25, 2.2, this._activity);
+      if (Math.abs(target - this._mixLevel) > 0.01) {
+        const down = target < this._mixLevel;
+        this._mixLevel = target;
+        this._musicAuto.gain.setTargetAtTime(target, now, down ? 0.4 : 1.6);
+      }
+    } catch (e) {
+      warnOnce('automix', e);
+    }
+  }
+
   // ------------------------------------------------------------------ loops
 
   loop(name, opts = {}) {
@@ -580,13 +810,15 @@ export class AudioSystem {
     const def = h._def;
     let g = h._vol * def.gain;
     let pan = 0;
+    let lp = 20000;
     if (Number.isFinite(h._x) && Number.isFinite(h._z)) {
       const s = this._spatial(h._x, h._z, def.range);
-      if (!s) return { g: 0, pan: 0 };
+      if (!s) return { g: 0, pan: 0, lp };
       g *= s.g;
       pan = s.pan;
+      lp = s.lp;
     }
-    return { g, pan };
+    return { g, pan, lp };
   }
 
   _loopChanged(h) {
@@ -618,14 +850,15 @@ export class AudioSystem {
     const want = [];
     for (const [name, arr] of groups) {
       arr.sort((a, b) => b._tg.g - a._tg.g);
-      const max = LOOPS[name].maxAudible;
+      const def = LOOPS[name];
+      const ready = !def.layers || this._loopBufs.has(name);
       arr.forEach((h, i) => {
-        const on = i < max && h._tg.g > (h._live ? 0.002 : 0.004);
+        const on = ready && i < def.maxAudible && h._tg.g > (h._live ? 0.002 : 0.004);
         if (on) want.push(h);
         else if (h._live) this._loopRelease(h, 0.4);
       });
     }
-    want.sort((a, b) => b._tg.g - a._tg.g);
+    want.sort((a, b) => b._def.pri - a._def.pri || b._tg.g - a._tg.g);
     want.forEach((h, i) => {
       if (i >= MAX_LOOPS_LIVE) {
         if (h._live) this._loopRelease(h, 0.4);
@@ -638,22 +871,52 @@ export class AudioSystem {
     const ctx = this._ctx;
     const def = h._def;
     const t = ctx.currentTime + LATENCY;
+    const tg = h._tg || this._loopTarget(h);
     const out = ctx.createGain();
     out.gain.value = 0;
-    const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    const nodes = [out];
+    let node = out;
+    const spatial = Number.isFinite(h._x) && Number.isFinite(h._z);
+    let lp = null;
+    if (spatial) {
+      lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 0.5;
+      lp.frequency.value = tg.lp;
+      node.connect(lp);
+      node = lp;
+      nodes.push(lp);
+    }
+    const pn = spatial && ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     if (pn) {
-      out.connect(pn);
-      pn.connect(this._gameBus);
-    } else out.connect(this._gameBus);
+      node.connect(pn);
+      node = pn;
+      nodes.push(pn);
+    }
+    node.connect(def.amb ? this._ambBus : this._gameBus);
+    if (def.reverb > 0) {
+      const rs = ctx.createGain();
+      rs.gain.value = def.reverb;
+      out.connect(rs);
+      rs.connect(this._sfxRev);
+      nodes.push(rs);
+    }
     const S = new Synth(ctx, out, t, this._cache);
-    def.fn(S, { pitch: 1, r: Math.random });
-    const L = { out, pn, S, timer: null };
+    let ref = null;
+    try {
+      ref = def.fn(S, { pitch: 1, r: Math.random }, this._loopBufs.get(def.name)) || {};
+    } catch (e) {
+      S.stopAll(t);
+      S.dispose();
+      for (const n of nodes) n.disconnect();
+      throw e;
+    }
+    const L = { out, lp, pn, S, nodes, ref, timer: null };
     h._live = L;
-    const tg = h._tg || this._loopTarget(h);
     out.gain.setValueAtTime(0, t);
     out.gain.setTargetAtTime(tg.g, t, def.fade / 3);
     if (pn) pn.pan.value = tg.pan;
-    h._applied = { g: tg.g, pan: tg.pan };
+    h._applied = { g: tg.g, pan: tg.pan, lp: tg.lp };
     if (def.event) this._loopScheduleEvent(h, L);
   }
 
@@ -661,11 +924,12 @@ export class AudioSystem {
     const L = h._live;
     if (!L) return;
     const a = h._applied;
-    if (a && Math.abs(a.g - tg.g) < 0.01 * Math.max(a.g, 0.05) && Math.abs(a.pan - tg.pan) < 0.02) return;
+    if (a && Math.abs(a.g - tg.g) < 0.01 * Math.max(a.g, 0.05) && Math.abs(a.pan - tg.pan) < 0.02 && Math.abs(a.lp - tg.lp) < 0.04 * a.lp) return;
     const now = this._ctx.currentTime;
     L.out.gain.setTargetAtTime(tg.g, now, 0.08);
     if (L.pn) L.pn.pan.setTargetAtTime(tg.pan, now, 0.08);
-    h._applied = { g: tg.g, pan: tg.pan };
+    if (L.lp) L.lp.frequency.setTargetAtTime(tg.lp, now, 0.1);
+    h._applied = { g: tg.g, pan: tg.pan, lp: tg.lp };
   }
 
   _loopRelease(h, fade) {
@@ -691,11 +955,12 @@ export class AudioSystem {
       done = true;
       L.S._done = true;
       L.S.dispose();
-      try {
-        L.out.disconnect();
-        if (L.pn) L.pn.disconnect();
-      } catch (e) {
-        /* ignore */
+      for (const n of L.nodes) {
+        try {
+          n.disconnect();
+        } catch (e) {
+          /* ignore */
+        }
       }
     };
     L.S.onEnd(cleanup);
@@ -704,13 +969,13 @@ export class AudioSystem {
 
   _loopScheduleEvent(h, L) {
     const def = h._def;
-    const [a, b] = def.eventEvery;
+    const [a, b] = def.eventEvery || [4, 8];
     L.timer = setTimeout(() => {
       if (h._live !== L) return;
       try {
         if (this._ctx.state === 'running' && !this._paused) {
           const S = new Synth(this._ctx, L.out, this._ctx.currentTime + 0.02, this._cache);
-          def.event(S);
+          def.event(S, L.ref);
           S.onEnd();
         }
       } catch (e) {
@@ -744,10 +1009,16 @@ export class AudioSystem {
       byName[v.name] = (byName[v.name] || 0) + 1;
     }
     let loopsLive = 0;
-    for (const h of this._loops) if (h._live) loopsLive++;
+    const loopsByName = {};
+    for (const h of this._loops) {
+      if (!h._live) continue;
+      loopsLive++;
+      loopsByName[h.name] = (loopsByName[h.name] || 0) + 1;
+    }
     return {
       ready: this.ready,
       baked: this._baked.size,
+      loopsBaked: this._loopBufs.size,
       voices: live,
       voicesTotal: this._voices.length,
       peakVoices: this._peakVoices,
@@ -755,6 +1026,8 @@ export class AudioSystem {
       byName,
       loops: this._loops.size,
       loopsLive,
+      loopsByName,
+      musicMix: +this._mixLevel.toFixed(2),
       musicNotes: this.music && this.music._activeNotes ? this.music._activeNotes : 0,
     };
   }

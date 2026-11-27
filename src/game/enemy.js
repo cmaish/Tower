@@ -44,6 +44,7 @@ export class Enemy {
     this.cloaked = !!d.cloak;
     this.revealT = 0;
     this.bounty = Math.round(d.bounty * (opts.bountyMul || 1));
+    this.elite = !!opts.elite;
     this.altitude = this.air ? (type === 'hornet' ? 5.2 : 6.4) + rand(-0.4, 0.4) : 0;
     this.radius = this.infantry ? 0.35 : 0.9;
     if (!this.infantry) {
@@ -53,6 +54,7 @@ export class Enemy {
       this.mat = this.rig.material;
       this.mat.userData.uniforms.uRim.value = 0.14;
       this.mat.userData.uniforms.uRimColor.value.setRGB(1.0, 0.22, 0.12);
+      if (opts.elite) this.rig.root.scale.setScalar(1.1);
       if (this.cloaked) {
         this.cloakMat = createCloakMaterial();
         this.setCloakVisual(true);
@@ -210,7 +212,7 @@ export class Enemy {
     }
     if (this.def.carries) {
       for (let i = 0; i < this.def.carries; i++) {
-        g.spawnEnemy('conscript', this.routeIdx, { dist: Math.max(0, this.dist - 0.4 - i * 0.35), lane: rand(-0.6, 0.6), hpMul: g.waveHpMul * 0.8, noBounty: false });
+        g.spawnEnemy('conscript', this.routeIdx, { dist: Math.max(0, this.dist - 0.4 - i * 0.35), lane: rand(-0.6, 0.6), hpMul: g.waveHpMul * 0.8, noElite: true });
       }
     }
   }
@@ -381,8 +383,9 @@ export class Enemy {
     if (this.mat) {
       const u = this.mat.userData.uniforms;
       u.uFlash.value = this.flash * 0.3;
-      u.uRim.value = g.hover.enemy === this ? 1.1 : this.stunT > 0 ? 0.8 : 0.14;
+      u.uRim.value = g.hover.enemy === this ? 1.1 : this.stunT > 0 ? 0.8 : this.elite ? 0.55 : 0.14;
       if (this.stunT > 0) u.uRimColor.value.setRGB(0.4, 0.8, 2.0);
+      else if (this.elite) u.uRimColor.value.setRGB(1.6, 1.1, 0.3);
       else u.uRimColor.value.setRGB(1.0, 0.22, 0.12);
     }
     if (this.air) {

@@ -40,6 +40,9 @@ the line.
 - Atmosphere: height fog pooling in valleys, per-map weather (pollen motes,
   snowfall, fireflies, drifting spores), leaf-card foliage, vehicle track
   marks, headlights at night, rim lighting, and animated route chevrons.
+- Destruction: volumetric fireballs, lingering ground fires, water splashes,
+  trees that burn and topple in blasts, and scorching on damaged structures.
+- An opening flyover along the enemy route, and a victory orbit.
 - GPU-instanced particles (fire, smoke, sparks, dust and shockwaves),
   camera-facing beams, lightning arcs and tracers, scorch decals, bouncing
   debris and pooled dynamic lights.
@@ -72,7 +75,10 @@ the line.
   your Arc Coils and call down lightning.
 - Three difficulties, endless mode, stars for each operation, and saved
   progress.
-- High ground grants +15% range. Calling a wave early pays bonus credits.
+- High ground grants +15% range. Calling a wave early pays bonus credits, and
+  a wave with no breaches pays a perimeter-held bonus.
+- Elite enemy variants (gold-rimmed, tougher, richer bounty) appear in later
+  waves.
 
 **Audio**
 - Synthesised weapons, explosions and UI sounds with spatial panning and voice
