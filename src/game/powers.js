@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { Mesher, PAL } from '../core/modeling.js';
 import { createModelMaterial } from '../core/materials.js';
+import { buildUnitModel } from '../models/units.js';
+import { Friendly } from './friendly.js';
 import { ATLAS } from '../core/textures.js';
 import { rand, clamp, damp } from '../core/util.js';
 
@@ -25,6 +27,7 @@ export class Powers {
     this.air = { charge: 0, time: 75, ready: false, firstDelay: 40 };
     this.orbital = { charge: 0, time: 150, ready: false };
     this.air.charge = this.air.time - this.air.firstDelay;
+    this.reinf = { charge: 0, time: 105, ready: false };
     this.active = [];
     this.jetGeo = jetGeo();
     this.jetMat = createModelMaterial();
@@ -44,6 +47,13 @@ export class Powers {
       if (this.air.charge >= this.air.time) {
         this.air.ready = true;
         g.say('airstrike_ready');
+      }
+    }
+    if (!this.reinf.ready) {
+      this.reinf.charge += dt;
+      if (this.reinf.charge >= this.reinf.time) {
+        this.reinf.ready = true;
+        g.say('reinforce_ready');
       }
     }
     // orbital charge (needs uplink + power)
@@ -165,6 +175,83 @@ export class Powers {
     });
   }
 
+  // ------------------------------------------------------------------ reinforcements
+  /** Nearest point on any ground route to p: {route, dist, d}. */
+  nearestRoad(p) {
+    const L = this.game.level;
+    let best = null;
+    L.routes.forEach((r, ri) => {
+      for (let k = 0; k < r.points.length; k += 2) {
+        const q = r.points[k];
+        const d = Math.hypot(q.x - p.x, q.z - p.z);
+        if (!best || d < best.d) best = { route: ri, dist: r.dist[k], d };
+      }
+    });
+    return best;
+  }
+
+  launchReinforcements(point) {
+    const g = this.game;
+    if (!this.reinf.ready) return false;
+    const road = this.nearestRoad(point);
+    if (!road || road.d > 5) {
+      g.notify('Armoured support must be dropped onto a road.', 'warn');
+      g.audio.play('ui_error');
+      return false;
+    }
+    const L = g.level;
+    // drop on the HQ side of the clicked point so the tanks have room to advance
+    const dist = clamp(road.dist, 6, L.routes[road.route].length - 4);
+    this.reinf.ready = false;
+    this.reinf.charge = 0;
+    g.say('reinforcements');
+    g.audio.play('dropship', { volume: 0.9 });
+    const target = new THREE.Vector3();
+    L.samplePath(L.routes[road.route], dist, target, new THREE.Vector3());
+    const ship = buildUnitModel('dropship');
+    ship.root.scale.setScalar(1.1);
+    g.scene.add(ship.root);
+    const from = L.hqCenter.clone().add(new THREE.Vector3(0, 0, 0)).setY(18);
+    from.addScaledVector(from.clone().sub(target).setY(0).normalize(), 30);
+    const hover = target.clone().setY(Math.max(0, L.terrainHeight(target.x, target.z)) + 7);
+    const away = target.clone().add(target.clone().sub(from).setY(0).normalize().multiplyScalar(60)).setY(22);
+    let t = 0, dropped = false;
+    const self = this;
+    this.active.push({
+      update(dt) {
+        t += dt;
+        const p = ship.root.position;
+        if (t < 2.2) {
+          const k = t / 2.2, e = 1 - (1 - k) * (1 - k);
+          p.copy(from).lerp(hover, e);
+          ship.root.lookAt(hover.x, p.y, hover.z);
+        } else if (t < 4.2) {
+          p.copy(hover);
+          p.y += Math.sin(t * 3) * 0.08;
+          if (!dropped && t > 2.6) {
+            dropped = true;
+            const hpMul = 1 + g.waveIdx * 0.06;
+            for (const off of [0, 1.8, -1.8]) g.friendlies.push(new Friendly(g, road.route, clamp(dist + off, 4, L.routes[road.route].length - 3), hpMul));
+          }
+          if (Math.random() < dt * 30 * g.fx.q) g.fx.dust(_a.set(hover.x + rand(-2, 2), L.groundHeight(hover.x, hover.z) + 0.2, hover.z + rand(-2, 2)), 2);
+        } else {
+          const k = (t - 4.2) / 3;
+          p.copy(hover).lerp(away, k * k);
+          ship.root.lookAt(away.x, p.y, away.z);
+          if (k >= 1) {
+            g.scene.remove(ship.root);
+            ship.material.dispose();
+            return false;
+          }
+        }
+        // engine glow + downdraft
+        g.fx.p.emit({ additive: true, pos: _b.copy(p).add(_c.set(0, 0.6, 0)), size: 1.2, size1: 0.4, life: 0.06, cell: ATLAS.GLOW, color: [1, 2, 4, 1], color1: [0.2, 0.5, 1, 0] });
+        return true;
+      },
+    });
+    return true;
+  }
+
   // ------------------------------------------------------------------ orbital
   launchOrbital(target) {
     const g = this.game;
@@ -186,7 +273,7 @@ export class Powers {
           // targeting beam and converging ring
           const k = t / charge;
           if (Math.random() < dt * 20) fx.beam(top, target, new THREE.Color(1.2, 2.4, 5), 0.08 + k * 0.15, 0.08);
-          if (Math.random() < dt * 10) fx.p.emit({ additive: true, pos: _a.copy(target).setY(target.y + 0.2), size: R * 2.2 * (1 - k) + 0.5, size1: 0.3, life: 0.4, cell: ATLAS.RING, color: [1.2, 2.4, 5, 1], color1: [0.3, 0.6, 2, 0] });
+          if (Math.random() < dt * 10) fx.p.emit({ additive: true, pos: _a.copy(target).setY(target.y + 0.2), size: R * 2.2 * (1 - k) + 0.5, size1: 0.3, life: 0.4, cell: ATLAS.RING, stretch: -1, color: [1.2, 2.4, 5, 1], color1: [0.3, 0.6, 2, 0] });
           if (Math.random() < dt * 40 * fx.q) {
             const a = rand(0, 6.28), r = rand(0.5, R);
             fx.p.emit({ additive: true, pos: _a.set(target.x + Math.cos(a) * r, target.y + 0.1, target.z + Math.sin(a) * r), vel: _b.set(-Math.cos(a) * r, rand(1, 3), -Math.sin(a) * r), size: 0.12, life: 0.6, cell: ATLAS.SOFTDOT, color: [1.5, 3, 6, 1], color1: [0.5, 1, 3, 0] });
@@ -207,7 +294,7 @@ export class Powers {
             const a = rand(0, 6.28), r = rand(1.5, R);
             const p = new THREE.Vector3(target.x + Math.cos(a) * r, 0, target.z + Math.sin(a) * r);
             p.y = g.level.groundHeight(p.x, p.z);
-            setTimeout(() => fx.explosion(p, rand(0.8, 1.3)), rand(150, 1100));
+            g.weapons.after(rand(0.15, 1.1), () => fx.explosion(p, rand(0.8, 1.3)));
           }
           fx.decals.add(target, R * 2.6, null, 90);
           fx.lights.flash(_a.copy(target).setY(target.y + 3), 0xb0d8ff, 80, 30, 1.2);
@@ -283,7 +370,7 @@ export class Powers {
     g.weapons.splash(p, 1.8, 180, 'electric', null);
     g.env.strike(1);
     g.screenFlash(0.25, [0.8, 0.9, 1]);
-    setTimeout(() => g.audio.play('thunder', { x: p.x, z: p.z, volume: 1 }), rand(100, 500));
+    g.weapons.after(rand(0.1, 0.5), () => g.audio.play('thunder', { x: p.x, z: p.z, volume: 1 }));
   }
 
   clear() {

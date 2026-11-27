@@ -2,6 +2,7 @@
 // shockwaves, scorch decals, pooled dynamic lights and screen feedback.
 import * as THREE from 'three';
 import { Particles } from './particles.js';
+import { TrackMarks } from './ambient.js';
 import { ATLAS } from '../core/textures.js';
 import { rand, clamp } from '../core/util.js';
 
@@ -221,6 +222,10 @@ export class Effects {
     this.decals = new Decals(scene, scorchTex);
     this.lights = new LightPool(scene, opts.lights ?? 6);
     this.debris = new Debris(scene);
+    this.tracks = new TrackMarks(scene);
+    this.fireballs = new Fireballs(scene);
+    this.waterLevel = -0.75;
+    this.lingering = [];
     this.groundAt = () => 0;
     this.shake = () => {};
     this.flash = () => {};
@@ -233,6 +238,20 @@ export class Effects {
     this.decals.update(dt);
     this.lights.update(dt);
     this.debris.update(dt, this);
+    this.tracks.update(dt);
+    this.fireballs.update(dt);
+    // small fires left burning around big explosions
+    for (let i = 0; i < this.lingering.length; i++) {
+      const f = this.lingering[i];
+      f.t -= dt;
+      if (f.t <= 0) {
+        this.lingering.splice(i--, 1);
+        continue;
+      }
+      const k = Math.min(1, f.t / 1.5);
+      if (Math.random() < dt * 14 * this.q) this.fire(_a.copy(f.pos).add(_b.set(rand(-0.15, 0.15), 0, rand(-0.15, 0.15))), f.size * k);
+      if (Math.random() < dt * 3 * this.q) this.smokePuff(_a.copy(f.pos).setY(f.pos.y + 0.4), 0.6 * f.size, [0.1, 0.09, 0.08, 0.45], 2.4);
+    }
   }
 
   clear() {
@@ -240,6 +259,9 @@ export class Effects {
     this.ribbons.items.length = 0;
     this.decals.clear();
     this.debris.clear();
+    this.tracks.clear();
+    this.lingering.length = 0;
+    this.fireballs.items.length = 0;
   }
 
   n(count) {
@@ -369,14 +391,33 @@ export class Effects {
 
   shockwave(pos, radius = 3, color = [3, 2, 1, 0.8], life = 0.45) {
     // ground-aligned ring via additive billboard is fine from top-down camera
-    this.p.emit({ additive: true, pos: _a.copy(pos).setY(pos.y + 0.15), size: radius * 0.2, size1: radius * 2.2, life, cell: ATLAS.SHOCK, color, color1: [color[0] * 0.5, color[1] * 0.5, color[2] * 0.5, 0] });
+    this.p.emit({ additive: true, pos: _a.copy(pos).setY(pos.y + 0.12), size: radius * 0.2, size1: radius * 2.2, life, cell: ATLAS.SHOCK, stretch: -1, color, color1: [color[0] * 0.5, color[1] * 0.5, color[2] * 0.5, 0] });
   }
 
   /** Main explosion preset. size ~ 0.5 (small) .. 1 (vehicle) .. 3 (huge). */
+  splash(pos, size = 1) {
+    const p = this.p;
+    const y = this.waterLevel + 0.02;
+    for (let i = 0; i < this.n(14 * size); i++) {
+      const v = _b.set(rand(-1, 1) * 1.2, rand(3, 7), rand(-1, 1) * 1.2).multiplyScalar(Math.sqrt(size));
+      p.emit({ additive: false, pos: _c.set(pos.x + rand(-0.3, 0.3), y, pos.z + rand(-0.3, 0.3)), vel: v, size: 0.35 * size, size1: 0.9 * size, life: rand(0.7, 1.2), cell: ATLAS.DUST, gravity: 9, drag: 0.6, color: [0.9, 0.95, 1, 0.75], color1: [0.85, 0.9, 0.95, 0], ground: y });
+    }
+    p.emit({ additive: false, pos: _c.set(pos.x, y + 0.04, pos.z), size: 0.5 * size, size1: 3.2 * size, life: 1.2, cell: ATLAS.RING, stretch: -1, color: [0.9, 0.95, 1, 0.6], color1: [0.9, 0.95, 1, 0] });
+    p.emit({ additive: false, pos: _c.set(pos.x, y + 0.04, pos.z), size: 0.3 * size, size1: 2.0 * size, life: 1.6, cell: ATLAS.RING, stretch: -1, color: [0.9, 0.95, 1, 0.4], color1: [0.9, 0.95, 1, 0] });
+    p.emit({ additive: false, pos: _c.set(pos.x, y + 0.4, pos.z), vel: _b.set(0, 0.6, 0), size: 1.0 * size, size1: 2.6 * size, life: 1.6, cell: ATLAS.SMOKE2, color: [0.85, 0.9, 0.95, 0.4], color1: [0.85, 0.9, 0.95, 0], drag: 1 });
+  }
+
   explosion(pos, size = 1, opts = {}) {
     const p = this.p;
     const g = this.groundAt(pos.x, pos.z);
+    if (g <= this.waterLevel + 0.05 && pos.y - g < 1.2) {
+      this.splash(pos, size);
+      this.lights.flash(_c.copy(pos).setY(g + 0.8), 0xffa050, 12 * Math.min(size, 1.6), 6 * size, 0.2);
+      if (size >= 0.9) this.shake(Math.min(0.4, 0.08 * size));
+      return;
+    }
     const base = _a.copy(pos);
+    if (size >= 0.5) this.fireballs.spawn(base, size * 0.9);
     // flash
     p.emit({ additive: true, pos: base, size: 1.4 * size, size1: 3.2 * size, life: 0.12, cell: ATLAS.GLOW, color: [6 / Math.max(1, size * 0.6), 4.5 / Math.max(1, size * 0.6), 3 / Math.max(1, size * 0.6), 1], color1: [3, 1.2, 0.3, 0] });
     p.emit({ additive: true, pos: base, size: 1.2 * size, size1: 2.4 * size, life: 0.18, cell: ATLAS.STAR, rot: rand(0, 6), color: [6, 4, 2, 1], color1: [2, 0.6, 0.1, 0] });
@@ -404,6 +445,13 @@ export class Effects {
       if (opts.scorch !== false) this.decals.add(_c.set(pos.x, g, pos.z), 1.6 * size + rand(0, 0.6), opts.normal);
     }
     if (opts.debris !== false && size >= 0.7) this.debris.burst(base, Math.floor(5 * size), size);
+    if (size >= 0.9 && pos.y - g < 1.5 && this.lingering.length < 40) {
+      for (let i = 0; i < Math.min(4, Math.round(size * 2)); i++) {
+        const a = rand(0, 6.28), r = rand(0.3, 1.2) * size;
+        const x = pos.x + Math.cos(a) * r, z = pos.z + Math.sin(a) * r;
+        this.lingering.push({ pos: new THREE.Vector3(x, this.groundAt(x, z) + 0.05, z), t: rand(1.5, 4.5), size: rand(0.4, 0.8) });
+      }
+    }
     this.lights.flash(_c.copy(base).setY(base.y + 0.8), 0xff9040, 24 * Math.min(size, 1.6), 9 * size, 0.35 + size * 0.15);
     if (size >= 0.9) this.shake(Math.min(0.6, 0.12 * size));
   }
@@ -419,6 +467,83 @@ export class Effects {
   burning(pos, intensity = 1, dt) {
     if (Math.random() < dt * 6 * intensity * this.q) this.smokePuff(pos, 0.9 * intensity, [0.12, 0.11, 0.1, 0.55], 3);
     if (Math.random() < dt * 10 * intensity * this.q) this.fire(_a.copy(pos).add(_b.set(rand(-0.2, 0.2), 0, rand(-0.2, 0.2))), 0.8 * intensity);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Volumetric fireballs: noise-displaced spheres with a temperature ramp.
+class Fireballs {
+  constructor(scene, max = 24) {
+    this.max = max;
+    const geo = new THREE.IcosahedronGeometry(1, 3);
+    this.age = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
+    this.seed = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
+    geo.setAttribute('iAge', this.age);
+    geo.setAttribute('iSeed', this.seed);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `attribute float iAge; attribute float iSeed; varying float vAge; varying vec3 vN; varying vec3 vV; varying float vNoise;
+        float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(mix(h(i), h(i+vec3(1,0,0)), f.x), mix(h(i+vec3(0,1,0)), h(i+vec3(1,1,0)), f.x), f.y),
+                     mix(mix(h(i+vec3(0,0,1)), h(i+vec3(1,0,1)), f.x), mix(h(i+vec3(0,1,1)), h(i+vec3(1,1,1)), f.x), f.y), f.z); }
+        void main(){
+          vAge = iAge;
+          float n = n3(position * 2.3 + iSeed * 7.0 + vec3(0.0, iAge * 2.0, 0.0)) * 0.6 + n3(position * 5.1 + iSeed * 3.0) * 0.4;
+          vNoise = n;
+          vec3 p = position * (1.0 + (n - 0.5) * 0.65);
+          vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
+          vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+          vV = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: `varying float vAge; varying vec3 vN; varying vec3 vV; varying float vNoise;
+        void main(){
+          if (vAge >= 1.0) discard;
+          float facing = abs(dot(normalize(vN), vV));
+          float temp = clamp(facing * 1.2 - vAge * 1.1 + vNoise * 0.4, 0.0, 1.0);
+          vec3 c = mix(vec3(0.5, 0.06, 0.0), vec3(2.2, 0.8, 0.12), smoothstep(0.1, 0.55, temp));
+          c = mix(c, vec3(4.0, 3.2, 2.0), smoothstep(0.65, 1.0, temp));
+          float a = smoothstep(0.0, 0.35, facing) * (1.0 - smoothstep(0.35, 1.0, vAge)) * (0.55 + vNoise * 0.6);
+          gl_FragColor = vec4(c * a, a);
+        }`,
+    });
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 22;
+    this.mesh.count = max;
+    this.items = [];
+    for (let i = 0; i < max; i++) {
+      this.age.array[i] = 1;
+      this.mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+    }
+    scene.add(this.mesh);
+    this.next = 0;
+    this.m = new THREE.Matrix4();
+  }
+  spawn(pos, size) {
+    const i = this.next;
+    this.next = (this.next + 1) % this.max;
+    this.items[i] = { pos: pos.clone(), size, age: 0, life: 0.45 + size * 0.15, rise: rand(0.6, 1.2) };
+    this.seed.array[i] = Math.random() * 10;
+    this.seed.needsUpdate = true;
+  }
+  update(dt) {
+    for (let i = 0; i < this.max; i++) {
+      const it = this.items[i];
+      if (!it) continue;
+      it.age += dt;
+      const t = Math.min(1, it.age / it.life);
+      this.age.array[i] = t;
+      const s = it.size * (0.35 + 0.9 * (1 - Math.pow(1 - t, 3)));
+      this.m.makeScale(s, s * 0.85, s).setPosition(it.pos.x, it.pos.y + t * it.rise * it.size, it.pos.z);
+      this.mesh.setMatrixAt(i, this.m);
+      if (t >= 1) this.items[i] = null;
+    }
+    this.age.needsUpdate = true;
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 

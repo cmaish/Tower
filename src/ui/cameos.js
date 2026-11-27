@@ -126,7 +126,12 @@ export async function renderCameos() {
     ground.visible = true;
   }
   // enemy icons
-  const enemies = ['buggy', 'apc', 'tank', 'juggernaut', 'phantom', 'skimmer', 'strider', 'gunship', 'hornet', 'behemoth'];
+  {
+    const rig = buildUnitModel('guardian');
+    rig.root.rotation.y = -0.6;
+    out.reinf = shoot(rig.root, 0.8, makeBg(W, H, ['#33402e', '#0b100c']));
+  }
+  const enemies = ['buggy', 'apc', 'tank', 'juggernaut', 'phantom', 'skimmer', 'strider', 'gunship', 'hornet', 'behemoth', 'mender', 'aegis', 'mortar'];
   for (const t of enemies) {
     const rig = buildUnitModel(t);
     rig.root.rotation.y = -0.6;

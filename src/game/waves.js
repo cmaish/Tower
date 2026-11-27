@@ -2,13 +2,13 @@
 import { RNG } from '../core/util.js';
 import { ENEMIES, UNLOCK } from './defs.js';
 
-const SPACING = { conscript: 0.55, rocketeer: 0.7, buggy: 0.9, apc: 1.6, skimmer: 1.1, tank: 1.8, phantom: 1.6, strider: 2.0, juggernaut: 3.2, hornet: 0.6, gunship: 1.6, behemoth: 0 };
+const SPACING = { conscript: 0.55, rocketeer: 0.7, buggy: 0.9, apc: 1.6, skimmer: 1.1, tank: 1.8, phantom: 1.6, strider: 2.0, juggernaut: 3.2, hornet: 0.6, gunship: 1.6, mender: 2.4, aegis: 2.6, mortar: 2.6, behemoth: 0 };
 
 export function waveBudget(w) {
   return 8 + 3.2 * w + 0.8 * Math.pow(w, 1.85);
 }
 export function hpScale(w) {
-  return 1 + 0.032 * (w - 1) + 0.0006 * (w - 1) * (w - 1);
+  return 1 + 0.032 * (w - 1) + 0.0009 * (w - 1) * (w - 1);
 }
 
 export function generateWaves(def, nRoutes) {
@@ -65,6 +65,7 @@ export function generateWaves(def, nRoutes) {
       let count = Math.max(1, Math.round(share / ENEMIES[t].threat));
       if (t === 'juggernaut') count = Math.min(count, 2 + Math.floor(w / 8));
       if (t === 'hornet') count = Math.min(count, 4 + Math.floor(w / 2));
+      if (t === 'mender' || t === 'aegis' || t === 'mortar') count = Math.min(count, 1 + Math.floor(w / 9));
       if (t === 'gunship') count = Math.min(count, 2 + Math.floor(w / 4));
       if (ENEMIES[t].infantry) count = Math.min(count, 40);
       // split large groups across routes

@@ -82,8 +82,9 @@ export class HUD {
             </div>
             <div class="cameos"></div>
             <div class="powers">
-              <button class="power-btn" data-p="air"><img src="${cameos.air}" alt=""><div class="pw-charge"></div><span class="pl">AIRSTRIKE</span><span class="ps"></span></button>
-              <button class="power-btn" data-p="orbital"><img src="${cameos.orbital}" alt=""><div class="pw-charge"></div><span class="pl">ORBITAL</span><span class="ps"></span></button>
+              <button class="power-btn" data-p="air" title="Airstrike (Z)"><img src="${cameos.air}" alt=""><div class="pw-charge"></div><span class="pl">AIRSTRIKE</span><span class="ps"></span></button>
+              <button class="power-btn" data-p="reinf" title="Armoured Support (V): drop three Guardian tanks onto a road"><img src="${cameos.reinf}" alt=""><div class="pw-charge"></div><span class="pl">ARMOUR</span><span class="ps"></span></button>
+              <button class="power-btn" data-p="orbital" title="Orbital Strike (C): requires an Orbital Uplink"><img src="${cameos.orbital}" alt=""><div class="pw-charge"></div><span class="pl">ORBITAL</span><span class="ps"></span></button>
             </div>
           </div>
         </div>
@@ -166,6 +167,15 @@ export class HUD {
     game.on('message', (m) => this.message(m));
     game.on('float', (f) => this.floats.push({ ...f, t: 0 }));
     game.on('select', (b) => this.renderSelection(b));
+    game.on('choose', (b) => {
+      if (this.selB !== b) this.renderSelection(b);
+      const c = this.el.querySelector('.sp-choose');
+      if (c) {
+        c.classList.remove('nudge');
+        requestAnimationFrame(() => c.classList.add('nudge'));
+      }
+      this.app.audio.play('ui_open');
+    });
     game.on('mode', () => this.renderMode());
     game.on('wave', () => this.renderPreview());
     this.renderPreview();
@@ -265,26 +275,29 @@ export class HUD {
     }
     this.selB = b;
     const def = b.def;
-    const tiers = def.tiers.length;
-    const next = b.canUpgrade ? def.tiers[b.tier + 1] : null;
+    const tiers = b.maxTier + 1;
+    const next = b.canUpgrade && !b.choosingSpec ? def.tiers[b.tier + 1] : null;
+    const choose = b.choosingSpec;
     const targeting = b.isDefense
       ? `<div class="sp-target"><span>TARGET</span>${TARGET_MODES.map(([k, l]) => `<button class="btn tm ${b.targetMode === k ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}</div>`
       : '';
     p.innerHTML = `
       <img class="sp-img" src="${this.cameos[b.type]}" alt="">
       <div class="sp-body">
-        <div class="sp-head"><b>${def.name}</b><span class="sp-tier">${'◆'.repeat(b.tier + 1)}${'◇'.repeat(tiers - b.tier - 1)}</span><span class="sp-rank r${b.rank}">${b.rank ? RANKS[b.rank].name.toUpperCase() : ''}</span></div>
+        <div class="sp-head"><b>${def.name}</b>${b.tier >= 2 && def.specs ? `<span class="sp-spec">${b.stats.label.toUpperCase()}</span>` : ''}<span class="sp-tier">${'◆'.repeat(b.tier + 1)}${'◇'.repeat(tiers - b.tier - 1)}</span><span class="sp-rank r${b.rank}">${b.rank ? RANKS[b.rank].name.toUpperCase() : ''}</span></div>
         <div class="sp-hp"><div class="sp-hpfill"></div><span class="sp-hptext"></span></div>
         <div class="sp-stats"></div>
         ${targeting}
+        ${choose ? `<div class="sp-choose">${def.specs.map((sp) => `<button class="btn spec" data-k="${sp.key}" title="${sp.blurb}"><span class="sc-l">${sp.label.toUpperCase()}</span><span class="sc-b">${sp.blurb}</span><b>$${sp.cost}</b></button>`).join('')}</div>` : ''}
         <div class="sp-actions">
-          <button class="btn act up" ${next ? '' : 'disabled'}>${ICON.up}<span>${next ? `${next.label || 'UPGRADE'} <b>$${next.cost}</b>` : 'MAX LEVEL'}</span></button>
+          ${choose ? '' : `<button class="btn act up" ${next ? '' : 'disabled'}>${ICON.up}<span>${next ? `${next.label || 'UPGRADE'} <b>$${next.cost}</b>` : 'MAX LEVEL'}</span></button>`}
           <button class="btn act rep">${ICON.wrench}<span>REPAIR</span></button>
           <button class="btn act sell">${ICON.sell}<span>SELL <b class="sell-v">$${b.sellValue}</b></span></button>
         </div>
       </div>`;
     p.classList.remove('hidden');
-    p.querySelector('.up').addEventListener('click', () => this.game.upgradeBuilding(b));
+    p.querySelector('.up')?.addEventListener('click', () => this.game.upgradeBuilding(b));
+    p.querySelectorAll('.spec').forEach((el) => el.addEventListener('click', () => this.game.upgradeBuilding(b, el.dataset.k)));
     p.querySelector('.rep').addEventListener('click', () => this.game.toggleRepair(b));
     p.querySelector('.sell').addEventListener('click', () => this.game.sellBuilding(b));
     p.querySelectorAll('.tm').forEach((t) =>
@@ -319,8 +332,12 @@ export class HUD {
     const sEl = p.querySelector('.sp-stats');
     if (sEl.innerHTML !== html) sEl.innerHTML = html;
     const up = p.querySelector('.up');
-    if (b.canUpgrade) up.classList.toggle('poor', this.game.credits < b.upgradeCost);
-    up.disabled = !b.canUpgrade;
+    if (up) {
+      if (b.canUpgrade) up.classList.toggle('poor', this.game.credits < b.upgradeCost);
+      up.disabled = !b.canUpgrade;
+    }
+    if (!!p.querySelector('.sp-choose') !== b.choosingSpec) return this.renderSelection(b);
+    p.querySelectorAll('.spec').forEach((el) => el.classList.toggle('poor', this.game.credits < b.specCost(el.dataset.k)));
     p.querySelector('.rep').classList.toggle('on', b.repairing);
     p.querySelector('.rep').disabled = b.hp >= b.maxHp && !b.repairing;
     p.querySelector('.sell-v').textContent = `$${b.sellValue}`;
@@ -345,6 +362,7 @@ export class HUD {
     else if (g.mode === 'repair') txt = 'REPAIR MODE — click a structure to toggle repairs';
     else if (g.mode === 'air') txt = 'AIRSTRIKE — select target area';
     else if (g.mode === 'orbital') txt = 'ORBITAL STRIKE — select target area';
+    else if (g.mode === 'reinf') txt = 'ARMOURED SUPPORT — select a drop point on a road';
     hint.textContent = txt;
     hint.classList.toggle('hidden', !txt);
     document.body.dataset.mode = g.mode || (g.placing ? 'place' : '');
@@ -453,6 +471,7 @@ export class HUD {
       if (ps.textContent !== txt) ps.textContent = txt;
     };
     setP('air', pw.air, true);
+    setP('reinf', pw.reinf, true);
     setP('orbital', pw.orbital, pw.hasUplink);
     // boss bar
     const boss = g.enemies.find((e) => e.boss && e.alive);

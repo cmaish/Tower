@@ -11,6 +11,9 @@ export const WARHEADS = {
   fire: { inf: 1.6, light: 0.75, heavy: 0.35, air: 0 },
   orbital: { inf: 1, light: 1, heavy: 1, air: 0.6 },
   bomb: { inf: 1.2, light: 1, heavy: 0.9, air: 0 },
+  flak: { inf: 0.5, light: 0.45, heavy: 0.15, air: 1.5 },
+  rail: { inf: 0.6, light: 1.1, heavy: 1.35, air: 0 },
+  emp: { inf: 1.1, light: 1.0, heavy: 0.9, air: 0 },
 };
 
 export const ARMOR_LABEL = { inf: 'Infantry', light: 'Light vehicle', heavy: 'Heavy armour', air: 'Aircraft' };
@@ -228,6 +231,45 @@ export const BUILDINGS = {
 };
 
 export const DEFENSES = ['vulcan', 'cannon', 'sam', 'flame', 'howitzer', 'arc', 'lance'];
+
+/**
+ * Max-level specialisations. Branch A is the classic upgrade path, branch B
+ * changes how the tower fights. `mode` selects a weapon behaviour.
+ */
+export const SPECS = {
+  vulcan: [
+    { key: 'a', label: 'Quad Mount', cost: 650, dmg: 12, rof: 16, range: 9.0, blurb: 'Four rotary cannons. Maximum fire rate against everything.' },
+    { key: 'b', label: 'Flak Battery', mode: 'flak', cost: 700, dmg: 34, rof: 3.2, range: 12.5, splash: 2.4, preferAir: true, warhead: 'flak', blurb: 'Long-range airburst flak. Shreds aircraft formations; weak against ground.' },
+  ],
+  cannon: [
+    { key: 'a', label: 'Twin Heavy', cost: 900, dmg: 130, rof: 1.3, range: 11.5, blurb: 'Heavier twin barrels. Reliable armour killer.' },
+    { key: 'b', label: 'Railgun', mode: 'rail', cost: 1150, dmg: 250, rof: 0.38, range: 14, warhead: 'rail', blurb: 'Hypersonic slug pierces every ground unit in a line.' },
+  ],
+  sam: [
+    { key: 'a', label: 'Twin Pods', cost: 950, dmg: 58, rof: 0.9, range: 15, salvo: 4, blurb: 'Heavy four-missile salvos.' },
+    { key: 'b', label: 'Swarm Battery', mode: 'swarm', cost: 1050, dmg: 24, rof: 0.75, range: 15, salvo: 8, blurb: 'Eight micro-missiles per salvo, each hunting a different target.' },
+  ],
+  flame: [
+    { key: 'a', label: 'Twin Nozzles', cost: 850, dmg: 95, rof: 1, range: 7, burn: 28, blurb: 'Two flame jets. Unmatched close-range damage.' },
+    { key: 'b', label: 'Napalm Mortar', mode: 'napalm', cost: 900, dmg: 30, rof: 0.45, range: 10.5, minRange: 2, burn: 22, poolDps: 55, poolTime: 5, poolR: 2.2, blurb: 'Lobs napalm canisters that leave burning ground on the road.' },
+  ],
+  howitzer: [
+    { key: 'a', label: 'Twin Battery', cost: 1300, dmg: 170, rof: 0.6, range: 24, blurb: 'Two barrels, double the bombardment.' },
+    { key: 'b', label: 'Cluster Shells', mode: 'cluster', cost: 1250, dmg: 75, rof: 0.45, range: 23, bomblets: 7, spread: 3.4, blurb: 'Shells burst overhead and blanket a wide area with bomblets.' },
+  ],
+  arc: [
+    { key: 'a', label: 'Storm Emitter', cost: 1300, dmg: 230, rof: 0.85, range: 9, chain: 6, blurb: 'Chains through six targets.' },
+    { key: 'b', label: 'EMP Coil', mode: 'emp', cost: 1200, dmg: 95, rof: 0.5, range: 8.5, stun: 1.8, warhead: 'emp', blurb: 'Pulses an electromagnetic wave that stuns every vehicle in range.' },
+  ],
+  lance: [
+    { key: 'a', label: 'Twin Lens', cost: 1900, dmg: 800, rof: 0.4, range: 16.5, blurb: 'Overcharged lance. Pierces entire columns.' },
+    { key: 'b', label: 'Prism Splitter', mode: 'prism', cost: 1700, dmg: 560, rof: 0.42, range: 15.5, split: 3, splitMul: 0.65, blurb: 'Beam refracts through the target into three secondary beams.' },
+  ],
+};
+for (const t of DEFENSES) {
+  BUILDINGS[t].specs = SPECS[t];
+  BUILDINGS[t].tiers = BUILDINGS[t].tiers.slice(0, 2);
+}
 export const SUPPORT = ['power', 'extractor', 'uplink'];
 
 // Enemy roster. speed in world units/sec. weapon targets player structures.
@@ -243,6 +285,9 @@ export const ENEMIES = {
   juggernaut: { name: 'Juggernaut Siege Tank', armor: 'heavy', hp: 2300, speed: 1.35, bounty: 190, leak: 6, weapon: { kind: 'cannon', range: 7.5, dmg: 45, rof: 0.4 }, threat: 22 },
   hornet: { name: 'Hornet Drone', armor: 'air', hp: 140, speed: 4.6, bounty: 40, leak: 1, air: true, threat: 3.6 },
   gunship: { name: 'Banshee Gunship', armor: 'air', hp: 480, speed: 2.9, bounty: 80, leak: 4, air: true, weapon: { kind: 'rocket', range: 6, dmg: 12, rof: 0.6 }, threat: 8 },
+  mender: { name: 'Mender Repair Crawler', armor: 'light', hp: 420, speed: 2.2, bounty: 70, leak: 2, heal: { radius: 3.8, rate: 0.045 }, threat: 6 },
+  aegis: { name: 'Aegis Shield Projector', armor: 'heavy', hp: 650, speed: 2.0, bounty: 95, leak: 3, shield: { radius: 3.4, hp: 1.6, regen: 7 }, threat: 9 },
+  mortar: { name: 'Hammer Mortar Crawler', armor: 'heavy', hp: 900, speed: 1.7, bounty: 95, leak: 3, siege: true, weapon: { kind: 'mortar', range: 12.5, dmg: 34, rof: 0.32 }, threat: 9 },
   behemoth: { name: 'Behemoth Crawler', armor: 'heavy', hp: 16000, speed: 0.9, bounty: 1500, leak: 20, boss: true, weapon: { kind: 'cannon', range: 8.5, dmg: 70, rof: 0.5 }, threat: 120 },
 };
 
@@ -259,6 +304,9 @@ export const UNLOCK = {
   strider: 12,
   phantom: 14,
   juggernaut: 10,
+  mender: 8,
+  aegis: 13,
+  mortar: 15,
   behemoth: 20,
 };
 

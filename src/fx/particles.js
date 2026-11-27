@@ -19,7 +19,12 @@ void main(){
   float stretch = iParams.w;
   vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
   vec2 corner = position.xy;
-  if (stretch > 0.0) {
+  if (stretch < 0.0) {
+    // ground-aligned quad (shockwaves, ripples)
+    float c = cos(rot), s = sin(rot);
+    vec2 r = vec2(c * corner.x - s * corner.y, s * corner.x + c * corner.y) * size;
+    mv = modelViewMatrix * vec4(iPos + vec3(r.x, 0.0, r.y), 1.0);
+  } else if (stretch > 0.0) {
     vec3 vv = (modelViewMatrix * vec4(iVel, 0.0)).xyz;
     vec2 d = vv.xy;
     float len = length(d);

@@ -290,6 +290,22 @@ export class Synth {
     return this._n(s);
   }
 
+  /**
+   * Endless looping playback of a (seamless) cached buffer, started at a random
+   * offset so several instances never phase-align. Stopped by stopAll().
+   */
+  loopBuf(buffer, rate = 1, to = this.out, t0 = this.t, offset) {
+    const s = this.ctx.createBufferSource();
+    s.buffer = buffer;
+    s.loop = true;
+    s.playbackRate.value = rate;
+    s.connect(to);
+    const off = offset != null ? offset : Math.random() * buffer.duration * 0.98;
+    s.start(t0, off);
+    this.srcs.push(s);
+    return this._n(s);
+  }
+
   ws(k = 2, os = 'none') {
     const n = this.ctx.createWaveShaper();
     n.curve = this.c.curve(k);
@@ -439,6 +455,64 @@ export function metal(S, o) {
     tone(S, { t, f: o.f * ratios[i], pk: amp, a: o.a ?? 0.001, d, to: g });
   }
   return g;
+}
+
+/**
+ * Helper: a scatter of short hits (debris, shrapnel, pebbles) on ONE noise
+ * source -> bandpass -> gain graph (3 nodes, however many hits). The hit
+ * times cluster towards the start (`skew` > 1) and the bandpass is re-tuned
+ * per hit so the fragments do not all sound alike.
+ *   o = { t, span, n, pk, f, fr (freq spread 0..1), q, d (hit decay), skew, fade, k, to, r }
+ */
+export function scatter(S, o) {
+  const r = o.r || Math.random;
+  const t = o.t ?? S.t;
+  const span = o.span ?? 0.6;
+  const n = Math.max(1, o.n ?? 6);
+  const d = o.d ?? 0.02;
+  const f = o.f ?? 2600;
+  const fr = o.fr ?? 0.6;
+  const times = [];
+  for (let i = 0; i < n; i++) times.push(t + (o.first && i === 0 ? 0 : span * Math.pow(r(), o.skew ?? 1.7)));
+  times.sort((a, b) => a - b);
+  const src = S.noise(o.k || 'white', t, span + d * 4 + 0.02);
+  const bp = S.f('bandpass', f, o.q ?? 1.6);
+  const g = S.g(0);
+  let free = t;
+  for (let i = 0; i < times.length; i++) {
+    let tt = times[i];
+    if (tt < free) tt = free;
+    const dd = d * (0.6 + 0.9 * r());
+    const amp = (o.pk ?? 0.4) * (0.35 + 0.65 * r()) * (1 - (o.fade ?? 0.55) * ((tt - t) / Math.max(span, 1e-3)));
+    bp.frequency.setValueAtTime(f * (1 - fr * 0.5 + fr * r()), tt);
+    g.gain.setValueAtTime(0, tt);
+    g.gain.linearRampToValueAtTime(Math.max(amp, 1e-4), tt + 0.0007);
+    g.gain.exponentialRampToValueAtTime(Math.max(amp * 0.01, 1e-5), tt + dd);
+    g.gain.linearRampToValueAtTime(0, tt + dd + 0.002);
+    free = tt + dd + 0.003;
+  }
+  S.ch(src, bp, g, o.to || S.out);
+  return g;
+}
+
+/**
+ * Folds a raw render of `len + tail` samples into a seamless loop of `len`
+ * samples. 'wrap' adds the overrun back onto the start (exact for textures
+ * made of discrete events that all start inside [0, len)); 'xf' cross-fades
+ * the overrun into the start with equal power (continuous noise beds).
+ */
+export function foldLoop(raw, len, mode = 'xf') {
+  const out = raw.subarray(0, len).slice();
+  const tail = Math.min(raw.length - len, len);
+  if (mode === 'wrap') {
+    for (let i = 0; i < tail; i++) out[i] += raw[len + i];
+  } else {
+    for (let i = 0; i < tail; i++) {
+      const w = i / tail;
+      out[i] = raw[i] * Math.sin((w * Math.PI) / 2) + raw[len + i] * Math.cos((w * Math.PI) / 2);
+    }
+  }
+  return out;
 }
 
 /** Helper: two-operator FM tone. */

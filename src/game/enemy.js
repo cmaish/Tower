@@ -51,13 +51,49 @@ export class Enemy {
       this.radius = this.rig.radius;
       game.scene.add(this.rig.root);
       this.mat = this.rig.material;
+      this.mat.userData.uniforms.uRim.value = 0.14;
+      this.mat.userData.uniforms.uRimColor.value.setRGB(1.0, 0.22, 0.12);
       if (this.cloaked) {
         this.cloakMat = createCloakMaterial();
         this.setCloakVisual(true);
       }
     }
+    this.stunT = 0;
+    this.protector = null;
+    if (d.shield) {
+      this.shieldMax = this.maxHp * d.shield.hp;
+      this.shieldHp = this.shieldMax;
+      this.shieldDown = 0;
+      this.bubble = game.makeShieldBubble(d.shield.radius);
+      game.scene.add(this.bubble);
+    }
+    if (d.heal) this.healT = rand(0, 0.5);
+    const loopName = { buggy: 'engine_light', skimmer: 'engine_light', apc: 'engine_light', mender: 'engine_light', tank: 'tracks', juggernaut: 'tracks', aegis: 'tracks', mortar: 'tracks', behemoth: 'tracks', gunship: 'rotor', hornet: 'drone' }[type];
+    if (loopName) this.sound = game.audio.loop(loopName, { x: this.pos.x, z: this.pos.z, volume: this.boss ? 1 : 0.55 });
+    else if (this.infantry && (game.marchN = (game.marchN || 0) + 1) % 6 === 1) this.sound = game.audio.loop('march', { x: this.pos.x, z: this.pos.z, volume: 0.5 });
+    if (d.shield) this.humLoop = game.audio.loop('shield_hum', { x: this.pos.x, z: this.pos.z, volume: 0.5 });
+    if (d.siege) this.siegeT = 0;
     this.place(0);
     if (this.rig) this.rig.root.position.copy(this.pos);
+  }
+
+  get shieldUp() {
+    return this.shieldHp > 0 && this.alive;
+  }
+
+  /** Aegis carriers soak damage for everything inside their bubble. */
+  absorb(amount) {
+    this.shieldHp -= amount;
+    this.lastShieldHit = this.game.time;
+    if (this.bubble) this.bubble.material.uniforms.uHit.value = Math.min(1, this.bubble.material.uniforms.uHit.value + 0.35);
+    if (this.shieldHp <= 0) {
+      this.shieldHp = 0;
+      this.shieldDown = this.def.shield.regen;
+      const g = this.game;
+      g.fx.energyBurst(this.aimPoint, [4, 1.2, 0.8], 2.2);
+      g.fx.shockwave(this.pos, this.def.shield.radius * 1.3, [3, 1, 0.6, 0.9], 0.4);
+      g.audio.play('shield_break', { x: this.pos.x, z: this.pos.z });
+    }
   }
 
   get progress() {
@@ -105,6 +141,12 @@ export class Enemy {
 
   damage(amount, warhead, source) {
     if (!this.alive) return 0;
+    const pr = this.protector;
+    if (pr && pr.shieldUp && warhead !== 'fire' && warhead !== 'orbital') {
+      pr.absorb(amount);
+      if (Math.random() < 0.3) this.game.audio.play('shield_hit', { x: this.pos.x, z: this.pos.z, volume: 0.4 });
+      return amount;
+    }
     this.hp -= amount;
     this.flash = Math.min(1, this.flash + Math.min(0.6, (amount / this.maxHp) * 5));
     if (this.cloaked) this.revealT = Math.max(this.revealT, 1.2);
@@ -115,7 +157,19 @@ export class Enemy {
     return amount;
   }
 
+  stopSounds() {
+    this.sound?.stop(0.3);
+    this.humLoop?.stop(0.3);
+    this.sound = this.humLoop = null;
+  }
+
   die(warhead, source) {
+    this.stopSounds();
+    if (this.bubble) {
+      this.game.scene.remove(this.bubble);
+      this.bubble.material.dispose();
+      this.bubble = null;
+    }
     this.alive = false;
     this.dying = true;
     this.deathT = 0;
@@ -177,6 +231,12 @@ export class Enemy {
       this.slowT -= dt;
       spd *= 0.45;
     }
+    if (this.stunT > 0) {
+      this.stunT -= dt;
+      spd = 0;
+      if (Math.random() < dt * 10 * g.fx.q) g.fx.sparks(_v.copy(this.pos).add(_n.set(rand(-0.5, 0.5), rand(0.3, 1), rand(-0.5, 0.5))), 2, [1.5, 2.6, 6], 3);
+    }
+    if (this.def.siege && this.sieging) spd = 0;
     this.dist += spd * dt;
     this.walk += dt * spd * (this.infantry ? 5.2 : 2.5);
     this.place(dt);
@@ -199,8 +259,61 @@ export class Enemy {
       if (want !== this.cloakVisual) this.setCloakVisual(want);
       if (this.cloakMat) this.cloakMat.uniforms.uReveal.value = damp(this.cloakMat.uniforms.uReveal.value, this.revealT > 0 ? 1 : 0, 8, dt);
     }
-    this.updateWeapon(dt);
+    if (this.stunT <= 0) this.updateWeapon(dt);
+    if (this.def.heal) this.updateHeal(dt);
+    if (this.def.shield) this.updateShield(dt);
     this.updateVisual(dt);
+    if (this.sound) {
+      this.sound.setPosition(this.pos.x, this.pos.z);
+      if (!this.infantry) this.sound.setVolume((this.stunT > 0 || this.sieging ? 0.25 : this.boss ? 1 : 0.55) * (this.cloaked && this.revealT <= 0 ? 0 : 1));
+    }
+    if (this.humLoop) {
+      this.humLoop.setPosition(this.pos.x, this.pos.z);
+      this.humLoop.setVolume(this.shieldUp ? 0.5 : 0);
+    }
+  }
+
+  updateHeal(dt) {
+    const g = this.game, h = this.def.heal;
+    this.healT -= dt;
+    if (this.healT > 0) return;
+    this.healT = 0.5;
+    let n = 0;
+    for (const e of g.enemies) {
+      if (!e.alive || e.air || e.hp >= e.maxHp) continue;
+      const d = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
+      if (d > h.radius) continue;
+      e.hp = Math.min(e.maxHp, e.hp + e.maxHp * h.rate * 0.5 * (e === this ? 0.5 : 1));
+      if (n++ < 4) {
+        const from = this.muzzlePoint(0, new THREE.Vector3());
+        g.fx.beam(from, e.aimPoint.clone(), new THREE.Color(0.6, 3, 1.2), 0.07, 0.4);
+        g.fx.p.emit({ additive: true, pos: e.aimPoint, vel: _n.set(0, 1, 0), size: 0.5, size1: 0.1, life: 0.5, cell: 7, color: [0.6, 3, 1, 1], color1: [0, 1, 0.3, 0] });
+      }
+    }
+    if (n > 0 && Math.random() < 0.35) g.audio.play('heal', { x: this.pos.x, z: this.pos.z, volume: 0.5 });
+  }
+
+  updateShield(dt) {
+    const d = this.def.shield;
+    if (this.shieldDown > 0) {
+      this.shieldDown -= dt;
+      if (this.shieldDown <= 0) {
+        this.shieldHp = this.shieldMax * 0.6;
+        this.game.audio.play('shield_up', { x: this.pos.x, z: this.pos.z, volume: 0.6 });
+      }
+    } else if (this.game.time - (this.lastShieldHit || 0) > 3) {
+      this.shieldHp = Math.min(this.shieldMax, this.shieldHp + this.shieldMax * 0.06 * dt);
+    }
+    const b = this.bubble;
+    if (b) {
+      b.position.copy(this.pos);
+      b.position.y += 0.3;
+      const u = b.material.uniforms;
+      u.uHit.value = Math.max(0, u.uHit.value - dt * 4);
+      const want = this.shieldUp ? 0.35 + 0.65 * (this.shieldHp / this.shieldMax) : 0;
+      u.uStrength.value = damp(u.uStrength.value, want, 6, dt);
+      b.visible = u.uStrength.value > 0.02;
+    }
   }
 
   updateWeapon(dt) {
@@ -216,10 +329,25 @@ export class Enemy {
     }
     this.cooldown -= dt;
     const t = this.target;
+    if (this.def.siege) {
+      this.siegeT -= dt;
+      if (this.sieging && (this.siegeT <= 0 || !t || !t.alive)) {
+        this.sieging = false;
+        this.siegeT = 5; // drive on for a while before deploying again
+      } else if (!this.sieging && this.siegeT <= 0 && t && t.alive) {
+        this.sieging = true;
+        this.siegeT = 8;
+        if (!this.game.sawArtillery) {
+          this.game.sawArtillery = true;
+          this.game.say('artillery');
+        }
+      }
+    }
     if (!t || !t.alive) {
       if (this.rig?.turret) this.rig.turret.rotation.y = damp(this.rig.turret.rotation.y, 0, 3, dt);
       return;
     }
+    if (this.def.siege && !this.sieging) return;
     // aim turret
     let aligned = true;
     if (this.rig?.turret) {
@@ -250,7 +378,13 @@ export class Enemy {
     const r = this.rig;
     r.root.position.copy(this.pos);
     r.root.rotation.y = this.yaw;
-    if (this.mat) this.mat.userData.uniforms.uFlash.value = this.flash * 0.3;
+    if (this.mat) {
+      const u = this.mat.userData.uniforms;
+      u.uFlash.value = this.flash * 0.3;
+      u.uRim.value = g.hover.enemy === this ? 1.1 : this.stunT > 0 ? 0.8 : 0.14;
+      if (this.stunT > 0) u.uRimColor.value.setRGB(0.4, 0.8, 2.0);
+      else u.uRimColor.value.setRGB(1.0, 0.22, 0.12);
+    }
     if (this.air) {
       const turn = angleDiff(this.lastYaw ?? this.yaw, this.yaw) / Math.max(dt, 1e-3);
       this.lastYaw = this.yaw;
@@ -280,9 +414,22 @@ export class Enemy {
       r.legs.l.knee.rotation.x = Math.max(0, -s) * 0.7;
       r.legs.r.knee.rotation.x = Math.max(0, s) * 0.7;
       r.body.position.y = Math.abs(Math.cos(this.walk * 1.6)) * 0.08;
+      const step = Math.sign(Math.sin(this.walk * 1.6));
+      if (step !== this.lastStep) {
+        this.lastStep = step;
+        g.audio.play('mech_step', { x: this.pos.x, z: this.pos.z, volume: 0.55 });
+      }
       if (Math.abs(s) > 0.98 && Math.random() < 0.3) g.fx.dust(this.pos, 0.6);
     }
     for (const rc of r.recoil) rc.position.z = damp(rc.position.z, 0, 10, dt);
+    // tread / tyre marks
+    if (!this.def.hover && !r.walker) {
+      this.trackD = (this.trackD || 0) + this.speed * dt * (this.stunT > 0 || this.sieging ? 0 : 1);
+      if (this.trackD > 0.55) {
+        this.trackD = 0;
+        g.fx.tracks.add(this.pos, this.yaw, r.treads ? r.radius * 1.15 : 0.95, _n);
+      }
+    }
     // dust from tracks
     if (!this.def.hover && Math.random() < dt * (this.speed > 3 ? 10 : 4) * g.fx.q * (this.boss ? 3 : 1)) {
       g.fx.dust(_v.copy(this.pos).addScaledVector(_d.set(fx, 0, fz), -this.radius * 0.8).setY(this.pos.y + 0.15), this.boss ? 1.6 : 0.7);
@@ -357,6 +504,12 @@ export class Enemy {
   }
 
   dispose() {
+    this.stopSounds();
+    if (this.bubble) {
+      this.game.scene.remove(this.bubble);
+      this.bubble.material.dispose();
+      this.bubble = null;
+    }
     if (this.rig) {
       this.game.scene.remove(this.rig.root);
       this.mat?.dispose();

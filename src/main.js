@@ -5,6 +5,7 @@ import '@fontsource/share-tech-mono/latin-400.css';
 import '@fontsource/oxanium/latin-700.css';
 import '@fontsource/oxanium/latin-800.css';
 import './style.css';
+import './core/fog.js';
 import * as THREE from 'three';
 import { Renderer } from './core/renderer.js';
 import { Input } from './core/input.js';
@@ -172,7 +173,9 @@ class App {
         b.state = 'active';
         b.buildT = 1;
         b.setBuildProgress(1);
-        b.tier = Math.random() < 0.4 ? 1 : 0;
+        const r = Math.random();
+        b.tier = r < 0.35 ? 2 : r < 0.65 ? 1 : 0;
+        if (b.tier === 2) b.spec = Math.random() < 0.6 ? 'b' : 'a';
         b.buildModel();
       }
     }
@@ -255,7 +258,9 @@ class App {
     g.cam.jumpTo(0, 0, 80);
     g.cam.goal.set(L.hqCenter.x * 0.45, 0, L.hqCenter.z * 0.45);
     g.cam.distGoal = 52;
-    if (this.audio.ready) this.audio.music.play('battle');
+    this.audio.music.setTheme?.(def.theme);
+    this.audio.music.play('battle');
+    g.startAmbience();
     setTimeout(() => g.say('welcome'), 600);
     setTimeout(() => g.notify('Build defences along the roads. Press SPACE to deploy the first wave early.', 'info'), 2600);
   }
@@ -397,6 +402,9 @@ class App {
         break;
       case 'KeyC':
         g.setMode('orbital');
+        break;
+      case 'KeyV':
+        g.setMode('reinf');
         break;
       case 'KeyH':
         g.cam.goal.set(g.level.hqCenter.x, 0, g.level.hqCenter.z);

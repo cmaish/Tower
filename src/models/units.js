@@ -430,7 +430,187 @@ function behemoth(mat) {
   return { root, body, turret, pitch, muzzles, recoil, wheels: [], radius: 2.2, height: 2.6, treads: true };
 }
 
+// ---------------------------------------------------------------------------
+function mender(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  body.add(
+    mesh(
+      geo('mender', (m) => {
+        m.extrudeX([[-0.75, 0.22], [0.6, 0.22], [0.82, 0.4], [0.55, 0.62], [-0.75, 0.62]], 0.86, { ...H2 });
+        m.box(0.88, 0.06, 0.7, { ...RED, p: [0, 0.65, -0.3] });
+        // repair crane + emitter
+        m.cyl(0.08, 0.1, 0.3, { c: C.darkSteel, m: 0.8, ro: 0.4, p: [0, 0.8, -0.35], seg: 8 });
+        m.box(0.08, 0.08, 0.7, { c: C.gunmetal, m: 0.7, ro: 0.45, p: [0, 1.0, -0.15], r3: [-0.5, 0, 0] });
+        m.sphere(0.12, { c: 0x5dff8a, m: 0, ro: 0.2, e: 2.4, p: [0, 1.2, 0.15] });
+        m.torus(0.16, 0.025, { c: C.darkSteel, m: 0.8, ro: 0.4, p: [0, 1.2, 0.15], r3: [Math.PI / 2, 0, 0], seg: 14 });
+        m.sym((s) => {
+          m.box(0.08, 0.04, 0.04, { ...LIGHT, p: [s * 0.3, 0.5, 0.86] });
+          m.box(0.05, 0.12, 0.12, { c: 0x5dff8a, m: 0, ro: 0.2, e: 2, p: [s * 0.45, 0.5, -0.5] });
+        });
+        m.box(0.5, 0.06, 0.05, { c: C.glass, m: 0.6, ro: 0.1, p: [0, 0.55, 0.72], r3: [-0.6, 0, 0] });
+      }),
+      mat
+    )
+  );
+  const wheels = [];
+  for (const z of [0.45, -0.45])
+    for (const x of [0.48, -0.48]) {
+      const w = mesh(geo('apc-wheel', (m) => {
+        m.cyl(0.23, 0.23, 0.18, { r3: [0, 0, Math.PI / 2], c: C.rubber, m: 0.1, ro: 0.95, seg: 12 });
+        m.cyl(0.12, 0.12, 0.19, { r3: [0, 0, Math.PI / 2], c: C.darkSteel, m: 0.8, ro: 0.4, seg: 6 });
+      }), mat);
+      w.position.set(x, 0.23, z);
+      body.add(w);
+      wheels.push(w);
+    }
+  const em = new THREE.Object3D();
+  em.position.set(0, 1.2, 0.15);
+  body.add(em);
+  return { root, body, turret: null, muzzles: [em], recoil: [], wheels, radius: 0.85, height: 1.25 };
+}
+
+function aegis(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  body.add(
+    mesh(
+      geo('aegis', (m) => {
+        treads(m, 1.6, 0.3, 0.32, 0.52);
+        m.extrudeX([[-0.85, 0.22], [0.75, 0.22], [0.92, 0.36], [0.55, 0.6], [-0.8, 0.62]], 0.86, { ...H });
+        m.sym((sg) => m.extrudeX([[-0.85, 0.25], [0.8, 0.25], [0.9, 0.4], [0.75, 0.5], [-0.85, 0.5]], 0.05, { ...RED, p: [sg * 0.7, 0, 0] }));
+        // projector mast
+        m.cyl(0.18, 0.26, 0.35, { c: C.darkSteel, m: 0.8, ro: 0.4, p: [0, 0.8, -0.15], seg: 10 });
+        m.cyl(0.05, 0.06, 0.6, { c: C.gunmetal, m: 0.7, ro: 0.4, p: [0, 1.2, -0.15], seg: 8 });
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          m.box(0.05, 0.5, 0.05, { c: C.darkSteel, m: 0.8, ro: 0.4, p: [Math.cos(a) * 0.22, 1.25, -0.15 + Math.sin(a) * 0.22], r3: [Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3] });
+        }
+        m.sphere(0.13, { c: 0xff6a4a, m: 0, ro: 0.2, e: 2.6, p: [0, 1.55, -0.15] });
+        m.sym((sg) => m.box(0.1, 0.05, 0.05, { ...LIGHT, p: [sg * 0.3, 0.45, 0.9] }));
+      }),
+      mat
+    )
+  );
+  const em = new THREE.Object3D();
+  em.position.set(0, 1.55, -0.15);
+  body.add(em);
+  return { root, body, turret: null, muzzles: [em], recoil: [], wheels: [], radius: 0.95, height: 1.6, treads: true };
+}
+
+function mortar(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  body.add(
+    mesh(
+      geo('mortar', (m) => {
+        treads(m, 1.8, 0.34, 0.36, 0.55);
+        m.extrudeX([[-0.95, 0.22], [0.8, 0.22], [0.98, 0.4], [0.7, 0.62], [-0.9, 0.66]], 0.9, { ...H2 });
+        m.box(0.92, 0.06, 1.0, { ...RED, p: [0, 0.68, -0.25] });
+        // stabiliser spades
+        m.sym((sg) => m.box(0.06, 0.3, 0.4, { c: C.darkSteel, m: 0.8, ro: 0.45, p: [sg * 0.55, 0.3, -0.95], r3: [0.5, 0, 0] }));
+        m.sym((sg) => m.box(0.08, 0.04, 0.04, { ...LIGHT, p: [sg * 0.3, 0.48, 0.97] }));
+      }),
+      mat
+    )
+  );
+  const turret = new THREE.Group();
+  turret.position.set(0, 0.68, -0.15);
+  body.add(turret);
+  turret.add(mesh(geo('mortar-tur', (m) => {
+    m.cyl(0.36, 0.42, 0.2, { ...H, seg: 10 });
+    m.sym((s) => m.box(0.08, 0.35, 0.3, { c: C.gunmetal, m: 0.7, ro: 0.45, p: [s * 0.25, 0.25, 0] }));
+  }), mat));
+  const pitch = new THREE.Group();
+  pitch.position.set(0, 0.35, 0);
+  pitch.rotation.x = -0.95;
+  turret.add(pitch);
+  const g = new THREE.Group();
+  pitch.add(g);
+  g.add(mesh(geo('mortar-tube', (m) => {
+    m.cyl(0.17, 0.2, 1.1, { c: C.gunmetal, m: 0.8, ro: 0.4, p: [0, 0, 0.35], r3: [Math.PI / 2, 0, 0], seg: 12 });
+    m.cyl(0.21, 0.21, 0.12, { c: C.black, m: 0.6, ro: 0.5, p: [0, 0, 0.88], r3: [Math.PI / 2, 0, 0], seg: 12 });
+    m.torus(0.2, 0.03, { ...RED, p: [0, 0, 0.55], seg: 14 });
+  }), mat));
+  const mz = new THREE.Object3D();
+  mz.position.set(0, 0, 0.95);
+  g.add(mz);
+  return { root, body, turret, pitch, muzzles: [mz], recoil: [g], wheels: [], radius: 1.0, height: 1.3, treads: true };
+}
+
+// Friendly (Perimeter Command) units for the Armoured Support power ----------
+function guardian(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const P = PAL;
+  body.add(
+    mesh(
+      geo('guardian', (m) => {
+        treads(m, 1.75, 0.32, 0.34, 0.52);
+        m.extrudeX([[-0.88, 0.22], [0.72, 0.22], [0.98, 0.42], [0.66, 0.6], [-0.85, 0.62]], 0.82, { c: P.tan, m: 0.4, ro: 0.5 });
+        m.sym((sg) => m.box(0.06, 0.24, 1.5, { c: P.olive, m: 0.45, ro: 0.5, p: [sg * 0.7, 0.4, 0] }));
+        m.hazardStrip(0.7, 0.05, 0.02, { p: [0, 0.56, 0.78], axis: 'x' });
+        m.sym((sg) => m.box(0.1, 0.05, 0.05, { c: P.cyan, m: 0, ro: 0.2, e: 2.5, p: [sg * 0.3, 0.46, 0.92] }));
+        for (let i = 0; i < 4; i++) m.box(0.55, 0.03, 0.05, { c: P.black, m: 0.6, ro: 0.5, p: [0, 0.63, -0.4 - i * 0.09], bevel: 0 });
+      }),
+      mat
+    )
+  );
+  const turret = new THREE.Group();
+  turret.position.set(0, 0.62, -0.05);
+  body.add(turret);
+  turret.add(mesh(geo('guardian-tur', (m) => {
+    m.lathe([[0, 0], [0.46, 0], [0.5, 0.08], [0.42, 0.26], [0.26, 0.34], [0, 0.36]], { c: P.olive, m: 0.45, ro: 0.5, seg: 14 });
+    m.box(0.12, 0.06, 0.04, { c: P.cyan, m: 0, ro: 0.2, e: 2, p: [0.18, 0.24, 0.4] });
+    m.cyl(0.09, 0.1, 0.08, { c: P.gunmetal, m: 0.6, ro: 0.5, p: [-0.15, 0.38, -0.1] });
+  }), mat));
+  const pitch = new THREE.Group();
+  pitch.position.set(0, 0.17, 0.35);
+  turret.add(pitch);
+  const g = new THREE.Group();
+  pitch.add(g);
+  g.add(mesh(geo('guardian-barrel', (m) => {
+    m.cyl(0.05, 0.06, 1.0, { c: P.gunmetal, m: 0.8, ro: 0.4, p: [0, 0, 0.5], r3: [Math.PI / 2, 0, 0], seg: 10 });
+    m.box(0.13, 0.1, 0.16, { c: P.darkSteel, m: 0.8, ro: 0.4, p: [0, 0, 1.0], bevel: 0.02 });
+  }), mat));
+  const mz = new THREE.Object3D();
+  mz.position.set(0, 0, 1.12);
+  g.add(mz);
+  return { root, body, turret, pitch, muzzles: [mz], recoil: [g], wheels: [], radius: 0.95, height: 1.0, treads: true };
+}
+
+function dropship(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const P = PAL;
+  body.add(
+    mesh(
+      geo('dropship', (m) => {
+        m.extrudeX([[-1.6, 0.2], [1.3, 0.2], [1.9, 0.55], [1.2, 1.0], [-1.4, 1.0], [-1.8, 0.6]], 1.4, { c: P.olive, m: 0.45, ro: 0.5 });
+        m.box(0.8, 0.25, 0.5, { c: P.glass, m: 0.6, ro: 0.08, p: [0, 0.95, 1.2], r3: [-0.5, 0, 0] });
+        m.sym((s) => {
+          m.box(1.4, 0.12, 0.8, { c: P.oliveDark, m: 0.5, ro: 0.5, p: [s * 1.3, 0.75, -0.2] });
+          m.cyl(0.38, 0.42, 0.9, { c: P.gunmetal, m: 0.7, ro: 0.45, p: [s * 2.0, 0.75, -0.2], r3: [Math.PI / 2, 0, 0], seg: 14 });
+          m.cyl(0.3, 0.3, 0.06, { c: 0x7fd6ff, m: 0, ro: 0.2, e: 3, p: [s * 2.0, 0.75, -0.66], r3: [Math.PI / 2, 0, 0], seg: 14 });
+          m.box(0.1, 0.05, 0.05, { c: P.red, m: 0, ro: 0.2, e: 3, p: [s * 2.0, 1.2, -0.2] });
+        });
+        m.box(0.15, 0.7, 0.6, { c: P.olive, m: 0.45, ro: 0.5, p: [0, 1.35, -1.4] });
+        m.hazardStrip(1.2, 0.08, 0.02, { p: [0, 0.6, 1.62], axis: 'x' });
+        // cargo clamps
+        m.sym((s) => m.box(0.08, 0.3, 1.6, { c: P.darkSteel, m: 0.8, ro: 0.4, p: [s * 0.62, 0.05, 0] }));
+      }),
+      mat
+    )
+  );
+  return { root, body, turret: null, muzzles: [], recoil: [], wheels: [], radius: 2.2, height: 1.4, air: true };
+}
+
 export const UNIT_BUILDERS = {
+  mender,
+  aegis,
+  mortar,
+  guardian,
+  dropship,
   buggy,
   apc,
   tank: (m) => tank(m, false),

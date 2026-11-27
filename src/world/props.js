@@ -4,6 +4,7 @@ import { Mesher, PAL, geoFrom } from '../core/modeling.js';
 import { createModelMaterial } from '../core/materials.js';
 import { RNG, fbm2, clamp } from '../core/util.js';
 import { T, TILE, MARGIN, WATER_LEVEL } from './level.js';
+import { leafMaterial, leafTreeTrunk, leafCanopy } from './foliage.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 
@@ -162,11 +163,28 @@ export class Props {
     this.crystalMat.userData.uniforms.uPanelScale.value = 0.0;
     this.structMat = createModelMaterial();
 
-    const treeGeos = [0, 1, 2, 3].map((i) => treeGeo(th.tree, th, L.def.seed * 10 + i));
+    const leafy = th.tree === 'broadleaf';
+    const heights = [3.0, 3.4, 2.7, 3.8];
+    const treeGeos = [0, 1, 2, 3].map((i) => (leafy ? leafTreeTrunk(L.def.seed * 10 + i, heights[i]) : treeGeo(th.tree, th, L.def.seed * 10 + i)));
     const rockGeos = [0, 1, 2].map((i) => rockGeo(th, i * 13 + 5, 0.6 + i * 0.25));
     const crystalGeos = [0, 1, 2, 3].map((i) => crystalGeo(L.def.seed + i * 7));
     const blueGeos = [crystalGeo(L.def.seed + 99, true)];
-    const trees = new Scatter(treeGeos, this.treeMat);
+    const trunks = new Scatter(treeGeos, this.treeMat);
+    let canopies = null;
+    if (leafy) {
+      this.leafMat = leafMaterial();
+      canopies = new Scatter([0, 1, 2, 3].map((i) => leafCanopy(L.def.seed * 31 + i, heights[i], th)), this.leafMat);
+    }
+    const trees = {
+      add: (v, x, y, z, r, sc) => {
+        trunks.add(v, x, y, z, r, sc);
+        canopies?.add(v, x, y, z, r, sc);
+      },
+      build: (grp) => {
+        trunks.build(grp);
+        canopies?.build(grp);
+      },
+    };
     const rocks = new Scatter(rockGeos, this.rockMat);
     const crystals = new Scatter([...crystalGeos, ...blueGeos], this.crystalMat);
 

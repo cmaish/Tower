@@ -526,9 +526,205 @@ export const TOWER_BUILDERS = {
   flame: buildFlame,
 };
 
-export function buildTowerModel(type, tier) {
+// ---------------------------------------------------------------------------
+// Branch-B specialisation variants: built on top of the max-tier rig.
+function vulcanFlak(mat) {
+  const rig = buildVulcan(3, mat);
+  for (const sp of rig.spinners) rig.pitch.remove(sp);
+  const muzzles = [], recoil = [];
+  for (const x of [-0.2, 0.2]) {
+    const g = new THREE.Group();
+    g.position.set(x, 0.02, 0.15);
+    rig.pitch.add(g);
+    g.add(
+      mesh(
+        cached('flak-barrel', (m) => {
+          m.cyl(0.05, 0.06, 1.05, { p: [0, 0, 0.5], r3: [Math.PI / 2, 0, 0], c: PAL.darkSteel, m: 0.85, ro: 0.35, seg: 10 });
+          m.cyl(0.085, 0.085, 0.2, { p: [0, 0, 0.08], r3: [Math.PI / 2, 0, 0], c: PAL.olive, m: 0.5, ro: 0.5, seg: 10 });
+          m.box(0.13, 0.13, 0.16, { p: [0, 0, 1.06], c: PAL.black, m: 0.8, ro: 0.4, bevel: 0.02 });
+          m.box(0.16, 0.03, 0.05, { p: [0, 0, 1.03], c: PAL.darkSteel, m: 0.8, ro: 0.4, bevel: 0 });
+        }),
+        mat
+      )
+    );
+    const mz = new THREE.Object3D();
+    mz.position.set(0, 0, 1.18);
+    g.add(mz);
+    muzzles.push(mz);
+    recoil.push(g);
+  }
+  rig.yaw.add(
+    mesh(
+      cached('flak-radar', (m) => {
+        m.cyl(0.03, 0.03, 0.35, { p: [-0.32, 0.62, -0.3], c: PAL.darkSteel, m: 0.8, ro: 0.4, seg: 6 });
+        m.lathe([[0, 0], [0.12, 0.02], [0.2, 0.07], [0.22, 0.08]], { p: [-0.32, 0.8, -0.3], r3: [-0.8, 0, 0], c: 0xd5d2c8, m: 0.4, ro: 0.4, seg: 14 });
+        m.hazardStrip(0.5, 0.04, 0.02, { p: [0, 0.47, 0.25], axis: 'x' });
+      }),
+      mat
+    )
+  );
+  return { ...rig, muzzles, recoil, spinners: null, recoilDist: 0.14 };
+}
+
+function cannonRail(mat) {
+  const rig = buildCannon(3, mat);
+  for (const r of rig.recoil) rig.pitch.remove(r);
+  const g = new THREE.Group();
+  rig.pitch.add(g);
+  g.add(
+    mesh(
+      cached('rail-barrel', (m) => {
+        const L = 1.9;
+        m.box(0.3, 0.22, 0.4, { p: [0, 0, 0.12], c: PAL.gunmetal, m: 0.7, ro: 0.4, bevel: 0.04 });
+        m.sym((s) => m.box(0.06, 0.16, L, { p: [s * 0.09, 0, L / 2 + 0.2], c: PAL.darkSteel, m: 0.9, ro: 0.3, bevel: 0.015 }));
+        for (let i = 0; i < 5; i++) m.torus(0.13, 0.025, { p: [0, 0, 0.55 + i * 0.3], c: 0x59d8ff, m: 0, ro: 0.2, e: 2.2, seg: 16, segT: 5 });
+        m.box(0.2, 0.08, 0.3, { p: [0, 0.14, 0.2], c: 0x59d8ff, m: 0, ro: 0.2, e: 1.4, bevel: 0.01 });
+      }),
+      mat
+    )
+  );
+  const mz = new THREE.Object3D();
+  mz.position.set(0, 0, 2.15);
+  g.add(mz);
+  return { ...rig, muzzles: [mz], recoil: [g], recoilDist: 0.35 };
+}
+
+function samSwarm(mat) {
+  const rig = buildSam(2, mat);
+  for (const r of rig.recoil) rig.pitch.remove(r);
+  const pod = new THREE.Group();
+  rig.pitch.add(pod);
+  const N = 4;
+  pod.add(
+    mesh(
+      cached('swarm-pod', (m) => {
+        m.box(0.78, 0.66, 0.8, { p: [0, 0, 0.08], c: PAL.olive, m: 0.45, ro: 0.55, bevel: 0.05 });
+        m.box(0.82, 0.7, 0.06, { p: [0, 0, 0.48], c: PAL.oliveDark, m: 0.5, ro: 0.5, bevel: 0.01 });
+        for (let r = 0; r < N; r++)
+          for (let c = 0; c < N; c++) m.cyl(0.055, 0.055, 0.04, { p: [(c - 1.5) * 0.17, (r - 1.5) * 0.14, 0.52], r3: [Math.PI / 2, 0, 0], c: PAL.black, m: 0.4, ro: 0.5, seg: 6 });
+        m.hazardStrip(0.7, 0.04, 0.02, { p: [0, 0.34, 0.3], axis: 'x' });
+        m.sym((s) => m.box(0.05, 0.4, 0.5, { p: [s * 0.43, 0, 0.05], c: PAL.gunmetal, m: 0.6, ro: 0.5 }));
+      }),
+      mat
+    )
+  );
+  const muzzles = [], missiles = [];
+  for (let r = 0; r < N; r++)
+    for (let c = 0; c < N; c++) {
+      const x = (c - 1.5) * 0.17, y = (r - 1.5) * 0.14;
+      const mz = new THREE.Object3D();
+      mz.position.set(x, y, 0.56);
+      pod.add(mz);
+      muzzles.push(mz);
+      const tip = mesh(cached('swarm-tip', (m) => m.cone(0.04, 0.09, { r3: [Math.PI / 2, 0, 0], c: PAL.amber, m: 0.2, ro: 0.4, seg: 6 })), mat, false);
+      tip.position.set(x, y, 0.53);
+      pod.add(tip);
+      missiles.push(tip);
+    }
+  return { ...rig, muzzles, missiles, recoil: [pod] };
+}
+
+function flameNapalm(mat) {
+  const rig = buildFlame(3, mat);
+  for (const c of [...rig.pitch.children]) rig.pitch.remove(c);
+  const g = new THREE.Group();
+  rig.pitch.add(g);
+  g.add(
+    mesh(
+      cached('napalm-tube', (m) => {
+        m.cyl(0.13, 0.15, 0.85, { p: [0, 0, 0.32], r3: [Math.PI / 2, 0, 0], c: PAL.darkSteel, m: 0.85, ro: 0.35, seg: 14 });
+        m.cyl(0.16, 0.16, 0.12, { p: [0, 0, 0.72], r3: [Math.PI / 2, 0, 0], c: PAL.black, m: 0.8, ro: 0.4, seg: 14 });
+        m.torus(0.15, 0.025, { p: [0, 0, 0.5], c: PAL.amber, m: 0, ro: 0.2, e: 2.2, seg: 16, segT: 5 });
+        m.box(0.36, 0.2, 0.28, { p: [0, -0.12, -0.05], c: PAL.crimsonBright, tint: 0.9, m: 0.5, ro: 0.45, bevel: 0.04 });
+        m.hazardStrip(0.34, 0.04, 0.02, { p: [0, -0.02, 0.1], axis: 'x' });
+      }),
+      mat
+    )
+  );
+  const mz = new THREE.Object3D();
+  mz.position.set(0, 0, 0.82);
+  g.add(mz);
+  rig.pitch.rotation.x = -0.9;
+  return { ...rig, muzzles: [mz], recoil: [g], recoilDist: 0.15, lob: true };
+}
+
+function howitzerCluster(mat) {
+  const rig = buildHowitzer(2, mat);
+  rig.recoil[0].add(
+    mesh(
+      cached('cluster-drum', (m) => {
+        m.cyl(0.2, 0.2, 0.22, { p: [0.26, 0, -0.05], r3: [0, 0, Math.PI / 2], c: PAL.gunmetal, m: 0.7, ro: 0.45, seg: 12 });
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          m.cyl(0.04, 0.04, 0.26, { p: [0.26, Math.cos(a) * 0.12, -0.05 + Math.sin(a) * 0.12], r3: [0, 0, Math.PI / 2], c: PAL.red, m: 0.3, ro: 0.5, seg: 6 });
+        }
+        m.cyl(0.12, 0.12, 0.08, { p: [0, 0, 1.4], r3: [Math.PI / 2, 0, 0], c: PAL.red, m: 0.3, ro: 0.5, seg: 12 });
+      }),
+      mat
+    )
+  );
+  rig.yaw.add(
+    mesh(
+      cached('cluster-rack', (m) => {
+        for (let i = 0; i < 4; i++) {
+          m.cyl(0.06, 0.06, 0.3, { p: [-0.4, 0.28, -0.3 + i * 0.13], c: PAL.olive, m: 0.4, ro: 0.5, seg: 8 });
+          m.cyl(0.062, 0.062, 0.05, { p: [-0.4, 0.36, -0.3 + i * 0.13], c: PAL.red, m: 0.3, ro: 0.5, seg: 8 });
+        }
+      }),
+      mat
+    )
+  );
+  return rig;
+}
+
+function arcEmp(mat) {
+  const rig = buildArc(3, mat);
+  rig.orbMat.color.set(0x8ab8ff);
+  rig.orbMat.emissive.set(0x2a6aff);
+  rig.orb.scale.setScalar(0.75);
+  const y = rig.orb.position.y;
+  const rings = mesh(
+    cached('emp-rings', (m) => {
+      for (let i = 0; i < 3; i++) m.torus(0.32 + i * 0.1, 0.03, { p: [0, (i - 1) * 0.16, 0], r3: [Math.PI / 2, 0, 0], c: 0x6aa0ff, m: 0, ro: 0.2, e: 1.8, seg: 24, segT: 5 });
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        m.box(0.04, 0.6, 0.12, { p: [Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5], r3: [0, -a, 0], c: PAL.darkSteel, m: 0.85, ro: 0.35 });
+      }
+    }),
+    mat,
+    false
+  );
+  rings.position.y = y;
+  rig.root.add(rings);
+  return { ...rig, spinRings: rings };
+}
+
+function lancePrism(mat) {
+  const rig = buildLance(3, mat);
+  rig.orbMat.color.set(0xe8b0ff);
+  rig.orbMat.emissive.set(0xa040ff);
+  const prism = new THREE.Group();
+  prism.position.copy(rig.orb.position);
+  rig.root.remove(rig.orb);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), rig.orbMat);
+  core.scale.set(1, 1.9, 1);
+  prism.add(core);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), rig.orbMat);
+    c.position.set(Math.cos(a) * 0.36, -0.05, Math.sin(a) * 0.36);
+    c.scale.set(1, 1.8, 1);
+    prism.add(c);
+  }
+  rig.root.add(prism);
+  return { ...rig, orb: prism };
+}
+
+const VARIANT_B = { vulcan: vulcanFlak, cannon: cannonRail, sam: samSwarm, flame: flameNapalm, howitzer: howitzerCluster, arc: arcEmp, lance: lancePrism };
+
+export function buildTowerModel(type, tier, variant) {
   const mat = createModelMaterial();
-  const rig = TOWER_BUILDERS[type](tier, mat);
+  const rig = tier >= 3 && variant === 'b' ? VARIANT_B[type](mat) : TOWER_BUILDERS[type](tier, mat);
   rig.material = mat;
   rig.root.traverse((o) => {
     if (o.isMesh && o.material === mat) o.castShadow = true;

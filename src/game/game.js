@@ -10,6 +10,7 @@ import { buildPowerPlant, buildExtractor, buildUplink } from '../models/structur
 import { createHologramMaterial, globalUniforms } from '../core/materials.js';
 import { RTSCamera } from '../core/camera.js';
 import { Effects } from '../fx/effects.js';
+import { Weather, RouteMarkers, Headlights } from '../fx/ambient.js';
 import { InfantryRenderer } from './infantry.js';
 import { Enemy } from './enemy.js';
 import { Building } from './building.js';
@@ -88,6 +89,7 @@ export class Game {
     this.infantry = new InfantryRenderer(this.scene);
     this.weapons = new Weapons(this);
     this.powers = new Powers(this);
+    this.weather = new Weather(this);
     this.holo = createHologramMaterial();
     this.ghosts = {};
     // state
@@ -96,7 +98,10 @@ export class Game {
     this.integrity = this.maxIntegrity;
     this.buildings = [];
     this.enemies = [];
+    this.friendlies = [];
     this.waves = generateWaves(this.def, L.routes.length);
+    this.routeMarkers = new RouteMarkers(this);
+    if (L.theme.lamps) this.headlights = new Headlights(this);
     this.totalWaves = this.waves.length;
     this.waveIdx = 0;
     this.countdown = 35;
@@ -135,6 +140,36 @@ export class Game {
     }
     this.app.renderer.renderer.compile(this.scene, this.cam.camera);
     for (const o of tmp) this.scene.remove(o);
+  }
+
+  makeShieldBubble(radius) {
+    if (!this.bubbleGeo) this.bubbleGeo = new THREE.IcosahedronGeometry(1, 3);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: { uTime: globalUniforms.uTime, uStrength: { value: 0 }, uHit: { value: 0 } },
+      vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vP = position; vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }`,
+      fragmentShader: `uniform float uTime, uStrength, uHit; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main(){
+          float f = pow(1.0 - abs(dot(normalize(vN), vV)), 2.5);
+          vec2 h = vec2(atan(vP.z, vP.x) * 6.0, vP.y * 9.0);
+          vec2 g = abs(fract(h + vec2(0.5 * floor(h.y), 0.0)) - 0.5);
+          float hex = smoothstep(0.38, 0.48, max(g.x, g.y));
+          float wave = 0.5 + 0.5 * sin(vP.y * 10.0 - uTime * 3.0);
+          float a = (f * 0.5 + hex * 0.09 * (0.4 + wave * 0.6)) * uStrength + uHit * (0.06 + f * 0.35);
+          vec3 c = mix(vec3(1.0, 0.3, 0.16), vec3(1.4, 0.7, 0.4), uHit);
+          if (vP.y < -0.15) a *= smoothstep(-0.35, -0.15, vP.y);
+          gl_FragColor = vec4(c * a, a);
+        }`,
+    });
+    const m = new THREE.Mesh(this.bubbleGeo, mat);
+    m.scale.setScalar(radius);
+    m.renderOrder = 15;
+    m.frustumCulled = false;
+    return m;
   }
 
   // ------------------------------------------------------------------ helpers
@@ -216,6 +251,22 @@ export class Game {
     if (w.tags.includes('air')) this.hint('air', 'TIP: Aircraft cut across open ground. Only Vulcan Nests and Hydra SAM sites can hit them.');
     if (w.tags.includes('stealth')) this.hint('stealth', 'TIP: Cloaked tanks become visible when they pass close to any of your structures.');
     if (w.tags.includes('boss')) this.hint('boss', 'TIP: Behemoth Crawlers absorb enormous damage. Save your support powers and focus Lance Spires and Bulwark Cannons on them.');
+    const has = (t) => w.groups.some((gr) => gr.type === t);
+    if (has('mender') && !this.sawMender) {
+      this.sawMender = true;
+      this.say('menders');
+      this.hint('mender', 'TIP: Mender crawlers repair nearby units. Kill them first — set nearby towers to STRONG or FIRST targeting.');
+    }
+    if (has('aegis') && !this.sawAegis) {
+      this.sawAegis = true;
+      this.say('shields');
+      this.hint('aegis', 'TIP: Aegis projectors shield everything inside their bubble. Burst the bubble with heavy hits; fire damage ignores shields.');
+    }
+    if (has('mortar')) this.hint('mortar', 'TIP: Mortar crawlers stop and shell your towers from 12m. Out-range them with Thumpers, Lances, Hydras or a Railgun.');
+    if (w.tags.includes('boss')) {
+      this.audio.play('boss_horn', { volume: 0.9 });
+      this.audio.music.sting('boss');
+    }
     if (w.n === 3) this.hint('upgrade', 'TIP: Select a tower to upgrade it, change its targeting, or repair it. High ground grants +15% range.');
     if (w.n === 5) this.hint('econ', 'TIP: Viridium Extractors next to crystal fields generate steady income.');
     else if (w.tags.includes('stealth') && !this.sawStealth) {
@@ -369,22 +420,31 @@ export class Game {
   onBuildingComplete(b) {
     this.audio.play('build_complete', { x: b.pos.x, z: b.pos.z });
     if (b.type === 'extractor' && b.tier === 0) this.say('extractor');
-    else if (b.tier > 0) this.say('upgrade');
+    else if (b.specialised) {
+      b.specialised = false;
+      this.say('specialized');
+    } else if (b.tier > 0) this.say('upgrade');
     else this.say('complete');
     this.updatePower();
   }
 
-  upgradeBuilding(b) {
+  upgradeBuilding(b, spec) {
     if (!b || !b.canUpgrade) return;
-    const c = b.upgradeCost;
+    if (b.choosingSpec && !spec) {
+      this.emit('choose', b);
+      return;
+    }
+    const c = b.choosingSpec ? b.specCost(spec) : b.upgradeCost;
     if (this.credits < c) {
       this.say('insufficient');
       this.audio.play('ui_error');
       return;
     }
     this.spend(c);
-    b.upgrade();
-    this.audio.play('upgrade', { x: b.pos.x, z: b.pos.z });
+    const specialising = b.choosingSpec;
+    b.upgrade(spec);
+    this.audio.play(specialising ? 'ui_upgrade_choice' : 'upgrade', { x: b.pos.x, z: b.pos.z });
+    if (specialising) b.specialised = true;
     this.emit('select', b);
   }
 
@@ -400,6 +460,7 @@ export class Game {
 
   removeBuilding(b) {
     b.alive = false;
+    b.sound?.stop(0.3);
     const L = this.level;
     for (let y = b.j; y < b.j + b.size; y++) for (let x = b.i; x < b.i + b.size; x++) L.occupant[L.idx(x, y)] = null;
     this.terrain.refreshTiles();
@@ -440,6 +501,8 @@ export class Game {
   // ------------------------------------------------------------------ combat hooks
   onEnemyKilled(e, src) {
     this.stats.kills++;
+    if (!e.infantry) this.audio.play('kill_confirm', { x: e.pos.x, z: e.pos.z, volume: 0.35 });
+    if (e.boss) this.say('boss_down');
     if (src && src.addKill) src.addKill();
     else if (e.burnSrc && e.burnSrc.alive) e.burnSrc.addKill();
     this.earn(e.bounty, _v.copy(e.pos).setY(e.pos.y + 1.2));
@@ -464,6 +527,7 @@ export class Game {
   }
 
   isNearStructure(pos, r) {
+    for (const f of this.friendlies) if (f.alive && f.pos.distanceTo(pos) < r) return true;
     for (const b of this.buildings) {
       if (Math.abs(b.pos.x - pos.x) < r && Math.abs(b.pos.z - pos.z) < r && b.pos.distanceTo(pos) < r) return true;
     }
@@ -472,6 +536,14 @@ export class Game {
 
   findStructureTarget(pos, range) {
     let best = null, bd = range;
+    for (const f of this.friendlies) {
+      if (!f.alive || f.drop > 0) continue;
+      const d = Math.hypot(f.pos.x - pos.x, f.pos.z - pos.z) - 0.6;
+      if (d < bd) {
+        bd = d;
+        best = f;
+      }
+    }
     for (const b of this.buildings) {
       if (!b.alive) continue;
       const d = Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) - b.size * 0.7;
@@ -626,8 +698,8 @@ export class Game {
       else if (b) this.updateGhost(p);
       return;
     }
-    if (this.mode === 'air' || this.mode === 'orbital') {
-      const ok = this.mode === 'air' ? this.powers.launchAirstrike(p.clone()) : this.powers.launchOrbital(p.clone());
+    if (this.mode === 'air' || this.mode === 'orbital' || this.mode === 'reinf') {
+      const ok = this.mode === 'air' ? this.powers.launchAirstrike(p.clone()) : this.mode === 'reinf' ? this.powers.launchReinforcements(p.clone()) : this.powers.launchOrbital(p.clone());
       if (ok) this.cancelModes();
       return;
     }
@@ -671,8 +743,9 @@ export class Game {
     this.cancelModes();
     if (m === 'air' && !this.powers.air.ready) return this.audio.play('ui_error');
     if (m === 'orbital' && !this.powers.orbital.ready) return this.audio.play('ui_error');
+    if (m === 'reinf' && !this.powers.reinf.ready) return this.audio.play('ui_error');
     this.mode = m;
-    if (m === 'air' || m === 'orbital') this.say('select_target');
+    if (m === 'air' || m === 'orbital' || m === 'reinf') this.say('select_target');
     this.audio.play('ui_click');
     this.emit('mode');
   }
@@ -715,6 +788,9 @@ export class Game {
     this.props.update(dtReal, globalUniforms.uTime.value);
     this.hq.radar.rotation.y += dtReal * 0.8 * (scale > 0 ? 1 : 0);
     this.infantry.update(this.enemies.filter((e) => e.infantry));
+    if (scale > 0) this.weather.update(dtReal);
+    this.routeMarkers.update(dtReal);
+    this.headlights?.update();
     if (scale > 0 || this.phase !== 'battle') this.fx.update(simDt > 0 ? simDt : dtReal * (this.paused ? 0 : 1));
     // screen effects
     this.flashV = Math.max(0, (this.flashV || 0) - dtReal * 2.5);
@@ -731,6 +807,31 @@ export class Game {
   step(dt) {
     this.time += dt;
     if (this.phase === 'battle') this.updateWaves(dt);
+    this.protT = (this.protT || 0) - dt;
+    if (this.protT <= 0) {
+      this.protT = 0.2;
+      const carriers = this.enemies.filter((e) => e.def.shield && e.shieldUp);
+      for (const e of this.enemies) {
+        if (!e.alive || e.air) {
+          e.protector = null;
+          continue;
+        }
+        let best = null, bd = Infinity;
+        for (const c of carriers) {
+          const d = Math.hypot(c.pos.x - e.pos.x, c.pos.z - e.pos.z);
+          if (d < c.def.shield.radius && d < bd) {
+            bd = d;
+            best = c;
+          }
+        }
+        e.protector = best;
+      }
+      const boss = this.enemies.some((e) => e.boss && e.alive);
+      if (boss !== this.bossActive) {
+        this.bossActive = boss;
+        this.audio.music.setBoss?.(boss);
+      }
+    }
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       e.update(dt);
@@ -741,11 +842,25 @@ export class Game {
     }
     this.updatePower();
     for (const b of this.buildings.slice()) if (b.alive) b.update(dt);
+    for (let i = 0; i < this.friendlies.length; i++) {
+      const f = this.friendlies[i];
+      f.update(dt);
+      if (!f.alive) this.friendlies.splice(i--, 1);
+    }
     this.weapons.update(dt);
     this.powers.update(dt);
   }
 
+  startAmbience() {
+    this.ambLoop?.stop(0.5);
+    this.ambLoop = this.audio.loop('ambience_' + this.def.theme, { volume: 0.55 });
+  }
+
   dispose() {
+    this.ambLoop?.stop(0.5);
+    for (const e of this.enemies) e.stopSounds?.();
+    for (const b of this.buildings) b.sound?.stop(0.2);
+    for (const f of this.friendlies) f.dispose();
     this.weapons.clear();
     this.powers.clear();
     const mats = new Set();

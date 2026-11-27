@@ -144,7 +144,7 @@ export const THEMES = {
     snow: 0,
     storms: false,
     lamps: true,
-    waterRough: 0.22,
+    waterRough: 0.35,
   },
 };
 
@@ -301,7 +301,7 @@ export const MAPS = [
     w: 36,
     h: 22,
     startCredits: 3000,
-    hpMul: 1.32,
+    hpMul: 1.4,
     waves: 30,
     seed: 404,
     briefing:
@@ -375,7 +375,7 @@ export const MAPS = [
     difficulty: 3,
     w: 36,
     h: 24,
-    startCredits: 4000,
+    startCredits: 4500,
     hpMul: 0.85,
     waves: 35,
     seed: 303,

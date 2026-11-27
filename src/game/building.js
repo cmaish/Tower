@@ -52,7 +52,22 @@ export class Building {
   }
 
   get stats() {
+    if (this.tier >= 2 && this.def.specs) return this.def.specs[this.spec === 'b' ? 1 : 0];
     return this.def.tiers[this.tier];
+  }
+  /** Weapon behaviour: specialisations may change it (flak, rail, swarm, ...). */
+  get mode() {
+    return this.stats.mode || this.type;
+  }
+  get warhead() {
+    return this.stats.warhead || this.def.warhead;
+  }
+  get minRange() {
+    return this.stats.minRange ?? this.def.minRange ?? 0;
+  }
+  /** True when the next upgrade is a choice between two specialisations. */
+  get choosingSpec() {
+    return !!this.def.specs && this.tier === 1 && this.state === 'active';
   }
   get isDefense() {
     return this.def.cat === 'defense';
@@ -64,11 +79,19 @@ export class Building {
     if (this.type === 'arc' && this.game.storm > 0.5) r *= 1.25;
     return r;
   }
+  get maxTier() {
+    return this.def.specs ? 2 : this.def.tiers.length - 1;
+  }
   get canUpgrade() {
-    return this.tier < this.def.tiers.length - 1 && this.state === 'active';
+    return this.tier < this.maxTier && this.state === 'active';
   }
   get upgradeCost() {
-    return this.canUpgrade ? this.def.tiers[this.tier + 1].cost : 0;
+    if (!this.canUpgrade) return 0;
+    if (this.choosingSpec) return Math.min(this.def.specs[0].cost, this.def.specs[1].cost);
+    return this.def.tiers[this.tier + 1].cost;
+  }
+  specCost(key) {
+    return this.def.specs[key === 'b' ? 1 : 0].cost;
   }
   get sellValue() {
     const fresh = this.game.time - this.placedAt < 8 && this.tier === 0;
@@ -80,7 +103,14 @@ export class Building {
   get dpsLabel() {
     const s = this.stats;
     if (!s.dmg) return 0;
-    const mult = (this.def.salvo ? s.salvo : 1) * (this.type === 'arc' ? 1 + (s.chain - 1) * 0.5 : 1);
+    const m = this.mode;
+    let mult = 1;
+    if (m === 'sam' || m === 'swarm') mult = s.salvo || 1;
+    else if (m === 'arc') mult = 1 + (s.chain - 1) * 0.5;
+    else if (m === 'cluster') mult = s.bomblets * 0.6;
+    else if (m === 'prism') mult = 1 + s.split * s.splitMul * 0.6;
+    else if (m === 'napalm') mult = 1 + (s.poolDps * s.poolTime) / s.dmg * 0.4;
+    else if (this.rig?.muzzles?.length > 1 && (m === 'cannon' || m === 'howitzer')) mult = this.rig.muzzles.length;
     return Math.round(s.dmg * s.rof * mult * RANKS[this.rank].dmg * RANKS[this.rank].rof);
   }
 
@@ -91,7 +121,7 @@ export class Building {
     }
     const t = this.type, tier = this.tier + 1;
     if (this.isDefense) {
-      this.rig = buildTowerModel(t, tier);
+      this.rig = buildTowerModel(t, tier, this.spec);
       this.mat = this.rig.material;
     } else {
       this.mat = this.mat || createModelMaterial();
@@ -127,9 +157,12 @@ export class Building {
     if (this.rig.emitter) this.rig.emitter.visible = t > 0.9;
   }
 
-  upgrade() {
+  upgrade(spec) {
     this.tier++;
-    this.invested += this.def.tiers[this.tier].cost;
+    if (this.tier >= 2 && this.def.specs) {
+      this.spec = spec === 'b' ? 'b' : 'a';
+      this.invested += this.specCost(this.spec);
+    } else this.invested += this.def.tiers[this.tier].cost;
     const ratio = this.hp / this.maxHp;
     this.maxHp = Math.round(this.def.hp * (1 + this.tier * 0.35));
     this.hp = Math.max(this.maxHp * ratio, this.maxHp * 0.5);
@@ -164,6 +197,12 @@ export class Building {
     this.flash = Math.max(0, this.flash - dt * 8);
     const u = this.mat.userData.uniforms;
     u.uFlash.value = this.flash * 0.12;
+    const sel = g.selected === this, hov = g.hover.building === this;
+    u.uRim.value = sel ? 0.7 : hov ? 0.5 : 0.12;
+    if (sel) u.uRimColor.value.setRGB(0.4, 1.4, 0.7);
+    else if (g.mode === 'sell' && hov) u.uRimColor.value.setRGB(1.6, 1.1, 0.3);
+    else if (g.mode === 'repair' && hov) u.uRimColor.value.setRGB(0.4, 1.1, 1.8);
+    else u.uRimColor.value.setRGB(1, 0.9, 0.75);
     if (this.state === 'building') {
       this.buildT += dt / BUILD_TIME;
       this.setBuildProgress(this.buildT);
@@ -187,7 +226,7 @@ export class Building {
     if (this.repairing) {
       if (this.hp >= this.maxHp) this.repairing = false;
       else {
-        const costPerSec = totalCost(this.type, this.tier) * REPAIR_COST * REPAIR_RATE;
+        const costPerSec = this.invested * REPAIR_COST * REPAIR_RATE;
         const c = costPerSec * dt;
         if (g.credits >= c) {
           g.spend(c, true);
@@ -196,11 +235,14 @@ export class Building {
         } else this.repairing = false;
       }
     }
-    // damage states
+    // damage states: scorching on the hull as armour drops
     const hpf = this.hp / this.maxHp;
+    u.uChar.value = damp(u.uChar.value, Math.max(0, 0.55 - hpf) * 0.7, 3, dt);
     if (hpf < 0.5 && Math.random() < dt * (hpf < 0.25 ? 9 : 4) * g.fx.q) g.fx.smokePuff(_v.set(this.pos.x + rand(-0.4, 0.4), this.pos.y + this.topY * 0.6, this.pos.z + rand(-0.4, 0.4)), 0.7, [0.12, 0.12, 0.12, 0.55], 2.2);
     if (hpf < 0.25 && Math.random() < dt * 8 * g.fx.q) g.fx.fire(_v.set(this.pos.x + rand(-0.5, 0.5), this.pos.y + this.topY * 0.4, this.pos.z + rand(-0.5, 0.5)), 0.8);
 
+    if (this.type === 'arc' && !this.sound) this.sound = g.audio.loop('tesla_hum', { x: this.pos.x, z: this.pos.z, volume: 0.35 });
+    if (this.sound) this.sound.setVolume(this.powered ? 0.35 : 0.05);
     switch (this.type) {
       case 'power':
         if (this.rig.fan) this.rig.fan.rotation.y += dt * 8;
@@ -227,8 +269,9 @@ export class Building {
   findTarget() {
     const g = this.game;
     const R = this.range, R2 = R * R;
-    const minR = this.def.minRange || 0;
+    const minR = this.minRange;
     const def = this.def;
+    const preferAir = this.stats.preferAir;
     let best = null, bestScore = -Infinity;
     for (const e of g.enemies) {
       if (!e.targetable) continue;
@@ -244,8 +287,9 @@ export class Building {
         default: score = -e.remaining;
       }
       // light preference for effective targets
-      const eff = WARHEADS[def.warhead][e.armor] || 0;
+      const eff = WARHEADS[this.warhead][e.armor] || 0;
       score += eff * 0.001;
+      if (preferAir && e.air) score += 1e6;
       if (score > bestScore) {
         bestScore = score;
         best = e;
@@ -258,7 +302,7 @@ export class Building {
     if (!e || !e.targetable) return false;
     const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z;
     const d2 = dx * dx + dz * dz;
-    const minR = this.def.minRange || 0;
+    const minR = this.minRange;
     return d2 <= this.range * this.range * 1.04 && d2 >= minR * minR;
   }
 
@@ -290,7 +334,7 @@ export class Building {
       this.charge = Math.max(0, this.charge - dt);
       if (rig.yaw && powered) rig.yaw.rotation.y += Math.sin(g.time * 0.4 + this.id) * dt * 0.3;
       if (rig.spinners) for (const s of rig.spinners) s.rotation.z += this.spin * dt;
-      if (this.type === 'arc' && powered && Math.random() < dt * 0.8) this.idleArc();
+      if ((this.mode === 'arc' || this.mode === 'emp') && powered && Math.random() < dt * 0.8) this.idleArc();
       for (const rc of rig.recoil) rc.position.z = damp(rc.position.z, 0, 8, dt);
       if (rig.radar) rig.radar.rotation.y += dt * 1.5;
       return;
@@ -320,7 +364,12 @@ export class Building {
       for (const s of rig.spinners) s.rotation.z += this.spin * dt;
     }
     if (!aligned) return;
-    switch (this.type) {
+    const fire = () => {
+      if (this.cooldown > 0) return false;
+      this.cooldown = 1 / this.stats.rof;
+      return true;
+    };
+    switch (this.mode) {
       case 'vulcan':
         if (this.cooldown <= 0 && this.spin > 15) {
           this.cooldown += 1 / this.stats.rof;
@@ -328,11 +377,14 @@ export class Building {
           g.weapons.fireVulcan(this, t);
         }
         break;
+      case 'flak':
+        if (fire()) g.weapons.fireFlak(this, t);
+        break;
       case 'cannon':
-        if (this.cooldown <= 0) {
-          this.cooldown = 1 / this.stats.rof;
-          g.weapons.fireCannon(this, t);
-        }
+        if (fire()) g.weapons.fireCannon(this, t);
+        break;
+      case 'rail':
+        if (fire()) g.weapons.fireRail(this, t);
         break;
       case 'sam':
         if (this.salvoLeft > 0) {
@@ -342,14 +394,20 @@ export class Building {
             g.weapons.fireMissile(this, t, this.stats.salvo - this.salvoLeft);
             this.salvoLeft--;
           }
-        } else if (this.cooldown <= 0) {
-          this.cooldown = 1 / this.stats.rof;
+        } else if (fire()) {
           this.salvoLeft = this.stats.salvo;
           this.salvoT = 0;
         }
         if (rig.missiles) {
           const fired = this.salvoLeft > 0 ? this.stats.salvo - this.salvoLeft : this.cooldown > 0.5 / this.stats.rof ? this.stats.salvo : 0;
           rig.missiles.forEach((m, i) => (m.visible = i >= fired));
+        }
+        break;
+      case 'swarm':
+        if (fire()) g.weapons.fireSwarm(this, t);
+        if (rig.missiles) {
+          const ready = this.cooldown < 0.55 / this.stats.rof;
+          rig.missiles.forEach((m) => (m.visible = ready));
         }
         break;
       case 'flame':
@@ -359,27 +417,36 @@ export class Building {
         }
         g.weapons.flameVisual(this, t, dt);
         break;
+      case 'napalm':
+        if (fire()) g.weapons.fireNapalm(this, t);
+        break;
       case 'howitzer':
-        if (this.cooldown <= 0) {
-          this.cooldown = 1 / this.stats.rof;
-          g.weapons.fireArtillery(this, t);
-        }
+        if (fire()) g.weapons.fireArtillery(this, t);
+        break;
+      case 'cluster':
+        if (fire()) g.weapons.fireCluster(this, t);
         break;
       case 'arc':
-      case 'lance': {
-        const chargeTime = this.type === 'arc' ? 0.45 : 1.1;
+      case 'emp':
+      case 'lance':
+      case 'prism': {
+        const m = this.mode;
+        const electric = m === 'arc' || m === 'emp';
+        const chargeTime = m === 'arc' ? 0.45 : m === 'emp' ? 0.7 : 1.1;
         if (this.cooldown <= 0) {
-          if (this.charge === 0) g.audio.play(this.type === 'arc' ? 'tesla_charge' : 'laser_charge', { x: this.pos.x, z: this.pos.z, volume: 0.7 });
+          if (this.charge === 0) g.audio.play(electric ? 'tesla_charge' : 'laser_charge', { x: this.pos.x, z: this.pos.z, volume: 0.7 });
           this.charge += dt;
           if (Math.random() < dt * 30 * g.fx.q) {
             const mz = rig.muzzles[0].getWorldPosition(_v);
-            const c = this.type === 'arc' ? [1.5, 3, 6] : [6, 3, 1];
+            const c = m === 'arc' ? [1.5, 3, 6] : m === 'emp' ? [1, 2.2, 6] : m === 'prism' ? [4, 1.5, 6] : [6, 3, 1];
             g.fx.p.emit({ additive: true, pos: _w.copy(mz).add(_d.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(0.9)), vel: _q.copy(_d).multiplyScalar(-2.2), size: 0.12, size1: 0.02, life: 0.35, cell: 12, color: [...c, 1], color1: [c[0], c[1], c[2], 0] });
           }
           if (this.charge >= chargeTime) {
             this.charge = 0;
             this.cooldown = 1 / this.stats.rof;
-            if (this.type === 'arc') g.weapons.fireArc(this, t);
+            if (m === 'arc') g.weapons.fireArc(this, t);
+            else if (m === 'emp') g.weapons.fireEmp(this, t);
+            else if (m === 'prism') g.weapons.firePrism(this, t);
             else g.weapons.fireLance(this, t);
           }
         }
@@ -398,6 +465,12 @@ export class Building {
   /** Damage dealt by this tower applies veterancy & low-power penalties. */
   dmgMul() {
     return RANKS[this.rank].dmg * (this.type === 'arc' && this.game.storm > 0.5 ? 1.3 : 1);
+  }
+
+  /** Sell / repair helpers for the HUD. */
+  get tierLabel() {
+    if (this.tier >= 2 && this.def.specs) return this.stats.label;
+    return this.tier === 1 ? this.def.tiers[1].label : '';
   }
 
   dispose() {

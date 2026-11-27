@@ -37,6 +37,9 @@ the line.
 - Hard-surface models with per-vertex PBR properties and triplanar panel and
   grime detail, so each vehicle hull renders in a single draw call.
 - Instanced animated infantry, grass with wind sway, trees, rocks and crystals.
+- Atmosphere: height fog pooling in valleys, per-map weather (pollen motes,
+  snowfall, fireflies, drifting spores), leaf-card foliage, vehicle track
+  marks, headlights at night, rim lighting, and animated route chevrons.
 - GPU-instanced particles (fire, smoke, sparks, dust and shockwaves),
   camera-facing beams, lightning arcs and tracers, scorch decals, bouncing
   debris and pooled dynamic lights.
@@ -45,20 +48,25 @@ the line.
 **Gameplay**
 - Seven defences: Vulcan Nest, Bulwark Cannon, Hydra SAM, Inferno Projector,
   Thumper Howitzer, Arc Coil (chain lightning) and Lance Spire (piercing
-  beam). Each has three upgrade tiers with visibly different models.
+  beam). Each upgrades twice, and at max level branches into one of two
+  specialisations with its own model and weapon: Flak Battery, Railgun, Swarm
+  Battery, Napalm Mortar, Cluster Shells, EMP Coil or Prism Splitter (or the
+  classic heavy branch).
 - Support structures: Power Plant, Viridium Extractor (income from crystal
   fields) and Orbital Uplink.
 - A power grid. When demand exceeds supply, every tower fires at half rate and
   the energy weapons shut down.
 - Veterancy: towers rank up to Veteran and then Elite through kills. Elite
   towers repair themselves.
-- Twelve enemy types: infantry, buggies, APCs that release infantry when
-  destroyed, hovertanks, tanks, cloaked stealth tanks, assault walkers, siege
-  tanks, drones, gunships and the Behemoth boss.
+- Fifteen enemy types, including APCs that release infantry when destroyed,
+  cloaked stealth tanks, assault walkers, drones and gunships, Mender repair
+  crawlers, Aegis shield projectors, Mortar crawlers that stop to shell your
+  towers from long range, and the Behemoth boss.
 - Enemies fire back at your structures. You can repair, sell, upgrade, and set
   each tower's targeting priority (first, last, strongest or closest).
-- Two support powers: a carpet-bombing airstrike, and an orbital strike that
-  requires the Uplink.
+- Three support powers: a carpet-bombing airstrike, Armoured Support (a
+  dropship delivers friendly tanks that fight up the road), and an orbital
+  strike that requires the Uplink.
 - Four operations: a temperate valley at dusk, an arctic pass, a lamp-lit
   depot at night, and a toxic crystal wasteland where electrical storms boost
   your Arc Coils and call down lightning.
@@ -88,7 +96,7 @@ the line.
 | Targeting mode | `T` | panel buttons |
 | Call next wave | `Space` | DEPLOY button |
 | Game speed | `F` | speed buttons |
-| Airstrike / Orbital | `Z` / `C` | power buttons |
+| Airstrike / Armour / Orbital | `Z` / `V` / `C` | power buttons |
 | Pause | `P` / `Esc` | menu button |
 
 ## Project layout

@@ -200,7 +200,7 @@ export function createWater(level, terrain, detailTex) {
          float w1 = texture2D(tDetail, p * 0.05 + vec2(uTime * 0.010, uTime * 0.005)).g;
          float w2 = texture2D(tDetail, p * 0.083 - vec2(uTime * 0.007, -uTime * 0.009)).g;
          float w3 = texture2D(tDetail, p * 0.21 + vec2(uTime * 0.02, -uTime * 0.013)).r;
-         float waveH = (w1 + w2) * 0.4 + w3 * 0.12;
+         float waveH = (w1 + w2) * 0.4 + w3 * 0.035;
          float foamN = texture2D(tDetail, p * 0.35 + vec2(uTime * 0.03, 0.0)).g;
          vec3 wc = mix(uShallow, uDeep, smoothstep(0.0, 1.1, depth));
          float foam = (1.0 - smoothstep(0.0, 0.16 + foamN * 0.12, depth)) * (0.5 + 0.5 * sin(uTime * 1.5 + depth * 40.0 + foamN * 6.0));
@@ -229,7 +229,7 @@ export function createWater(level, terrain, detailTex) {
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-         normal = wBump(-vViewPosition, normal, waveH, uFrozen > 0.5 ? 0.4 : 0.55);`
+         normal = wBump(-vViewPosition, normal, waveH, uFrozen > 0.5 ? 0.4 : 0.38);`
       );
   };
   mat.customProgramCacheKey = () => 'water-v1';

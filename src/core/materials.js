@@ -40,6 +40,8 @@ uniform vec3 uBuild;      // x: cut height (world y), y: enabled, z: glow width
 uniform vec3 uBuildColor;
 uniform float uEmissiveBoost;
 uniform float uChar;      // 0..1 charred wreck
+uniform float uRim;
+uniform vec3 uRimColor;
 uniform float uTime;
 varying vec3 vMatProps;
 varying vec3 vObjPos;
@@ -89,6 +91,8 @@ export function createModelMaterial({
     uBuildColor: { value: new THREE.Color(0.4, 1.6, 2.4) },
     uEmissiveBoost: { value: 1 },
     uChar: { value: 0 },
+    uRim: { value: 0 },
+    uRimColor: { value: new THREE.Color(1, 0.9, 0.75) },
     uTime: globalUniforms.uTime,
   };
   mat.userData.uniforms = u;
@@ -149,6 +153,10 @@ export function createModelMaterial({
         `#include <emissivemap_fragment>
         totalEmissiveRadiance += vColor.rgb * vMatProps.z * uEmissiveBoost * (1.0 - uChar);
         totalEmissiveRadiance += uFlash * uFlashColor;
+        if (uRim > 0.0) {
+          float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
+          totalEmissiveRadiance += uRimColor * fres * uRim * (1.0 - uChar);
+        }
         if (uChar > 0.01) {
           float ember = smoothstep(0.62, 0.9, pnl.g) * (0.6 + 0.4 * sin(uTime * 3.0 + vObjPos.x * 5.0));
           totalEmissiveRadiance += vec3(1.6, 0.35, 0.05) * ember * uChar * 0.6;

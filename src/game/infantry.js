@@ -51,6 +51,8 @@ export class InfantryRenderer {
     this.cap = cap;
     this.mat = createModelMaterial({ panelScale: 0 });
     this.mat.userData.uniforms.uPanelScale.value = 0;
+    this.mat.userData.uniforms.uRim.value = 0.22;
+    this.mat.userData.uniforms.uRimColor.value.setRGB(1.0, 0.25, 0.15);
     const leg = legGeo();
     this.variants = {};
     for (const v of ['conscript', 'rocketeer']) {
