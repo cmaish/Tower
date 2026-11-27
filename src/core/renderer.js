@@ -10,6 +10,10 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { N8AOPass } from 'n8ao';
 
+// Touch devices skip MSAA on the HDR target: their tile GPUs use render-to-texture multisampling,
+// and the bloom pass blends back onto that target, which is where flicker shows up.
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -112,6 +116,10 @@ export class Renderer {
     this.qualityName = QUALITY[name] ? name : 'high';
     this.q = QUALITY[this.qualityName];
     this.dprScale = 1;
+    this.failScale = 0;
+    this.backoff = 0;
+    this.raisedFrom = 0;
+    this.sizeDirty = false;
     if (this.scene) this.buildComposer();
   }
 
@@ -131,9 +139,13 @@ export class Renderer {
     }
     const pr = this.pixelRatio;
     const w = Math.floor(this.width * pr), h = Math.floor(this.height * pr);
+    // MSAA only where it is cheap: no AO pass, pixel ratio <= 1.25, not a touch device. EffectComposer
+    // clones the target, so at High/Ultra (DPR up to 2) two 4x half-float targets would cost hundreds
+    // of MB of bandwidth a frame; those presets use SMAA alone, as they do with AO.
+    const msaa = !(this.q.ao && N8AOPass) && this.q.maxDPR <= 1.25 && !COARSE;
     const rt = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
-      samples: this.q.ao && N8AOPass ? 0 : 4,
+      samples: msaa ? 4 : 0,
     });
     const composer = new EffectComposer(r, rt);
     composer.setPixelRatio(1);
@@ -219,15 +231,28 @@ export class Renderer {
 
   render(dt, time) {
     if (!this.composer) return;
+    // Resizing the canvas clears it, so a pending resolution change is applied before drawing.
+    // Applied after drawing, the browser would present a blank (black) frame.
+    if (this.sizeDirty) {
+      this.sizeDirty = false;
+      this.applySize();
+    }
     this.renderer.info.reset();
     this.grade.uniforms.uTime.value = time;
     this.composer.render(dt);
     this.adapt(dt);
   }
 
-  /** Dynamic resolution: drop render scale when frames are slow, recover when fast. */
+  /**
+   * Dynamic resolution: drop render scale when frames are slow, recover when fast.
+   * On a vsync-locked display frame times snap to 16.7 or 33.3 ms, so a scale that just misses
+   * 60 fps reads as "slow" and the next one down reads as "fast"; without memory the scale would
+   * bounce between them every few seconds. A scale that proved too slow is therefore not retried
+   * until a back-off expires, and the back-off doubles each time (15 s up to 4 min).
+   */
   adapt(dt) {
     if (this.lockScale) return;
+    this.clock = (this.clock || 0) + dt;
     this.frameTimes.push(dt);
     if (this.frameTimes.length > 90) this.frameTimes.shift();
     this.adaptTimer += dt;
@@ -235,17 +260,29 @@ export class Renderer {
     this.adaptTimer = 0;
     const sorted = [...this.frameTimes].sort((a, b) => a - b);
     const med = sorted[Math.floor(sorted.length * 0.5)];
-    let changed = false;
+    const round = (v) => Math.round(v * 100) / 100;
+    let next = this.dprScale;
     if (med > 1 / 40 && this.dprScale > 0.55) {
-      this.dprScale = Math.max(0.55, this.dprScale - 0.15);
-      changed = true;
+      this.failScale = this.dprScale;
+      this.backoff = Math.min(240, (this.backoff || 7.5) * 2);
+      this.retryAt = this.clock + this.backoff;
+      // a raise that failed straight away goes back to the scale that held; otherwise step down
+      const raiseFailed = this.raisedFrom && this.clock - this.raisedAt < 8;
+      next = raiseFailed ? this.raisedFrom : round(Math.max(0.55, this.dprScale - 0.15));
+      this.raisedFrom = 0;
     } else if (med < 1 / 58 && this.dprScale < 1) {
-      this.dprScale = Math.min(1, this.dprScale + 0.1);
-      changed = true;
+      const up = round(Math.min(1, this.dprScale + 0.1));
+      const blocked = this.failScale && this.clock < this.retryAt && up > this.failScale - 0.1 + 1e-3;
+      if (!blocked) {
+        this.raisedFrom = this.dprScale;
+        this.raisedAt = this.clock;
+        next = up;
+      }
     }
-    if (changed) {
+    if (next !== this.dprScale) {
+      this.dprScale = next;
       this.frameTimes.length = 0;
-      this.applySize();
+      this.sizeDirty = true;
     }
   }
 }
