@@ -133,12 +133,12 @@ export class Renderer {
     const w = Math.floor(this.width * pr), h = Math.floor(this.height * pr);
     const rt = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
-      samples: this.q.ao ? 0 : 4,
+      samples: this.q.ao && N8AOPass ? 0 : 4,
     });
     const composer = new EffectComposer(r, rt);
     composer.setPixelRatio(1);
     composer.setSize(w, h);
-    if (this.q.ao) {
+    if (this.q.ao && N8AOPass) {
       const ao = new N8AOPass(this.scene, this.camera, w, h);
       ao.configuration.aoRadius = 2.2;
       ao.configuration.distanceFalloff = 1.2;

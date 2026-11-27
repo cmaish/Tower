@@ -59,8 +59,9 @@ the line.
   each tower's targeting priority (first, last, strongest or closest).
 - Two support powers: a carpet-bombing airstrike, and an orbital strike that
   requires the Uplink.
-- Three operations (temperate dusk, arctic and toxic wasteland), plus electrical
-  storms that boost your Arc Coils and call down lightning.
+- Four operations: a temperate valley at dusk, an arctic pass, a lamp-lit
+  depot at night, and a toxic crystal wasteland where electrical storms boost
+  your Arc Coils and call down lightning.
 - Three difficulties, endless mode, stars for each operation, and saved
   progress.
 - High ground grants +15% range. Calling a wave early pays bonus credits.
