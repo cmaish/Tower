@@ -1,0 +1,753 @@
+// Battle orchestration: world, economy, power, waves, interaction modes.
+import * as THREE from 'three';
+import { Level, T, TILE } from '../world/level.js';
+import { Terrain } from '../world/terrain.js';
+import { Environment, createWater } from '../world/environment.js';
+import { Props } from '../world/props.js';
+import { buildHQ } from '../models/structures.js';
+import { buildTowerModel } from '../models/towers.js';
+import { buildPowerPlant, buildExtractor, buildUplink } from '../models/structures.js';
+import { createHologramMaterial, globalUniforms } from '../core/materials.js';
+import { RTSCamera } from '../core/camera.js';
+import { Effects } from '../fx/effects.js';
+import { InfantryRenderer } from './infantry.js';
+import { Enemy } from './enemy.js';
+import { Building } from './building.js';
+import { Weapons } from './weapons.js';
+import { Powers } from './powers.js';
+import { BUILDINGS, DIFFICULTY, ENEMIES, totalCost } from './defs.js';
+import { generateWaves, hpScale, summarize } from './waves.js';
+import { clamp, damp, rand } from '../core/util.js';
+
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _ray = new THREE.Ray(), _ndc = new THREE.Vector2();
+
+export class Game {
+  constructor(app, mapDef, difficulty = 'veteran', opts = {}) {
+    this.app = app;
+    this.audio = app.audio;
+    this.def = mapDef;
+    this.diffKey = difficulty;
+    this.diff = DIFFICULTY[difficulty];
+    this.endless = !!opts.endless;
+    this.listeners = {};
+    this.time = 0;
+    this.phase = 'loading';
+    this.speed = 1;
+    this.paused = false;
+    this.storm = 0;
+    this.orbitalCharge = 0;
+    this.powerScale = 1;
+    this.messages = [];
+    this.stats = { kills: 0, built: 0, lost: 0, earned: 0, spent: 0, leaked: 0, start: 0 };
+  }
+
+  on(evt, fn) {
+    (this.listeners[evt] ||= []).push(fn);
+  }
+  emit(evt, data) {
+    for (const fn of this.listeners[evt] || []) fn(data);
+  }
+
+  /** Build everything (call with progress callback). */
+  async load(textures, progress = () => {}) {
+    const app = this.app;
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    progress(0.05, 'Surveying terrain');
+    await tick();
+    this.level = new Level(this.def);
+    const L = this.level;
+    this.scene = new THREE.Scene();
+    this.cam = new RTSCamera(innerWidth / innerHeight);
+    this.cam.setBounds(L.bounds, 2);
+    this.cam.heightAt = (x, z) => L.terrainHeight(x, z);
+    progress(0.3, 'Rendering environment');
+    await tick();
+    this.env = new Environment(app.renderer.renderer, this.scene, L.theme, L.bounds);
+    this.env.setShadowSize(app.renderer.q.shadow);
+    this.terrain = new Terrain(L, textures.detail);
+    this.scene.add(this.terrain.mesh);
+    this.water = createWater(L, this.terrain, textures.detail);
+    this.scene.add(this.water);
+    progress(0.5, 'Deploying scenery');
+    await tick();
+    this.props = new Props(L);
+    this.scene.add(this.props.group);
+    this.hq = buildHQ();
+    this.hq.root.position.copy(L.hqCenter);
+    this.hq.root.position.y = L.terrainHeight(L.hqCenter.x, L.hqCenter.z);
+    // face the HQ gate toward the incoming road
+    const last = L.routes[0].points[L.routes[0].points.length - 6];
+    this.hq.root.rotation.y = Math.round(Math.atan2(last.x - L.hqCenter.x, last.z - L.hqCenter.z) / (Math.PI / 2)) * (Math.PI / 2);
+    this.scene.add(this.hq.root);
+    progress(0.7, 'Calibrating weapons');
+    await tick();
+    const q = app.renderer.q;
+    this.fx = new Effects(this.scene, textures.atlas, textures.scorch, this.cam.camera, { particles: q.particles, lights: q.lights });
+    this.fx.groundAt = (x, z) => L.groundHeight(x, z);
+    this.fx.shake = (v) => this.shake(v);
+    this.infantry = new InfantryRenderer(this.scene);
+    this.weapons = new Weapons(this);
+    this.powers = new Powers(this);
+    this.holo = createHologramMaterial();
+    this.ghosts = {};
+    // state
+    this.credits = Math.round(this.def.startCredits * this.diff.credits);
+    this.maxIntegrity = this.diff.integrity;
+    this.integrity = this.maxIntegrity;
+    this.buildings = [];
+    this.enemies = [];
+    this.waves = generateWaves(this.def, L.routes.length);
+    this.totalWaves = this.waves.length;
+    this.waveIdx = 0;
+    this.countdown = 35;
+    this.spawnQueue = [];
+    this.waveTime = 0;
+    this.waveHpMul = 1;
+    this.lowPower = false;
+    this.supply = 0;
+    this.demand = 0;
+    this.placing = null;
+    this.mode = null;
+    this.selected = null;
+    this.hover = { tile: null, point: null, enemy: null, building: null };
+    // camera start: look at HQ, then sweep
+    this.cam.jumpTo(L.hqCenter.x * 0.5, L.hqCenter.z * 0.5, 62);
+    progress(0.85, 'Compiling shaders');
+    await tick();
+    app.renderer.setScene(this.scene, this.cam.camera);
+    app.renderer.renderer.toneMappingExposure = L.theme.exposure;
+    app.renderer.setGrade(L.theme.grade);
+    // warm-up compile: render once with all tower types visible
+    this.prewarm();
+    app.renderer.renderer.compile(this.scene, this.cam.camera);
+    progress(1, 'Ready');
+    this.phase = 'battle';
+    this.stats.start = 0;
+  }
+
+  prewarm() {
+    const tmp = [];
+    for (const t of ['vulcan', 'cannon', 'sam', 'arc', 'lance', 'howitzer', 'flame']) {
+      const r = buildTowerModel(t, 1);
+      r.root.position.set(0, -50, 0);
+      this.scene.add(r.root);
+      tmp.push(r.root);
+    }
+    this.app.renderer.renderer.compile(this.scene, this.cam.camera);
+    for (const o of tmp) this.scene.remove(o);
+  }
+
+  // ------------------------------------------------------------------ helpers
+  say(key) {
+    const text = this.audio.voice.say(key);
+    if (text) this.emit('message', { text, key });
+  }
+  notify(text, kind = 'info') {
+    this.emit('message', { text, kind });
+  }
+  shake(v) {
+    this.cam.addTrauma(v * (this.app.settings.shake ?? 1));
+  }
+  shakeAt(pos, v) {
+    const d = pos.distanceTo(this.cam.target);
+    const f = clamp(1 - d / (this.cam.viewRadius * 1.6), 0, 1);
+    if (f > 0) this.shake(v * f);
+  }
+  screenFlash(v, color) {
+    this.flashV = Math.max(this.flashV || 0, v * (this.app.settings.flashes === false ? 0.3 : 1));
+    if (color) this.app.renderer.setGrade({ uFlashColor: color });
+  }
+  grade(o) {
+    this.app.renderer.setGrade(o);
+  }
+  spend(n, silent = false) {
+    this.credits -= n;
+    this.stats.spent += n;
+  }
+  earn(n, pos, income = false) {
+    this.credits += n;
+    this.stats.earned += n;
+    if (pos) this.emit('float', { pos: pos.clone(), text: `+$${Math.round(n)}`, kind: income ? 'income' : 'bounty' });
+  }
+
+  // ------------------------------------------------------------------ waves
+  get waveNumber() {
+    return this.waveIdx;
+  }
+  get nextWave() {
+    return this.waves[this.waveIdx] || null;
+  }
+  nextWaveSummary() {
+    const w = this.nextWave;
+    return w ? summarize(w) : [];
+  }
+
+  callWave() {
+    if (this.phase !== 'battle' || !this.nextWave) return;
+    const bonus = Math.floor(this.countdown * 5);
+    if (bonus > 0) this.earn(bonus, null);
+    if (bonus > 0) this.notify(`Early deployment bonus: $${bonus}`, 'good');
+    this.startWave();
+  }
+
+  startWave() {
+    const w = this.waves[this.waveIdx];
+    if (!w) return;
+    this.waveIdx++;
+    this.waveHpMul = hpScale(w.n) * this.diff.hp * (this.def.hpMul || 1) * (this.endless ? 1 + (this.waveIdx - this.def.waves) * 0.1 : 1);
+    for (const gr of w.groups) {
+      for (let k = 0; k < gr.count; k++) {
+        this.spawnQueue.push({ t: this.waveTime + gr.delay + k * gr.spacing, type: gr.type, route: gr.route });
+      }
+    }
+    this.spawnQueue.sort((a, b) => a.t - b.t);
+    this.countdown = 0;
+    this.audio.play('wave_start', { volume: 0.7 });
+    this.audio.music.sting('wave');
+    if (w.final) this.say('final_wave');
+    else if (w.tags.includes('boss')) this.say('boss');
+    else if (w.tags.includes('stealth') && !this.sawStealth) {
+      this.sawStealth = true;
+      this.say('stealth');
+    } else if (w.tags.includes('air')) this.say('air_incoming');
+    else this.say('wave_incoming');
+    // wave bonus income
+    if (w.n > 1) this.earn(90 + w.n * 15, null);
+    this.emit('wave', w);
+  }
+
+  spawnEnemy(type, route, opts = {}) {
+    const e = new Enemy(this, type, route, { hpMul: opts.hpMul ?? this.waveHpMul, bountyMul: this.diff.bounty, ...opts });
+    this.enemies.push(e);
+    return e;
+  }
+
+  updateWaves(dt) {
+    this.waveTime += dt;
+    while (this.spawnQueue.length && this.spawnQueue[0].t <= this.waveTime) {
+      const s = this.spawnQueue.shift();
+      this.spawnEnemy(s.type, s.route);
+    }
+    if (!this.spawnQueue.length) {
+      if (this.nextWave) {
+        if (this.countdown <= 0 && this.waveIdx > 0) this.countdown = this.nextWave.n % 5 === 1 ? 24 : 16;
+        this.countdown -= dt;
+        if (this.countdown <= 0) this.startWave();
+      } else if (this.endless) {
+        // generate more waves
+        const more = generateWaves({ ...this.def, waves: this.waves.length + 5, seed: this.def.seed + this.waves.length }, this.level.routes.length);
+        this.waves.push(...more.slice(this.waves.length));
+        this.countdown = 16;
+      } else if (!this.enemies.some((e) => e.alive)) {
+        this.victory();
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ power
+  updatePower() {
+    let supply = 0, demand = 0;
+    for (const b of this.buildings) {
+      if (b.state !== 'active' && !(b.state === 'building' && b.tier > 0)) continue;
+      if (b.type === 'power') supply += b.stats.output;
+      else demand += b.def.power;
+    }
+    this.supply = supply;
+    this.demand = demand;
+    const low = demand > supply;
+    if (low !== this.lowPower) {
+      this.lowPower = low;
+      if (low) {
+        this.say('low_power');
+        this.audio.play('power_down', { volume: 0.7 });
+      } else if (this.buildings.length) {
+        this.say('power_restored');
+        this.audio.play('power_up', { volume: 0.7 });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ building
+  footprintAt(type, point) {
+    const L = this.level, size = BUILDINGS[type].size;
+    const fx = (point.x + L.halfW) / TILE, fz = (point.z + L.halfH) / TILE;
+    const i = size === 1 ? Math.floor(fx) : Math.round(fx - size / 2);
+    const j = size === 1 ? Math.floor(fz) : Math.round(fz - size / 2);
+    return { i, j, size };
+  }
+
+  canPlace(type, i, j) {
+    const L = this.level, def = BUILDINGS[type];
+    for (let y = j; y < j + def.size; y++) for (let x = i; x < i + def.size; x++) if (!L.isBuildable(x, y)) return { ok: false, why: 'cant_build' };
+    // multi-tile buildings must sit on one elevation
+    if (def.size > 1) {
+      const e0 = L.elev[L.idx(i, j)];
+      for (let y = j; y < j + def.size; y++) for (let x = i; x < i + def.size; x++) if (L.elev[L.idx(x, y)] !== e0) return { ok: false, why: 'cant_build' };
+    }
+    if (def.nearCrystal && !L.nearCrystal(i, j, def.size, def.size)) return { ok: false, why: 'cant_build', reason: 'Must be adjacent to a Viridium field' };
+    if (def.unique && this.buildings.some((b) => b.type === type)) return { ok: false, why: 'cant_build', reason: 'Only one Uplink allowed' };
+    if (this.credits < def.tiers[0].cost) return { ok: false, why: 'insufficient' };
+    return { ok: true };
+  }
+
+  startPlacing(type) {
+    if (this.phase !== 'battle') return;
+    const def = BUILDINGS[type];
+    if (def.unique && this.buildings.some((b) => b.type === type)) {
+      this.notify('Only one Orbital Uplink can be deployed.', 'warn');
+      this.audio.play('ui_error');
+      return;
+    }
+    if (this.credits < def.tiers[0].cost) {
+      this.say('insufficient');
+      this.audio.play('ui_error');
+      return;
+    }
+    this.cancelModes();
+    this.placing = type;
+    this.touchPreview = null;
+    this.terrain.setGrid(1);
+    if (!this.ghosts[type]) {
+      let rig;
+      if (def.cat === 'defense') rig = buildTowerModel(type, 1);
+      else if (type === 'power') rig = buildPowerPlant(1, this.holo);
+      else if (type === 'extractor') rig = buildExtractor(1, this.holo);
+      else rig = buildUplink(1, this.holo);
+      rig.root.traverse((o) => {
+        if (o.isMesh) {
+          o.material = this.holo;
+          o.castShadow = false;
+        }
+      });
+      this.ghosts[type] = rig.root;
+    }
+    this.ghost = this.ghosts[type];
+    this.ghost.visible = false;
+    this.scene.add(this.ghost);
+    this.audio.play('ui_click');
+    this.emit('mode');
+  }
+
+  placeAt(type, i, j) {
+    const chk = this.canPlace(type, i, j);
+    if (!chk.ok) {
+      this.say(chk.why);
+      if (chk.reason) this.notify(chk.reason, 'warn');
+      this.audio.play('ui_error');
+      return false;
+    }
+    const def = BUILDINGS[type];
+    this.spend(def.tiers[0].cost);
+    const b = new Building(this, type, i, j);
+    const L = this.level;
+    for (let y = j; y < j + def.size; y++) for (let x = i; x < i + def.size; x++) L.occupant[L.idx(x, y)] = b;
+    this.terrain.refreshTiles();
+    this.buildings.push(b);
+    this.stats.built++;
+    this.audio.play('build_place', { x: b.pos.x, z: b.pos.z });
+    this.say('deploying');
+    this.fx.dust(b.pos, 2.5);
+    for (let k = 0; k < 8; k++) this.fx.dust(_v.set(b.pos.x + rand(-1, 1) * b.size, b.pos.y + 0.2, b.pos.z + rand(-1, 1) * b.size), 1.4);
+    this.shakeAt(b.pos, 0.08);
+    this.emit('built', b);
+    return b;
+  }
+
+  onBuildingComplete(b) {
+    this.audio.play('build_complete', { x: b.pos.x, z: b.pos.z });
+    if (b.type === 'extractor' && b.tier === 0) this.say('extractor');
+    else if (b.tier > 0) this.say('upgrade');
+    else this.say('complete');
+    this.updatePower();
+  }
+
+  upgradeBuilding(b) {
+    if (!b || !b.canUpgrade) return;
+    const c = b.upgradeCost;
+    if (this.credits < c) {
+      this.say('insufficient');
+      this.audio.play('ui_error');
+      return;
+    }
+    this.spend(c);
+    b.upgrade();
+    this.audio.play('upgrade', { x: b.pos.x, z: b.pos.z });
+    this.emit('select', b);
+  }
+
+  sellBuilding(b) {
+    if (!b || !b.alive) return;
+    const v = b.sellValue;
+    this.earn(v, _v.copy(b.pos).setY(b.pos.y + 2));
+    this.removeBuilding(b);
+    this.audio.play('sell', { x: b.pos.x, z: b.pos.z });
+    this.say('sold');
+    for (let k = 0; k < 6; k++) this.fx.dust(_v.set(b.pos.x + rand(-1, 1) * b.size, b.pos.y + 0.3, b.pos.z + rand(-1, 1) * b.size), 1.6);
+  }
+
+  removeBuilding(b) {
+    b.alive = false;
+    const L = this.level;
+    for (let y = b.j; y < b.j + b.size; y++) for (let x = b.i; x < b.i + b.size; x++) L.occupant[L.idx(x, y)] = null;
+    this.terrain.refreshTiles();
+    this.buildings.splice(this.buildings.indexOf(b), 1);
+    b.dispose();
+    if (this.selected === b) this.select(null);
+    this.updatePower();
+  }
+
+  destroyBuilding(b) {
+    this.fx.explosion(_v.copy(b.pos).setY(b.pos.y + 0.8), 1.6 * b.size, { normal: this.level.terrainNormal(b.pos.x, b.pos.z) });
+    this.fx.explosion(_v.copy(b.pos).setY(b.pos.y + 1.6), 1.0);
+    this.audio.play('explosion_large', { x: b.pos.x, z: b.pos.z });
+    this.say('lost');
+    this.shakeAt(b.pos, 0.6);
+    this.stats.lost++;
+    this.removeBuilding(b);
+  }
+
+  toggleRepair(b) {
+    if (!b || b.hp >= b.maxHp) return;
+    b.repairing = !b.repairing;
+    if (b.repairing) {
+      this.say('repairing');
+      this.audio.play('repair', { x: b.pos.x, z: b.pos.z });
+    }
+  }
+
+  onPromoted(b) {
+    this.audio.play('promote', { x: b.pos.x, z: b.pos.z });
+    if (!this.promoSaid || this.time - this.promoSaid > 15) {
+      this.promoSaid = this.time;
+      this.say('promoted');
+    }
+    this.emit('float', { pos: _v.copy(b.pos).setY(b.pos.y + b.topY + 0.5), text: b.rank === 2 ? 'ELITE' : 'VETERAN', kind: 'rank' });
+  }
+
+  // ------------------------------------------------------------------ combat hooks
+  onEnemyKilled(e, src) {
+    this.stats.kills++;
+    if (src && src.addKill) src.addKill();
+    else if (e.burnSrc && e.burnSrc.alive) e.burnSrc.addKill();
+    this.earn(e.bounty, _v.copy(e.pos).setY(e.pos.y + 1.2));
+  }
+
+  onEnemyLeak(e) {
+    const L = this.level;
+    this.integrity = Math.max(0, this.integrity - e.def.leak);
+    this.stats.leaked++;
+    const p = _v.copy(L.hqCenter).add(_w.set(rand(-1.5, 1.5), 1.5, rand(-1.5, 1.5)));
+    this.fx.explosion(p, e.boss ? 2.5 : 1.0);
+    this.audio.play('base_hit', { volume: 0.9 });
+    this.shake(e.boss ? 0.8 : 0.3);
+    this.damagePulse = 1;
+    if (!this.attackSaid || this.time - this.attackSaid > 12) {
+      this.attackSaid = this.time;
+      this.say('under_attack');
+      this.audio.play('alarm', { volume: 0.6 });
+    }
+    e.dispose && e.dispose();
+    if (this.integrity <= 0) this.defeat();
+  }
+
+  isNearStructure(pos, r) {
+    for (const b of this.buildings) {
+      if (Math.abs(b.pos.x - pos.x) < r && Math.abs(b.pos.z - pos.z) < r && b.pos.distanceTo(pos) < r) return true;
+    }
+    return false;
+  }
+
+  findStructureTarget(pos, range) {
+    let best = null, bd = range;
+    for (const b of this.buildings) {
+      if (!b.alive) continue;
+      const d = Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) - b.size * 0.7;
+      if (d < bd) {
+        bd = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  enemyFire(e, target, w) {
+    this.weapons.enemyFire(e, target, w);
+  }
+
+  // ------------------------------------------------------------------ end states
+  victory() {
+    if (this.phase !== 'battle') return;
+    this.phase = 'victory';
+    this.cancelModes();
+    this.say('victory');
+    this.audio.music.sting('victory');
+    const stars = this.integrity >= this.maxIntegrity ? 3 : this.integrity >= this.maxIntegrity * 0.5 ? 2 : 1;
+    this.result = { win: true, stars };
+    setTimeout(() => this.emit('end', this.result), 2500);
+  }
+
+  defeat() {
+    if (this.phase !== 'battle') return;
+    this.phase = 'defeat';
+    this.cancelModes();
+    this.say('defeat');
+    this.audio.music.sting('defeat');
+    const L = this.level;
+    let n = 0;
+    const boom = () => {
+      if (n++ > 10) return;
+      this.fx.explosion(_v.copy(L.hqCenter).add(_w.set(rand(-2.5, 2.5), rand(0.5, 3), rand(-2.5, 2.5))), rand(1.2, 2.4));
+      this.audio.play('explosion_large', { x: L.hqCenter.x, z: L.hqCenter.z });
+      this.shake(0.6);
+      setTimeout(boom, rand(120, 320));
+    };
+    boom();
+    this.hq.material.userData.uniforms.uChar.value = 0.85;
+    this.cam.goal.set(L.hqCenter.x, 0, L.hqCenter.z);
+    this.cam.distGoal = 32;
+    this.result = { win: false, stars: 0 };
+    setTimeout(() => this.emit('end', this.result), 3500);
+  }
+
+  // ------------------------------------------------------------------ input / picking
+  groundPoint(sx, sy, out = new THREE.Vector3()) {
+    const cam = this.cam.camera;
+    _ndc.set((sx / innerWidth) * 2 - 1, -(sy / innerHeight) * 2 + 1);
+    _ray.origin.setFromMatrixPosition(cam.matrixWorld);
+    _ray.direction.set(_ndc.x, _ndc.y, 0.5).unproject(cam).sub(_ray.origin).normalize();
+    const L = this.level;
+    let t = 0, prevT = 0;
+    const o = _ray.origin, d = _ray.direction;
+    for (let i = 0; i < 600; i++) {
+      t += 0.5;
+      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+      if (y <= Math.max(L.terrainHeight(x, z), -0.75)) {
+        let lo = prevT, hi = t;
+        for (let k = 0; k < 10; k++) {
+          const m = (lo + hi) / 2;
+          const yy = o.y + d.y * m;
+          if (yy <= Math.max(L.terrainHeight(o.x + d.x * m, o.z + d.z * m), -0.75)) hi = m;
+          else lo = m;
+        }
+        return out.set(o.x + d.x * hi, o.y + d.y * hi, o.z + d.z * hi);
+      }
+      prevT = t;
+    }
+    return null;
+  }
+
+  pickEnemy(sx, sy) {
+    let best = null, bd = 28 * 28;
+    const cam = this.cam.camera;
+    for (const e of this.enemies) {
+      if (!e.alive || (e.cloaked && e.revealT <= 0)) continue;
+      _v.copy(e.aimPoint).project(cam);
+      const x = (_v.x * 0.5 + 0.5) * innerWidth, y = (-_v.y * 0.5 + 0.5) * innerHeight;
+      const d = (x - sx) ** 2 + (y - sy) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  pointerMove(sx, sy) {
+    if (this.phase !== 'battle') return;
+    const p = this.groundPoint(sx, sy);
+    this.hover.point = p;
+    this.hover.sx = sx;
+    this.hover.sy = sy;
+    if (!p) return;
+    this.terrain.setCursor(p.x, p.z);
+    const [ti, tj] = this.level.worldToTile(p.x, p.z);
+    this.hover.tile = [ti, tj];
+    const occ = this.level.inside(ti, tj) ? this.level.occupant[this.level.idx(ti, tj)] : null;
+    this.hover.building = occ;
+    this.hover.enemy = this.placing ? null : this.pickEnemy(sx, sy);
+    if (this.placing) this.updateGhost(p);
+  }
+
+  updateGhost(p) {
+    const type = this.placing;
+    const { i, j, size } = this.footprintAt(type, p);
+    const chk = this.canPlace(type, i, j);
+    this.ghostTile = [i, j];
+    this.ghostOk = chk.ok;
+    const L = this.level;
+    const cx = (i + size / 2) * TILE - L.halfW, cz = (j + size / 2) * TILE - L.halfH;
+    let h = Infinity;
+    for (let y = j; y < j + size; y++) for (let x = i; x < i + size; x++) h = Math.min(h, L.inside(x, y) ? L.tileHeight[L.idx(x, y)] : L.terrainHeight(cx, cz));
+    if (!isFinite(h)) h = L.terrainHeight(cx, cz);
+    this.ghost.visible = true;
+    this.ghost.position.set(cx, h, cz);
+    this.holo.uniforms.uColor.value.set(chk.ok ? 0x40ffa0 : 0xff4030);
+    this.terrain.setFootprint(i, j, size, size, chk.ok);
+    const def = BUILDINGS[type];
+    const r = def.tiers[0].range;
+    if (r) {
+      const hg = L.isHighGround(i, j) ? 1.15 : 1;
+      this.terrain.setRange(cx, cz, r * hg, chk.ok ? 0x50ff90 : 0xff5040, 1);
+      if (def.minRange) this.terrain.setRange2(cx, cz, def.minRange, 0xff6030, 0.6);
+    } else this.terrain.clearRange();
+  }
+
+  click(sx, sy, ev, pointerType) {
+    if (this.phase !== 'battle') return;
+    this.pointerMove(sx, sy);
+    const p = this.hover.point;
+    if (!p) return;
+    if (this.placing) {
+      const [i, j] = this.ghostTile;
+      if (pointerType === 'touch') {
+        const key = `${i},${j}`;
+        if (this.touchPreview !== key) {
+          this.touchPreview = key;
+          this.audio.play('ui_hover');
+          return;
+        }
+      }
+      const type = this.placing;
+      const b = this.placeAt(type, i, j);
+      if (b && !(ev && ev.shiftKey) && pointerType !== 'touch-keep') this.cancelModes();
+      else if (b) this.updateGhost(p);
+      return;
+    }
+    if (this.mode === 'air' || this.mode === 'orbital') {
+      const ok = this.mode === 'air' ? this.powers.launchAirstrike(p.clone()) : this.powers.launchOrbital(p.clone());
+      if (ok) this.cancelModes();
+      return;
+    }
+    const b = this.hover.building;
+    if (this.mode === 'sell') {
+      if (b) this.sellBuilding(b);
+      else this.audio.play('ui_error');
+      return;
+    }
+    if (this.mode === 'repair') {
+      if (b) this.toggleRepair(b);
+      else this.audio.play('ui_error');
+      return;
+    }
+    if (b) {
+      this.select(b === this.selected ? b : b);
+      this.audio.play('select');
+    } else {
+      this.select(null);
+    }
+  }
+
+  rightClick() {
+    if (this.placing || this.mode) {
+      this.cancelModes();
+      this.audio.play('ui_click');
+    } else if (this.selected) this.select(null);
+  }
+
+  select(b) {
+    this.selected = b;
+    if (b && b.range) this.terrain.setRange(b.pos.x, b.pos.z, b.range, 0x50d0ff, 1);
+    else this.terrain.clearRange();
+    if (b && b.def.minRange) this.terrain.setRange2(b.pos.x, b.pos.z, b.def.minRange, 0xff6030, 0.6);
+    this.emit('select', b);
+  }
+
+  setMode(m) {
+    if (this.phase !== 'battle') return;
+    if (this.mode === m) return this.cancelModes();
+    this.cancelModes();
+    if (m === 'air' && !this.powers.air.ready) return this.audio.play('ui_error');
+    if (m === 'orbital' && !this.powers.orbital.ready) return this.audio.play('ui_error');
+    this.mode = m;
+    if (m === 'air' || m === 'orbital') this.say('select_target');
+    this.audio.play('ui_click');
+    this.emit('mode');
+  }
+
+  cancelModes() {
+    if (this.ghost) {
+      this.ghost.visible = false;
+      this.scene.remove(this.ghost);
+    }
+    this.placing = null;
+    this.ghost = null;
+    this.mode = null;
+    this.terrain?.setGrid(0);
+    this.terrain?.clearFootprint();
+    if (this.selected && this.selected.range) this.select(this.selected);
+    else this.terrain?.clearRange();
+    this.emit('mode');
+  }
+
+  setSpeed(s) {
+    this.speed = s;
+    this.emit('speed', s);
+  }
+
+  // ------------------------------------------------------------------ main update
+  update(rawDt) {
+    if (this.phase === 'loading') return;
+    const dtReal = Math.min(rawDt, 0.1);
+    const running = !this.paused && (this.phase === 'battle' || this.phase === 'victory' || this.phase === 'defeat');
+    const scale = running ? (this.phase === 'defeat' ? 0.4 : this.speed) : 0;
+    let simDt = dtReal * scale;
+    globalUniforms.uTime.value += simDt || 0;
+    // fixed-ish substeps for stability at high speed
+    const steps = Math.max(1, Math.ceil(simDt / (1 / 45)));
+    const h = simDt / steps;
+    for (let s = 0; s < steps && simDt > 0; s++) this.step(h);
+    // presentation (real time)
+    this.cam.update(dtReal);
+    this.env.update(dtReal);
+    this.props.update(dtReal, globalUniforms.uTime.value);
+    this.hq.radar.rotation.y += dtReal * 0.8 * (scale > 0 ? 1 : 0);
+    this.infantry.update(this.enemies.filter((e) => e.infantry));
+    if (scale > 0 || this.phase !== 'battle') this.fx.update(simDt > 0 ? simDt : dtReal * (this.paused ? 0 : 1));
+    // screen effects
+    this.flashV = Math.max(0, (this.flashV || 0) - dtReal * 2.5);
+    this.damagePulse = Math.max(0, (this.damagePulse || 0) - dtReal * 1.2);
+    this.app.renderer.setGrade({ uFlash: this.flashV * 0.6, uDamage: this.damagePulse * 0.5, uDesat: this.paused ? 0.6 : this.phase === 'defeat' ? 0.5 : 0 });
+    // audio listener + music intensity
+    this.audio.setListener(this.cam.target.x, this.cam.target.z, this.cam.viewRadius);
+    const alive = this.enemies.length;
+    const intensity = clamp(this.waveIdx / this.totalWaves * 0.6 + Math.min(alive, 40) / 40 * 0.5, 0, 1);
+    this.musicIntensity = damp(this.musicIntensity || 0, intensity, 0.5, dtReal);
+    this.audio.music.setIntensity(this.musicIntensity);
+  }
+
+  step(dt) {
+    this.time += dt;
+    if (this.phase === 'battle') this.updateWaves(dt);
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      e.update(dt);
+      if (e.removeMe) {
+        this.enemies.splice(i, 1);
+        i--;
+      }
+    }
+    this.updatePower();
+    for (const b of this.buildings.slice()) if (b.alive) b.update(dt);
+    this.weapons.update(dt);
+    this.powers.update(dt);
+  }
+
+  dispose() {
+    this.weapons.clear();
+    this.powers.clear();
+    const mats = new Set();
+    this.scene.traverse((o) => {
+      if (o.geometry && !o.geometry.userData?.cached) o.geometry.dispose();
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.add(m));
+    });
+    for (const m of mats) {
+      for (const k of ['tMask', 'tTiles', 'tHeight']) m.uniforms?.[k]?.value?.dispose?.();
+      m.dispose();
+    }
+    this.terrain.maskTex.dispose();
+    this.terrain.tileTex.dispose();
+    this.terrain.heightTex.dispose();
+    this.env.envRT.dispose();
+    this.listeners = {};
+  }
+}

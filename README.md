@@ -1,0 +1,111 @@
+# IRON PERIMETER — Viridium Front
+
+A 3D real-time tower defence game in the spirit of late-90s military RTS classics:
+a sidebar build menu with rendered cameos, a power grid, glowing alien crystal
+fields, cliffs and rivers, an EVA-style announcer, and enemy columns that shoot
+back at your defences. It installs and runs offline as a Progressive Web App.
+
+Everything is generated at runtime: every model, texture, particle sprite,
+sound effect and music track is procedural. The repository contains no image or
+audio assets apart from the app icons.
+
+## Play
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # production build + service worker in dist/
+npm run preview    # serve the production build
+```
+
+Open the URL, choose **Campaign**, pick an operation and difficulty, and hold
+the line.
+
+## Features
+
+**Rendering (three.js / WebGL2)**
+- HDR pipeline: N8AO ambient occlusion, Unreal bloom, ACES filmic tone mapping,
+  a cinematic grade pass (vignette, chromatic aberration, film grain, damage
+  pulse, flashes), SMAA or FXAA.
+- Image-based lighting from a procedural sky, soft PCF sun shadows, fog, and
+  moving cloud shadows.
+- A heightfield terrain with a custom splat shader: dirt roads with tyre ruts,
+  rock strata on cliffs, wet shorelines, glowing crystal blight veins, and the
+  placement grid and range rings drawn directly into the ground.
+- Water with depth-based colour, shore foam and caustics, or frozen ice on the
+  arctic map.
+- Hard-surface models with per-vertex PBR properties and triplanar panel and
+  grime detail, so each vehicle hull renders in a single draw call.
+- Instanced animated infantry, grass with wind sway, trees, rocks and crystals.
+- GPU-instanced particles (fire, smoke, sparks, dust and shockwaves),
+  camera-facing beams, lightning arcs and tracers, scorch decals, bouncing
+  debris and pooled dynamic lights.
+- Adaptive resolution and four quality presets (Low, Medium, High and Ultra).
+
+**Gameplay**
+- Seven defences: Vulcan Nest, Bulwark Cannon, Hydra SAM, Inferno Projector,
+  Thumper Howitzer, Arc Coil (chain lightning) and Lance Spire (piercing
+  beam). Each has three upgrade tiers with visibly different models.
+- Support structures: Power Plant, Viridium Extractor (income from crystal
+  fields) and Orbital Uplink.
+- A power grid. When demand exceeds supply, every tower fires at half rate and
+  the energy weapons shut down.
+- Veterancy: towers rank up to Veteran and then Elite through kills. Elite
+  towers repair themselves.
+- Twelve enemy types: infantry, buggies, APCs that release infantry when
+  destroyed, hovertanks, tanks, cloaked stealth tanks, assault walkers, siege
+  tanks, drones, gunships and the Behemoth boss.
+- Enemies fire back at your structures. You can repair, sell, upgrade, and set
+  each tower's targeting priority (first, last, strongest or closest).
+- Two support powers: a carpet-bombing airstrike, and an orbital strike that
+  requires the Uplink.
+- Three operations (temperate dusk, arctic and toxic wasteland), plus electrical
+  storms that boost your Arc Coils and call down lightning.
+- Three difficulties, endless mode, stars for each operation, and saved
+  progress.
+- High ground grants +15% range. Calling a wave early pays bonus credits.
+
+**Audio**
+- Synthesised weapons, explosions and UI sounds with spatial panning and voice
+  limiting.
+- A generative industrial battle soundtrack whose intensity follows the
+  fight.
+- An announcer that uses the Web Speech API, with on-screen text as a
+  fallback.
+
+## Controls
+
+| Action | Mouse / keyboard | Touch |
+| --- | --- | --- |
+| Pan | WASD / arrows / screen edge / right- or middle-drag | one-finger drag |
+| Zoom | mouse wheel, `+` / `-` | pinch |
+| Rotate | `Q` / `E`, Alt+drag | two-finger twist |
+| Build | sidebar or `1`–`0`, then click a tile (Shift places several) | tap a cameo, tap a tile to preview, tap again to place |
+| Cancel | right-click / `Esc` | — |
+| Select structure | click | tap |
+| Upgrade / Sell / Repair | `U` / `X` or `Delete` / `R` | panel buttons |
+| Targeting mode | `T` | panel buttons |
+| Call next wave | `Space` | DEPLOY button |
+| Game speed | `F` | speed buttons |
+| Airstrike / Orbital | `Z` / `C` | power buttons |
+| Pause | `P` / `Esc` | menu button |
+
+## Project layout
+
+```
+src/
+  core/      renderer + post FX, RTS camera, input, procedural textures, materials, modelling kit
+  world/     maps, level grid/heightfield/routes, terrain shader, sky/water, props
+  models/    procedural towers, structures, enemy vehicles
+  game/      game loop, buildings, enemies, infantry, weapons/projectiles, waves, support powers, data tables
+  fx/        particle system and high-level effects
+  ui/        HUD/sidebar, menus, cameo renderer
+  audio/     synthesised SFX, generative music, announcer
+```
+
+## Deployment
+
+`vite.config.js` uses `base: './'`, so the build in `dist/` works from any
+sub-path. The included GitHub Actions workflow
+(`.github/workflows/deploy.yml`) publishes to GitHub Pages on pushes to `main`.
+To use it, enable Pages with the source set to **GitHub Actions**.

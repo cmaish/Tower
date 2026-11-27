@@ -1,0 +1,367 @@
+// Enemy units: movement along routes, weapons vs. structures, death sequences.
+import * as THREE from 'three';
+import { ENEMIES } from './defs.js';
+import { buildUnitModel } from '../models/units.js';
+import { createCloakMaterial } from '../core/materials.js';
+import { angleDiff, approachAngle, clamp, damp, rand, lerp } from '../core/util.js';
+
+const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
+let NEXT_ID = 1;
+
+export class Enemy {
+  constructor(game, type, routeIdx, opts = {}) {
+    this.id = NEXT_ID++;
+    this.game = game;
+    this.type = type;
+    this.def = ENEMIES[type];
+    const d = this.def;
+    this.air = !!d.air;
+    this.infantry = !!d.infantry;
+    this.boss = !!d.boss;
+    this.routeIdx = routeIdx;
+    this.path = this.air ? game.level.airRoutes[routeIdx] : game.level.routes[routeIdx];
+    this.maxHp = d.hp * (opts.hpMul || 1);
+    this.hp = this.maxHp;
+    this.armor = d.armor;
+    this.speed = d.speed * rand(0.96, 1.04);
+    this.dist = opts.dist || 0;
+    this.lane = opts.lane ?? (this.infantry ? rand(-0.65, 0.65) : this.boss ? 0 : rand(-0.3, 0.3));
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.yaw = 0;
+    this.alive = true;
+    this.dying = false;
+    this.removeMe = false;
+    this.deathT = 0;
+    this.flash = 0;
+    this.burn = 0;
+    this.burnDps = 0;
+    this.slowT = 0;
+    this.walk = rand(0, 6);
+    this.cooldown = rand(0.5, 1.5);
+    this.scanT = rand(0, 0.4);
+    this.target = null;
+    this.cloaked = !!d.cloak;
+    this.revealT = 0;
+    this.bounty = Math.round(d.bounty * (opts.bountyMul || 1));
+    this.altitude = this.air ? (type === 'hornet' ? 5.2 : 6.4) + rand(-0.4, 0.4) : 0;
+    this.radius = this.infantry ? 0.35 : 0.9;
+    if (!this.infantry) {
+      this.rig = buildUnitModel(type);
+      this.radius = this.rig.radius;
+      game.scene.add(this.rig.root);
+      this.mat = this.rig.material;
+      if (this.cloaked) {
+        this.cloakMat = createCloakMaterial();
+        this.setCloakVisual(true);
+      }
+    }
+    this.place(0);
+    if (this.rig) this.rig.root.position.copy(this.pos);
+  }
+
+  get progress() {
+    return this.dist / this.path.length;
+  }
+  get remaining() {
+    return this.path.length - this.dist;
+  }
+  get targetable() {
+    return this.alive && (!this.cloaked || this.revealT > 0);
+  }
+  get aimPoint() {
+    return _w.set(this.pos.x, this.pos.y + (this.infantry ? 0.45 : this.rig ? this.rig.height * 0.5 : 0.5), this.pos.z);
+  }
+
+  setCloakVisual(on) {
+    if (!this.rig) return;
+    const m = on ? this.cloakMat : this.mat;
+    this.rig.root.traverse((o) => {
+      if (o.isMesh) {
+        o.material = m;
+        o.castShadow = !on;
+      }
+    });
+    this.cloakVisual = on;
+  }
+
+  place(dt) {
+    const L = this.game.level;
+    L.samplePath(this.path, this.dist, _p, _d);
+    // lateral lane offset (perpendicular to path)
+    _p.x += -_d.z * this.lane;
+    _p.z += _d.x * this.lane;
+    if (this.air) {
+      _p.y = Math.max(L.terrainHeight(_p.x, _p.z), 0) + this.altitude + Math.sin(this.walk * 0.7) * 0.15;
+    } else {
+      _p.y = L.groundHeight(_p.x, _p.z);
+      if (this.def.hover) _p.y = Math.max(_p.y, -0.7) + 0.32 + Math.sin(this.walk * 2) * 0.05;
+    }
+    if (dt > 0) this.vel.copy(_p).sub(this.pos).divideScalar(dt);
+    this.pos.copy(_p);
+    const targetYaw = Math.atan2(_d.x, _d.z);
+    this.yaw = dt > 0 ? approachAngle(this.yaw, targetYaw, (this.infantry ? 8 : 3.2) * dt) : targetYaw;
+  }
+
+  damage(amount, warhead, source) {
+    if (!this.alive) return 0;
+    this.hp -= amount;
+    this.flash = Math.min(1, this.flash + Math.min(0.6, (amount / this.maxHp) * 5));
+    if (this.cloaked) this.revealT = Math.max(this.revealT, 1.2);
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.die(warhead, source);
+    }
+    return amount;
+  }
+
+  die(warhead, source) {
+    this.alive = false;
+    this.dying = true;
+    this.deathT = 0;
+    this.killedBy = warhead;
+    const g = this.game, fx = g.fx;
+    g.onEnemyKilled(this, source);
+    if (this.cloakVisual) this.setCloakVisual(false);
+    if (this.infantry) {
+      this.fallDir = Math.random() < 0.5 ? 1 : -1;
+      this.char = warhead === 'electric' || warhead === 'fire' || warhead === 'laser' ? 1 : 0;
+      if (warhead === 'he' || warhead === 'bomb' || warhead === 'orbital') {
+        this.fly = new THREE.Vector3(rand(-2, 2), rand(3, 6), rand(-2, 2));
+      }
+      if (warhead === 'electric') fx.energyBurst(this.aimPoint, [1.5, 2.6, 5], 0.6);
+      g.audio.play('infantry_die', { x: this.pos.x, z: this.pos.z, volume: 0.6 });
+      return;
+    }
+    if (this.air) {
+      this.fallVel = new THREE.Vector3(Math.sin(this.yaw) * this.speed, 0, Math.cos(this.yaw) * this.speed);
+      this.spin = rand(2, 4) * (Math.random() < 0.5 ? -1 : 1);
+      fx.explosion(this.aimPoint, 0.6, { debris: false, scorch: false });
+      g.audio.play('explosion_small', { x: this.pos.x, z: this.pos.z });
+      return;
+    }
+    const size = this.boss ? 2.4 : clamp(this.radius * 0.95, 0.7, 1.4);
+    fx.explosion(this.aimPoint, size, { normal: g.level.terrainNormal(this.pos.x, this.pos.z) });
+    g.audio.play(this.boss ? 'explosion_huge' : size > 1 ? 'explosion_large' : 'explosion_medium', { x: this.pos.x, z: this.pos.z });
+    if (this.boss) {
+      this.bossBooms = 8;
+      g.shake(1);
+      g.screenFlash(0.6);
+    }
+    // wreck: charred hull, turret knocked loose
+    this.mat.userData.uniforms.uChar.value = 1;
+    if (this.rig.turret && Math.random() < 0.6) {
+      this.turretFly = new THREE.Vector3(rand(-1.5, 1.5), rand(4, 7), rand(-1.5, 1.5));
+      this.turretSpin = new THREE.Vector3(rand(-6, 6), rand(-6, 6), rand(-6, 6));
+    }
+    if (this.def.carries) {
+      for (let i = 0; i < this.def.carries; i++) {
+        g.spawnEnemy('conscript', this.routeIdx, { dist: Math.max(0, this.dist - 0.4 - i * 0.35), lane: rand(-0.6, 0.6), hpMul: g.waveHpMul * 0.8, noBounty: false });
+      }
+    }
+  }
+
+  update(dt) {
+    const g = this.game;
+    if (this.dying) return this.updateDeath(dt);
+    this.flash = Math.max(0, this.flash - dt * 6);
+    // status effects
+    if (this.burn > 0) {
+      this.burn -= dt;
+      this.damage(this.burnDps * dt, 'fire', null);
+      if (Math.random() < dt * 8 * g.fx.q) g.fx.fire(_v.copy(this.pos).add(_n.set(rand(-0.2, 0.2), this.infantry ? 0.4 : 0.6, rand(-0.2, 0.2))), this.infantry ? 0.5 : 0.8);
+      if (!this.alive) return;
+    }
+    let spd = this.speed;
+    if (this.slowT > 0) {
+      this.slowT -= dt;
+      spd *= 0.45;
+    }
+    this.dist += spd * dt;
+    this.walk += dt * spd * (this.infantry ? 5.2 : 2.5);
+    this.place(dt);
+    if (this.dist >= this.path.length - (this.air ? 1.5 : 2.2)) {
+      g.onEnemyLeak(this);
+      this.alive = false;
+      this.removeMe = true;
+      this.dispose();
+      return;
+    }
+    // cloak / reveal
+    if (this.def.cloak) {
+      this.revealT = Math.max(0, this.revealT - dt);
+      this.scanReveal = (this.scanReveal || 0) - dt;
+      if (this.scanReveal <= 0) {
+        this.scanReveal = 0.25;
+        if (g.isNearStructure(this.pos, 4.5)) this.revealT = Math.max(this.revealT, 0.5);
+      }
+      const want = this.revealT <= 0;
+      if (want !== this.cloakVisual) this.setCloakVisual(want);
+      if (this.cloakMat) this.cloakMat.uniforms.uReveal.value = damp(this.cloakMat.uniforms.uReveal.value, this.revealT > 0 ? 1 : 0, 8, dt);
+    }
+    this.updateWeapon(dt);
+    this.updateVisual(dt);
+  }
+
+  updateWeapon(dt) {
+    const w = this.def.weapon;
+    if (!w) return;
+    const g = this.game;
+    this.scanT -= dt;
+    if (this.scanT <= 0) {
+      this.scanT = 0.4;
+      if (!this.target || !this.target.alive || this.target.pos.distanceTo(this.pos) > w.range + 1) {
+        this.target = g.findStructureTarget(this.pos, w.range);
+      }
+    }
+    this.cooldown -= dt;
+    const t = this.target;
+    if (!t || !t.alive) {
+      if (this.rig?.turret) this.rig.turret.rotation.y = damp(this.rig.turret.rotation.y, 0, 3, dt);
+      return;
+    }
+    // aim turret
+    let aligned = true;
+    if (this.rig?.turret) {
+      const want = Math.atan2(t.pos.x - this.pos.x, t.pos.z - this.pos.z) - this.yaw;
+      const cur = this.rig.turret.rotation.y;
+      this.rig.turret.rotation.y = approachAngle(cur, want, 3.5 * dt);
+      aligned = Math.abs(angleDiff(this.rig.turret.rotation.y, want)) < 0.2;
+    }
+    if (this.cooldown <= 0 && aligned) {
+      this.cooldown = 1 / w.rof * rand(0.9, 1.1);
+      if (this.cloaked) this.revealT = Math.max(this.revealT, 1.5);
+      g.enemyFire(this, t, w);
+    }
+  }
+
+  muzzlePoint(i = 0, out = new THREE.Vector3()) {
+    if (this.rig && this.rig.muzzles.length) {
+      this.rig.root.updateMatrixWorld(true);
+      const m = this.rig.muzzles[i % this.rig.muzzles.length];
+      return m.getWorldPosition(out);
+    }
+    return out.set(this.pos.x + Math.sin(this.yaw) * 0.35, this.pos.y + 0.6, this.pos.z + Math.cos(this.yaw) * 0.35);
+  }
+
+  updateVisual(dt) {
+    const g = this.game;
+    if (this.infantry) return;
+    const r = this.rig;
+    r.root.position.copy(this.pos);
+    r.root.rotation.y = this.yaw;
+    if (this.mat) this.mat.userData.uniforms.uFlash.value = this.flash * 0.3;
+    if (this.air) {
+      const turn = angleDiff(this.lastYaw ?? this.yaw, this.yaw) / Math.max(dt, 1e-3);
+      this.lastYaw = this.yaw;
+      r.body.rotation.z = damp(r.body.rotation.z, clamp(-turn * 0.25, -0.5, 0.5), 4, dt);
+      r.body.rotation.x = 0.12;
+      if (r.rotors) for (const ro of r.rotors) ro.rotation.y += dt * 30;
+      if (r.tailRotor) r.tailRotor.rotation.x += dt * 40;
+      // engine glow trail
+      if (this.type === 'hornet' && Math.random() < dt * 20 * g.fx.q) {
+        g.fx.p.emit({ additive: true, pos: _v.copy(this.pos).addScaledVector(_d.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), -0.5), size: 0.25, size1: 0.05, life: 0.25, cell: 0, color: [4, 1.6, 0.4, 1], color1: [1, 0.2, 0, 0] });
+      }
+      return;
+    }
+    // terrain tilt
+    const L = g.level;
+    L.terrainNormal(this.pos.x, this.pos.z, _n);
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const pitch = -Math.atan2(_n.x * fx + _n.z * fz, _n.y);
+    const roll = Math.atan2(_n.x * fz - _n.z * fx, _n.y);
+    r.body.rotation.x = damp(r.body.rotation.x, pitch * 0.8, 6, dt);
+    r.body.rotation.z = damp(r.body.rotation.z, roll * 0.8, 6, dt);
+    if (r.wheels) for (const w of r.wheels) w.rotation.x += this.speed * dt / 0.2;
+    if (r.walker) {
+      const s = Math.sin(this.walk * 1.6);
+      r.legs.l.hip.rotation.x = s * 0.5;
+      r.legs.r.hip.rotation.x = -s * 0.5;
+      r.legs.l.knee.rotation.x = Math.max(0, -s) * 0.7;
+      r.legs.r.knee.rotation.x = Math.max(0, s) * 0.7;
+      r.body.position.y = Math.abs(Math.cos(this.walk * 1.6)) * 0.08;
+      if (Math.abs(s) > 0.98 && Math.random() < 0.3) g.fx.dust(this.pos, 0.6);
+    }
+    for (const rc of r.recoil) rc.position.z = damp(rc.position.z, 0, 10, dt);
+    // dust from tracks
+    if (!this.def.hover && Math.random() < dt * (this.speed > 3 ? 10 : 4) * g.fx.q * (this.boss ? 3 : 1)) {
+      g.fx.dust(_v.copy(this.pos).addScaledVector(_d.set(fx, 0, fz), -this.radius * 0.8).setY(this.pos.y + 0.15), this.boss ? 1.6 : 0.7);
+    }
+    if (this.def.hover && Math.random() < dt * 8 * g.fx.q) {
+      g.fx.dust(_v.copy(this.pos).setY(this.pos.y - 0.2), 0.8, [0.6, 0.6, 0.6, 0.3]);
+    }
+    // damage smoke
+    if (this.hp < this.maxHp * 0.4 && Math.random() < dt * 4 * g.fx.q) g.fx.smokePuff(_v.copy(this.pos).setY(this.pos.y + r.height * 0.8), 0.5, [0.15, 0.15, 0.15, 0.5], 1.6);
+  }
+
+  updateDeath(dt) {
+    const g = this.game;
+    this.deathT += dt;
+    if (this.infantry) {
+      this.fall = Math.min(1, this.deathT / 0.35);
+      if (this.fly) {
+        this.fly.y -= 18 * dt;
+        this.pos.addScaledVector(this.fly, dt);
+        const gy = g.level.groundHeight(this.pos.x, this.pos.z);
+        if (this.pos.y < gy) {
+          this.pos.y = gy;
+          this.fly = null;
+        }
+      }
+      if (this.char && this.deathT < 1.5 && Math.random() < dt * 8) g.fx.smokePuff(_v.copy(this.pos).setY(this.pos.y + 0.2), 0.3, [0.1, 0.1, 0.1, 0.4], 1.2);
+      if (this.deathT > 2.5) this.sink = (this.deathT - 2.5) * 0.4;
+      if (this.deathT > 3.5) this.removeMe = true;
+      return;
+    }
+    const r = this.rig;
+    if (this.air) {
+      this.fallVel.y -= 9 * dt;
+      this.pos.addScaledVector(this.fallVel, dt);
+      this.yaw += this.spin * dt;
+      r.root.position.copy(this.pos);
+      r.root.rotation.y = this.yaw;
+      r.body.rotation.x += dt * 0.6;
+      if (Math.random() < dt * 30 * g.fx.q) g.fx.smokePuff(this.pos, 0.7, [0.1, 0.1, 0.1, 0.6], 2);
+      if (Math.random() < dt * 20 * g.fx.q) g.fx.fire(this.pos, 0.7);
+      const gy = g.level.terrainHeight(this.pos.x, this.pos.z);
+      if (this.pos.y <= Math.max(gy, -0.7) + 0.2) {
+        g.fx.explosion(this.pos, 1.1, { normal: g.level.terrainNormal(this.pos.x, this.pos.z) });
+        g.audio.play('explosion_medium', { x: this.pos.x, z: this.pos.z });
+        this.removeMe = true;
+        this.dispose();
+      }
+      return;
+    }
+    if (this.bossBooms > 0 && Math.random() < dt * 6) {
+      this.bossBooms--;
+      g.fx.explosion(_v.copy(this.pos).add(_n.set(rand(-1.8, 1.8), rand(0.5, 2), rand(-1.8, 1.8))), rand(0.9, 1.6));
+      g.audio.play('explosion_large', { x: this.pos.x, z: this.pos.z });
+      g.shake(0.4);
+    }
+    if (this.turretFly && r.turret) {
+      this.turretFly.y -= 20 * dt;
+      r.turret.position.addScaledVector(this.turretFly, dt);
+      r.turret.rotation.x += this.turretSpin.x * dt;
+      r.turret.rotation.z += this.turretSpin.z * dt;
+      if (r.turret.position.y < 0) {
+        r.turret.position.y = 0;
+        this.turretFly = null;
+      }
+    }
+    if (this.deathT < 7) g.fx.burning(_v.copy(this.pos).setY(this.pos.y + r.height * 0.6), this.boss ? 2 : 1 - this.deathT / 8, dt);
+    if (this.deathT > 7) r.root.position.y = this.pos.y - (this.deathT - 7) * 0.5;
+    if (this.deathT > 9) {
+      this.removeMe = true;
+      this.dispose();
+    }
+  }
+
+  dispose() {
+    if (this.rig) {
+      this.game.scene.remove(this.rig.root);
+      this.mat?.dispose();
+      this.cloakMat?.dispose();
+      this.rig = null;
+    }
+  }
+}

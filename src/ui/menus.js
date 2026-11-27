@@ -1,0 +1,334 @@
+// Title, mission select/briefing, settings, pause, help and results screens.
+import { MAPS, THEMES } from '../world/maps.js';
+import { DIFFICULTY, BUILDINGS, ENEMIES } from '../game/defs.js';
+import { ICON } from './hud.js';
+
+const h = (html) => {
+  const d = document.createElement('div');
+  d.innerHTML = html.trim();
+  return d.firstChild;
+};
+
+export class Menus {
+  constructor(app) {
+    this.app = app;
+    this.root = document.getElementById('ui');
+  }
+
+  clear() {
+    this.root.querySelectorAll('.screen, .modal').forEach((e) => e.remove());
+  }
+
+  click() {
+    this.app.audio.play('ui_click');
+  }
+
+  bindHover(el) {
+    el.querySelectorAll('button').forEach((b) => b.addEventListener('pointerenter', () => this.app.audio.play('ui_hover', { volume: 0.4 })));
+  }
+
+  // ------------------------------------------------------------------ loading
+  loading() {
+    const el = h(`<div class="screen loading">
+      <div class="logo small"><div class="logo-main">IRON PERIMETER</div><div class="logo-sub">VIRIDIUM FRONT</div></div>
+      <div class="load-bar"><div class="load-fill"></div></div>
+      <div class="load-text">Initialising</div>
+      <div class="load-tip"></div>
+    </div>`);
+    this.root.appendChild(el);
+    const tips = [
+      'Towers on high ground gain +15% range.',
+      'Arc Coils and Lance Spires shut down entirely when power is low.',
+      'Veteran and Elite towers deal more damage. Elite towers repair themselves.',
+      'Deploying a wave early earns bonus credits.',
+      'Cloaked units are revealed when they move close to your structures.',
+      'Inferno Projectors set targets ablaze — burning damage keeps ticking.',
+      'Extractors must be placed next to a Viridium crystal field.',
+      'Hauler APCs release infantry when destroyed.',
+      'Right-click cancels placement. Hold Shift to place several structures.',
+    ];
+    el.querySelector('.load-tip').textContent = 'TIP: ' + tips[Math.floor(Math.random() * tips.length)];
+    return {
+      set: (p, text) => {
+        el.querySelector('.load-fill').style.width = `${Math.round(p * 100)}%`;
+        if (text) el.querySelector('.load-text').textContent = text;
+      },
+      done: () => {
+        el.classList.add('out');
+        setTimeout(() => el.remove(), 600);
+      },
+    };
+  }
+
+  // ------------------------------------------------------------------ title
+  title() {
+    this.clear();
+    const el = h(`<div class="screen title">
+      <div class="title-left">
+        <div class="logo"><div class="logo-main">IRON<br>PERIMETER</div><div class="logo-sub">VIRIDIUM FRONT</div></div>
+        <div class="menu">
+          <button class="mbtn primary" data-a="campaign"><span>CAMPAIGN</span><small>Defend the Viridium front</small></button>
+          <button class="mbtn" data-a="help"><span>FIELD MANUAL</span><small>How to play</small></button>
+          <button class="mbtn" data-a="settings"><span>SETTINGS</span><small>Graphics, audio, controls</small></button>
+          ${this.app.installPrompt ? '<button class="mbtn" data-a="install"><span>INSTALL</span><small>Play offline as an app</small></button>' : ''}
+        </div>
+        <div class="title-foot">PERIMETER COMMAND · TACTICAL DEFENCE NETWORK · BUILD ${this.app.version}</div>
+      </div>
+    </div>`);
+    this.root.appendChild(el);
+    this.bindHover(el);
+    el.querySelectorAll('.mbtn').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.click();
+        const a = b.dataset.a;
+        if (a === 'campaign') this.missions();
+        if (a === 'help') this.help();
+        if (a === 'settings') this.settings();
+        if (a === 'install') this.app.install();
+      })
+    );
+  }
+
+  // ------------------------------------------------------------------ missions
+  missions() {
+    this.clear();
+    const prog = this.app.progress;
+    let sel = MAPS.find((m, i) => !prog[m.id]?.won && (i === 0 || prog[MAPS[i - 1].id]?.won)) || MAPS[0];
+    let diff = this.app.settings.difficulty || 'veteran';
+    const el = h(`<div class="screen missions">
+      <div class="ms-head"><button class="btn back">‹ BACK</button><div class="ms-title">SELECT OPERATION</div></div>
+      <div class="ms-body">
+        <div class="ms-list"></div>
+        <div class="ms-brief panel">
+          <div class="br-op"></div>
+          <div class="br-name"></div>
+          <div class="br-meta"></div>
+          <div class="br-text"></div>
+          <div class="br-intel"></div>
+          <div class="br-diff"></div>
+          <div class="br-actions">
+            <label class="chk"><input type="checkbox" class="endless"> ENDLESS MODE</label>
+            <button class="mbtn primary go"><span>BEGIN OPERATION</span></button>
+          </div>
+        </div>
+      </div>
+    </div>`);
+    this.root.appendChild(el);
+    const list = el.querySelector('.ms-list');
+    const render = () => {
+      list.innerHTML = '';
+      MAPS.forEach((m, i) => {
+        const p = prog[m.id];
+        const locked = i > 0 && !prog[MAPS[i - 1].id]?.won && !this.app.settings.unlockAll;
+        const stars = p?.stars || 0;
+        const card = h(`<button class="ms-card ${m === sel ? 'on' : ''} ${locked ? 'locked' : ''} th-${m.theme}">
+          <div class="mc-num">0${i + 1}</div>
+          <div class="mc-info"><div class="mc-op">${m.op}</div><div class="mc-name">${m.name}</div><div class="mc-sub">${THEMES[m.theme].name} · ${m.waves} waves</div></div>
+          <div class="mc-stars">${[0, 1, 2].map((k) => `<i class="${k < stars ? 'on' : ''}">★</i>`).join('')}</div>
+          ${locked ? '<div class="mc-lock">LOCKED</div>' : ''}
+        </button>`);
+        card.addEventListener('click', () => {
+          if (locked) {
+            this.app.audio.play('ui_error');
+            return;
+          }
+          this.click();
+          sel = m;
+          render();
+          brief();
+        });
+        list.appendChild(card);
+      });
+    };
+    const brief = () => {
+      el.querySelector('.br-op').textContent = sel.op;
+      el.querySelector('.br-name').textContent = sel.name.toUpperCase();
+      el.querySelector('.br-meta').innerHTML = `<span>${THEMES[sel.theme].name}</span><span>${sel.waves} WAVES</span><span>$${sel.startCredits} START</span><span>THREAT ${'▮'.repeat(sel.difficulty)}${'▯'.repeat(3 - sel.difficulty)}</span>`;
+      const intel = new Set();
+      if (sel.waves >= 25) intel.add('gunship');
+      if (sel.waves >= 30) intel.add('phantom');
+      intel.add('behemoth');
+      el.querySelector('.br-intel').innerHTML = `<span>INTEL:</span> ${['conscript', 'tank', ...intel].map((t) => `<img src="${this.app.cameos['e_' + t]}" title="${ENEMIES[t].name}">`).join('')}${THEMES[sel.theme].storms ? '<em>⚡ ELECTRICAL STORMS</em>' : ''}`;
+      const txt = el.querySelector('.br-text');
+      clearInterval(this.typeT);
+      const full = sel.briefing;
+      let i = 0;
+      txt.textContent = '';
+      this.typeT = setInterval(() => {
+        i += 3;
+        txt.textContent = full.slice(0, i);
+        if (i >= full.length) clearInterval(this.typeT);
+      }, 16);
+      el.querySelector('.br-diff').innerHTML = Object.entries(DIFFICULTY)
+        .map(([k, d]) => `<button class="btn dbtn ${k === diff ? 'on' : ''}" data-d="${k}">${d.label.toUpperCase()}</button>`)
+        .join('');
+      el.querySelectorAll('.dbtn').forEach((b) =>
+        b.addEventListener('click', () => {
+          this.click();
+          diff = b.dataset.d;
+          this.app.settings.difficulty = diff;
+          this.app.saveSettings();
+          brief();
+        })
+      );
+      el.querySelector('.endless').checked = false;
+      el.querySelector('.endless').parentElement.style.display = prog[sel.id]?.won ? '' : 'none';
+    };
+    render();
+    brief();
+    this.bindHover(el);
+    el.querySelector('.back').addEventListener('click', () => {
+      this.click();
+      clearInterval(this.typeT);
+      this.title();
+    });
+    el.querySelector('.go').addEventListener('click', () => {
+      this.click();
+      clearInterval(this.typeT);
+      this.app.startMission(sel.id, diff, el.querySelector('.endless').checked);
+    });
+  }
+
+  // ------------------------------------------------------------------ settings
+  settings(onClose) {
+    const s = this.app.settings;
+    const el = h(`<div class="modal"><div class="panel dlg settings">
+      <div class="dlg-title">SETTINGS</div>
+      <div class="set-grid">
+        <div class="set-sec">GRAPHICS</div>
+        <label>Quality<select data-k="quality">${['low', 'medium', 'high', 'ultra'].map((q) => `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${q.toUpperCase()}</option>`).join('')}</select></label>
+        <label>Screen shake<input type="checkbox" data-k="shake" ${s.shake ? 'checked' : ''}></label>
+        <label>Reduced flashes<input type="checkbox" data-k="noflash" ${s.flashes === false ? 'checked' : ''}></label>
+        <label>Show FPS<input type="checkbox" data-k="fps" ${s.fps ? 'checked' : ''}></label>
+        <div class="set-sec">AUDIO</div>
+        ${['master', 'music', 'sfx', 'voice'].map((k) => `<label>${k[0].toUpperCase() + k.slice(1)}<input type="range" min="0" max="100" data-k="vol_${k}" value="${Math.round((s.volumes[k] ?? 1) * 100)}"></label>`).join('')}
+        <label>Announcer speech<input type="checkbox" data-k="speech" ${s.speech ? 'checked' : ''}></label>
+        <div class="set-sec">CONTROLS</div>
+        <label>Edge scrolling<input type="checkbox" data-k="edge" ${s.edgeScroll ? 'checked' : ''}></label>
+      </div>
+      <div class="dlg-actions"><button class="mbtn primary close"><span>DONE</span></button></div>
+    </div></div>`);
+    this.root.appendChild(el);
+    el.querySelectorAll('[data-k]').forEach((inp) =>
+      inp.addEventListener('input', () => {
+        const k = inp.dataset.k;
+        if (k === 'quality') {
+          s.quality = inp.value;
+          this.app.applyQuality();
+        } else if (k.startsWith('vol_')) {
+          s.volumes[k.slice(4)] = inp.value / 100;
+          this.app.applyAudio();
+        } else if (k === 'shake') s.shake = inp.checked ? 1 : 0;
+        else if (k === 'noflash') s.flashes = !inp.checked;
+        else if (k === 'fps') s.fps = inp.checked;
+        else if (k === 'speech') {
+          s.speech = inp.checked;
+          this.app.applyAudio();
+        } else if (k === 'edge') {
+          s.edgeScroll = inp.checked;
+          if (this.app.input) this.app.input.edgeScroll = s.edgeScroll;
+        }
+        this.app.saveSettings();
+      })
+    );
+    el.querySelector('.close').addEventListener('click', () => {
+      this.click();
+      el.remove();
+      onClose && onClose();
+    });
+  }
+
+  // ------------------------------------------------------------------ help
+  help(onClose) {
+    const el = h(`<div class="modal"><div class="panel dlg help">
+      <div class="dlg-title">FIELD MANUAL</div>
+      <div class="help-body">
+        <section><h3>OBJECTIVE</h3><p>Crimson Legion forces advance along the roads toward your Command Center. Every unit that reaches it reduces <b>Perimeter Integrity</b>. Survive every assault wave to secure the sector.</p></section>
+        <section><h3>BUILDING</h3><p>Choose a structure from the sidebar (or press <kbd>1</kbd>–<kbd>0</kbd>) and click a highlighted tile. Towers on <b>high ground</b> gain +15% range. Hold <kbd>Shift</kbd> to place several. <kbd>Right-click</kbd> cancels.</p></section>
+        <section><h3>POWER</h3><p>Defences draw power. Build <b>Power Plants</b> to keep supply above demand (the vertical bar beside the build menu). When power is low every tower fires at half rate and <b>Arc Coils</b> and <b>Lance Spires</b> go offline.</p></section>
+        <section><h3>ECONOMY</h3><p>Destroyed enemies pay a bounty. <b>Viridium Extractors</b> placed next to crystal fields generate steady income. Deploying a wave early with <kbd>Space</kbd> pays a bonus.</p></section>
+        <section><h3>TOWERS</h3><div class="help-towers">${['vulcan', 'cannon', 'sam', 'flame', 'howitzer', 'arc', 'lance'].map((t) => `<div><img src="${this.app.cameos[t]}"><b>${BUILDINGS[t].name}</b><span>${BUILDINGS[t].strong}</span></div>`).join('')}</div></section>
+        <section><h3>VETERANCY</h3><p>Towers earn ranks through kills: <b>Veteran</b> (+15% damage) and <b>Elite</b> (+30% damage, self-repair). Upgrade towers for new weapons and armour. Set each tower's targeting priority in its panel.</p></section>
+        <section><h3>SUPPORT POWERS</h3><p><b>Airstrike</b> charges over time. Build an <b>Orbital Uplink</b> to unlock the devastating <b>Orbital Strike</b>.</p></section>
+        <section><h3>CONTROLS</h3><p><kbd>WASD</kbd>/arrows or screen edges: pan · Right/middle-drag: pan · Wheel: zoom · <kbd>Q</kbd>/<kbd>E</kbd>: rotate · <kbd>R</kbd> repair · <kbd>X</kbd> sell · <kbd>U</kbd> upgrade · <kbd>T</kbd> targeting · <kbd>F</kbd> speed · <kbd>P</kbd> pause · <kbd>Esc</kbd> menu. Touch: drag to pan, pinch to zoom/rotate, tap twice to place.</p></section>
+      </div>
+      <div class="dlg-actions"><button class="mbtn primary close"><span>UNDERSTOOD</span></button></div>
+    </div></div>`);
+    this.root.appendChild(el);
+    el.querySelector('.close').addEventListener('click', () => {
+      this.click();
+      el.remove();
+      onClose && onClose();
+    });
+  }
+
+  // ------------------------------------------------------------------ pause
+  pause() {
+    this.root.querySelectorAll('.modal.pause').forEach((e) => e.remove());
+    const el = h(`<div class="modal pause"><div class="panel dlg">
+      <div class="dlg-title">OPERATION PAUSED</div>
+      <div class="menu">
+        <button class="mbtn primary" data-a="resume"><span>RESUME</span></button>
+        <button class="mbtn" data-a="settings"><span>SETTINGS</span></button>
+        <button class="mbtn" data-a="help"><span>FIELD MANUAL</span></button>
+        <button class="mbtn" data-a="restart"><span>RESTART OPERATION</span></button>
+        <button class="mbtn danger" data-a="quit"><span>ABORT TO MENU</span></button>
+      </div>
+    </div></div>`);
+    this.root.appendChild(el);
+    this.bindHover(el);
+    el.querySelectorAll('.mbtn').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.click();
+        const a = b.dataset.a;
+        if (a === 'resume') this.app.togglePause(false);
+        if (a === 'settings') this.settings();
+        if (a === 'help') this.help();
+        if (a === 'restart') this.app.restart();
+        if (a === 'quit') this.app.quitToTitle();
+      })
+    );
+    return el;
+  }
+
+  // ------------------------------------------------------------------ results
+  results(game, result) {
+    const s = game.stats;
+    const mins = Math.floor(game.time / 60), secs = Math.floor(game.time % 60);
+    const idx = MAPS.findIndex((m) => m.id === game.def.id);
+    const nextMap = MAPS[idx + 1];
+    const el = h(`<div class="modal results ${result.win ? 'win' : 'lose'}"><div class="panel dlg">
+      <div class="res-banner">${result.win ? 'SECTOR SECURED' : 'PERIMETER FALLEN'}</div>
+      <div class="res-sub">${game.def.op} · ${game.def.name} · ${DIFFICULTY[game.diffKey].label.toUpperCase()}</div>
+      ${result.win ? `<div class="res-stars">${[0, 1, 2].map((k) => `<i class="${k < result.stars ? 'on' : ''}" style="animation-delay:${0.3 + k * 0.25}s">★</i>`).join('')}</div>` : ''}
+      <div class="res-stats">
+        <div><span>WAVES SURVIVED</span><b>${result.win ? game.waveIdx : Math.max(0, game.waveIdx - 1)} / ${game.totalWaves}</b></div>
+        <div><span>ENEMIES DESTROYED</span><b>${s.kills}</b></div>
+        <div><span>STRUCTURES DEPLOYED</span><b>${s.built}</b></div>
+        <div><span>STRUCTURES LOST</span><b>${s.lost}</b></div>
+        <div><span>CREDITS EARNED</span><b>$${Math.round(s.earned).toLocaleString()}</b></div>
+        <div><span>PERIMETER INTEGRITY</span><b>${game.integrity} / ${game.maxIntegrity}</b></div>
+        <div><span>OPERATION TIME</span><b>${mins}:${String(secs).padStart(2, '0')}</b></div>
+      </div>
+      <div class="menu row">
+        ${result.win && nextMap ? '<button class="mbtn primary" data-a="next"><span>NEXT OPERATION</span></button>' : ''}
+        ${result.win ? '<button class="mbtn" data-a="endless"><span>CONTINUE · ENDLESS</span></button>' : ''}
+        <button class="mbtn ${result.win ? '' : 'primary'}" data-a="retry"><span>${result.win ? 'REPLAY' : 'RETRY'}</span></button>
+        <button class="mbtn" data-a="menu"><span>MAIN MENU</span></button>
+      </div>
+    </div></div>`);
+    this.root.appendChild(el);
+    this.bindHover(el);
+    el.querySelectorAll('.mbtn').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.click();
+        const a = b.dataset.a;
+        el.remove();
+        if (a === 'next') this.app.startMission(nextMap.id, game.diffKey);
+        if (a === 'retry') this.app.restart();
+        if (a === 'menu') this.app.quitToTitle(true);
+        if (a === 'endless') this.app.continueEndless();
+      })
+    );
+  }
+}

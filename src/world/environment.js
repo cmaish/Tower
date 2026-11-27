@@ -1,0 +1,245 @@
+// Sky dome, image-based lighting, sun + shadows, water/ice surface.
+import * as THREE from 'three';
+import { globalUniforms } from '../core/materials.js';
+import { WATER_LEVEL } from './level.js';
+
+const SKY_VERT = /* glsl */ `
+varying vec3 vDir;
+void main(){
+  vDir = normalize(position);
+  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = p.xyww;
+}`;
+const SKY_FRAG = /* glsl */ `
+uniform vec3 uTop, uHorizon, uGround, uSunDir, uSunColor;
+uniform float uTime, uStorm;
+varying vec3 vDir;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<5;i++){ s+=a*n2(p); p*=2.03; a*=0.5;} return s; }
+void main(){
+  vec3 d = normalize(vDir);
+  float y = d.y;
+  vec3 col = y > 0.0 ? mix(uHorizon, uTop, pow(clamp(y, 0.0, 1.0), 0.55)) : mix(uHorizon, uGround, pow(clamp(-y * 3.0, 0.0, 1.0), 0.5));
+  float sd = max(dot(d, normalize(uSunDir)), 0.0);
+  col += uSunColor * (pow(sd, 900.0) * 30.0 + pow(sd, 12.0) * 0.45 + pow(sd, 3.0) * 0.12);
+  // streaky clouds
+  if (y > 0.0) {
+    vec2 cp = d.xz / (y + 0.12) * 1.6 + vec2(uTime * 0.01, 0.0);
+    float c = smoothstep(0.45, 0.85, fbm(cp));
+    vec3 cc = mix(uHorizon * 1.1, uSunColor * 0.8 + uHorizon * 0.4, pow(sd, 4.0));
+    col = mix(col, cc * (1.0 - uStorm * 0.6), c * 0.55 * smoothstep(0.0, 0.25, y));
+  }
+  col *= 1.0 - uStorm * 0.55;
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+export class Environment {
+  constructor(renderer, scene, theme, bounds) {
+    this.scene = scene;
+    this.theme = theme;
+    const th = theme;
+    // Sun direction from elevation/azimuth
+    const el = THREE.MathUtils.degToRad(th.sunElev), az = THREE.MathUtils.degToRad(th.sunAzim);
+    this.sunDir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
+
+    // --- Sky dome
+    this.skyUniforms = {
+      uTop: { value: new THREE.Color(th.skyTop) },
+      uHorizon: { value: new THREE.Color(th.skyHorizon) },
+      uGround: { value: new THREE.Color(th.skyGround) },
+      uSunDir: { value: this.sunDir.clone() },
+      uSunColor: { value: new THREE.Color(th.sunColor) },
+      uTime: globalUniforms.uTime,
+      uStorm: { value: 0 },
+    };
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: this.skyUniforms,
+      vertexShader: SKY_VERT,
+      fragmentShader: SKY_FRAG,
+      side: THREE.BackSide,
+      depthWrite: false,
+    });
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), skyMat);
+    this.sky.frustumCulled = false;
+    this.sky.renderOrder = -10;
+    scene.add(this.sky);
+
+    // --- Environment map (PMREM of a tone-neutral version of the sky)
+    const envScene = new THREE.Scene();
+    const envMat = new THREE.ShaderMaterial({
+      uniforms: this.skyUniforms,
+      vertexShader: SKY_VERT,
+      fragmentShader: SKY_FRAG.replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', ''),
+      side: THREE.BackSide,
+      depthWrite: false,
+    });
+    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), envMat));
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    this.envRT = pmrem.fromScene(envScene, 0.02);
+    scene.environment = this.envRT.texture;
+    scene.environmentIntensity = th.envIntensity;
+    pmrem.dispose();
+    envMat.dispose();
+
+    // --- Fog
+    scene.fog = new THREE.FogExp2(th.fog, th.fogDensity);
+    this.fogBase = new THREE.Color(th.fog);
+
+    // --- Lights
+    this.hemi = new THREE.HemisphereLight(th.hemiSky, th.hemiGround, th.hemiIntensity);
+    scene.add(this.hemi);
+    const sun = new THREE.DirectionalLight(th.sunColor, th.sunIntensity);
+    this.sunBase = th.sunIntensity;
+    sun.castShadow = true;
+    const ext = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) * 0.5 + 8;
+    sun.shadow.camera.left = -ext;
+    sun.shadow.camera.right = ext;
+    sun.shadow.camera.top = ext;
+    sun.shadow.camera.bottom = -ext;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 260;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.04;
+    sun.shadow.radius = 2.5;
+    sun.position.copy(this.sunDir).multiplyScalar(120);
+    sun.target.position.set(0, 0, 0);
+    scene.add(sun);
+    scene.add(sun.target);
+    this.sun = sun;
+    this.flashLight = new THREE.DirectionalLight(0xbcd6ff, 0);
+    this.flashLight.position.set(10, 80, -20);
+    scene.add(this.flashLight);
+    this.storm = 0;
+    this.lightning = 0;
+  }
+
+  setShadowSize(size) {
+    const s = this.sun.shadow;
+    if (s.mapSize.x === size) return;
+    s.mapSize.set(size, size);
+    if (s.map) {
+      s.map.dispose();
+      s.map = null;
+    }
+  }
+
+  /** Storm intensity 0..1 darkens sky/sun, adds fog. */
+  setStorm(v) {
+    this.storm = v;
+    this.skyUniforms.uStorm.value = v;
+    this.sun.intensity = this.sunBase * (1 - v * 0.6);
+    this.hemi.intensity = this.theme.hemiIntensity * (1 - v * 0.3);
+    const f = this.fogBase.clone().lerp(new THREE.Color(0x2a3033), v * 0.6);
+    this.scene.fog.color.copy(f);
+    this.scene.fog.density = this.theme.fogDensity * (1 + v * 0.8);
+  }
+
+  strike(intensity = 1) {
+    this.lightning = Math.max(this.lightning, intensity);
+  }
+
+  update(dt) {
+    if (this.lightning > 0) {
+      this.lightning = Math.max(0, this.lightning - dt * 3.5);
+      const flick = this.lightning * (0.6 + Math.random() * 0.4);
+      this.flashLight.intensity = flick * 6;
+    } else this.flashLight.intensity = 0;
+  }
+}
+
+/** Water / ice plane. Depth from terrain heightmap gives shore foam + transparency. */
+export function createWater(level, terrain, detailTex) {
+  const th = level.theme;
+  const U = {
+    tDetail: { value: detailTex },
+    tHeight: { value: terrain.heightTex },
+    uHF: terrain.uniforms.uHF,
+    uTime: globalUniforms.uTime,
+    uShallow: { value: new THREE.Color(th.water) },
+    uDeep: { value: new THREE.Color(th.waterDeep) },
+    uWaterLevel: { value: WATER_LEVEL },
+    uFrozen: { value: th.frozen ? 1 : 0 },
+  };
+  const mat = new THREE.MeshStandardMaterial({
+    color: th.water,
+    roughness: th.frozen ? 0.28 : 0.04,
+    metalness: 0,
+    transparent: true,
+    envMapIntensity: th.frozen ? 0.9 : 1.4,
+  });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, U);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWW = (modelMatrix * vec4(transformed,1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform sampler2D tDetail, tHeight; uniform vec4 uHF; uniform float uTime, uWaterLevel, uFrozen;
+        uniform vec3 uShallow, uDeep; varying vec3 vWW;
+        vec3 wBump(vec3 surfPos, vec3 surfNorm, float h, float scale) {
+          vec3 sx = dFdx(surfPos); vec3 sy = dFdy(surfPos);
+          vec3 r1 = cross(sy, surfNorm); vec3 r2 = cross(surfNorm, sx);
+          float det = dot(sx, r1);
+          vec3 grad = sign(det) * (dFdx(h) * scale * r1 + dFdy(h) * scale * r2);
+          return normalize(abs(det) * surfNorm - grad);
+        }`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `vec2 huv = (vWW.xz - uHF.xy) / uHF.zw;
+         float ground = texture2D(tHeight, huv).r;
+         float depth = uWaterLevel - ground;
+         if (depth < -0.02) discard;
+         vec2 p = vWW.xz;
+         float w1 = texture2D(tDetail, p * 0.05 + vec2(uTime * 0.010, uTime * 0.005)).g;
+         float w2 = texture2D(tDetail, p * 0.083 - vec2(uTime * 0.007, -uTime * 0.009)).g;
+         float w3 = texture2D(tDetail, p * 0.21 + vec2(uTime * 0.02, -uTime * 0.013)).r;
+         float waveH = (w1 + w2) * 0.4 + w3 * 0.12;
+         float foamN = texture2D(tDetail, p * 0.35 + vec2(uTime * 0.03, 0.0)).g;
+         vec3 wc = mix(uShallow, uDeep, smoothstep(0.0, 1.1, depth));
+         float foam = (1.0 - smoothstep(0.0, 0.16 + foamN * 0.12, depth)) * (0.5 + 0.5 * sin(uTime * 1.5 + depth * 40.0 + foamN * 6.0));
+         float alpha = clamp(0.35 + depth * 0.9, 0.0, 0.93);
+         float roughW = 0.0;
+         if (uFrozen > 0.5) {
+           float crack = smoothstep(0.86, 0.97, texture2D(tDetail, p * 0.06).b);
+           float frost = texture2D(tDetail, p * 0.2).g;
+           wc = mix(uShallow * (0.9 + frost * 0.2), uDeep, smoothstep(0.2, 1.5, depth) * 0.6);
+           wc = mix(wc, vec3(0.92, 0.96, 1.0), crack * 0.6 + (1.0 - smoothstep(0.0, 0.3, depth)) * 0.6);
+           alpha = 0.92;
+           foam = 0.0;
+           waveH = frost * 0.3 + crack * 0.5;
+           roughW = frost * 0.25;
+         }
+         float caus = smoothstep(0.55, 0.9, texture2D(tDetail, p * 0.3 + vec2(uTime * 0.03, uTime * 0.02)).a) * (1.0 - smoothstep(0.1, 0.9, depth));
+         wc += uShallow * caus * 0.6 * (1.0 - uFrozen);
+         wc = mix(wc, vec3(0.85, 0.9, 0.9), foam * 0.8);
+         diffuseColor.rgb = wc;
+         diffuseColor.a = max(alpha, foam);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `float roughnessFactor = clamp(roughness + foam * 0.6 + roughW, 0.02, 1.0);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         normal = wBump(-vViewPosition, normal, waveH, uFrozen > 0.5 ? 0.4 : 0.55);`
+      );
+  };
+  mat.customProgramCacheKey = () => 'water-v1';
+  const w = level.hfNX * level.hfStep, h = level.hfNZ * level.hfStep;
+  const geo = new THREE.PlaneGeometry(w, h, 1, 1);
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(level.hfMinX + w / 2, WATER_LEVEL, level.hfMinZ + h / 2);
+  mesh.receiveShadow = true;
+  mesh.renderOrder = 1;
+  mesh.name = 'water';
+  return mesh;
+}
