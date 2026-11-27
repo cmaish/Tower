@@ -243,7 +243,7 @@ export const SPECS = {
   ],
   cannon: [
     { key: 'a', label: 'Twin Heavy', cost: 900, dmg: 130, rof: 1.3, range: 11.5, blurb: 'Heavier twin barrels. Reliable armour killer.' },
-    { key: 'b', label: 'Railgun', mode: 'rail', cost: 1150, dmg: 250, rof: 0.38, range: 14, warhead: 'rail', blurb: 'Hypersonic slug pierces every ground unit in a line.' },
+    { key: 'b', label: 'Railgun', mode: 'rail', cost: 1250, dmg: 215, rof: 0.38, range: 14, warhead: 'rail', blurb: 'Hypersonic slug pierces every ground unit in a line.' },
   ],
   sam: [
     { key: 'a', label: 'Twin Pods', cost: 950, dmg: 58, rof: 0.9, range: 15, salvo: 4, blurb: 'Heavy four-missile salvos.' },
@@ -284,7 +284,7 @@ export const ENEMIES = {
   strider: { name: 'Strider Assault Walker', armor: 'heavy', hp: 1000, speed: 1.9, bounty: 105, leak: 4, weapon: { kind: 'mg', range: 6, dmg: 5, rof: 2.5 }, threat: 10 },
   juggernaut: { name: 'Juggernaut Siege Tank', armor: 'heavy', hp: 2300, speed: 1.35, bounty: 190, leak: 6, weapon: { kind: 'cannon', range: 7.5, dmg: 45, rof: 0.4 }, threat: 22 },
   hornet: { name: 'Hornet Drone', armor: 'air', hp: 140, speed: 4.6, bounty: 40, leak: 1, air: true, threat: 3.6 },
-  gunship: { name: 'Banshee Gunship', armor: 'air', hp: 480, speed: 2.9, bounty: 80, leak: 4, air: true, weapon: { kind: 'rocket', range: 6, dmg: 12, rof: 0.6 }, threat: 8 },
+  gunship: { name: 'Banshee Gunship', armor: 'air', hp: 480, speed: 2.9, bounty: 80, leak: 3, air: true, weapon: { kind: 'rocket', range: 6, dmg: 12, rof: 0.6 }, threat: 8 },
   mender: { name: 'Mender Repair Crawler', armor: 'light', hp: 420, speed: 2.2, bounty: 70, leak: 2, heal: { radius: 3.8, rate: 0.045 }, threat: 6 },
   aegis: { name: 'Aegis Shield Projector', armor: 'heavy', hp: 650, speed: 2.0, bounty: 95, leak: 3, shield: { radius: 3.4, hp: 1.6, regen: 7 }, threat: 9 },
   mortar: { name: 'Hammer Mortar Crawler', armor: 'heavy', hp: 900, speed: 1.7, bounty: 95, leak: 3, siege: true, weapon: { kind: 'mortar', range: 12.5, dmg: 34, rof: 0.32 }, threat: 9 },

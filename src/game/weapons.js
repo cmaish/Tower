@@ -317,7 +317,7 @@ export class Weapons {
       const ab = _a.copy(end).sub(start);
       const tp = clamp(_b.copy(p).sub(start).dot(ab) / ab.lengthSq(), 0, 1);
       const c = _c.copy(start).addScaledVector(ab, tp);
-      if (c.distanceTo(p) < 0.5 + e.radius * 0.5) {
+      if (c.distanceTo(p) < 0.38 + e.radius * 0.4) {
         this.hit(e, b.stats.dmg, 'rail', b);
         this.fx.sparks(p, 8, [2, 3.5, 6], 6);
         this.fx.impact(p, 'bullet');
@@ -527,6 +527,7 @@ export class Weapons {
             const d = Math.hypot(b.pos.x - to.x, b.pos.z - to.z) - b.size * 0.6;
             if (d < 1.6) b.takeDamage(dmg * (d < 0.5 ? 1 : 0.6));
           }
+          for (const f of g.friendlies) if (f.alive && Math.hypot(f.pos.x - to.x, f.pos.z - to.z) < 1.8) f.takeDamage(dmg);
           g.shakeAt(to, 0.25);
         }, { small: false });
         break;

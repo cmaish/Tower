@@ -8,7 +8,7 @@ export function waveBudget(w) {
   return 8 + 3.2 * w + 0.8 * Math.pow(w, 1.85);
 }
 export function hpScale(w) {
-  return 1 + 0.032 * (w - 1) + 0.0009 * (w - 1) * (w - 1);
+  return 1 + 0.032 * (w - 1) + 0.0011 * (w - 1) * (w - 1);
 }
 
 export function generateWaves(def, nRoutes) {

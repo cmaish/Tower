@@ -328,6 +328,7 @@ export class Building {
       rig.orbMat.emissiveIntensity = damp(rig.orbMat.emissiveIntensity, want, 10, dt);
       rig.orb.rotation.y += dt * (this.type === 'lance' ? 1.5 : 0.5);
     }
+    if (rig.spinRings) rig.spinRings.rotation.y += dt * (this.charge > 0 ? 7 : 0.8);
     // idle scanning
     if (!t) {
       this.spin = damp(this.spin, 0, 2, dt);

@@ -528,6 +528,12 @@ export class HUD {
       ctx.fillStyle = bd.hp / bd.maxHp < 0.35 ? '#ffb030' : '#7dffb0';
       ctx.fillRect(x - s / 2, y - s / 2, s, s);
     }
+    for (const f of g.friendlies) {
+      if (!f.alive) continue;
+      const [x, y] = toR(f.pos.x, f.pos.z);
+      ctx.fillStyle = '#59d8ff';
+      ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+    }
     const blink = Math.sin(performance.now() / 120) > 0;
     for (const e of g.enemies) {
       if (!e.alive || (e.cloaked && e.revealT <= 0)) continue;

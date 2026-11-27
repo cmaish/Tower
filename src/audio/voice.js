@@ -29,6 +29,13 @@ const LINES = {
   wave_cleared: 'Wave neutralized.',
   final_wave: 'Final assault wave detected.',
   extractor: 'Extractor online. Viridium flowing.',
+  reinforcements: 'Armoured support deploying.',
+  reinforce_ready: 'Reinforcements standing by.',
+  shields: 'Enemy shield projectors detected.',
+  artillery: 'Warning. Enemy artillery in range.',
+  menders: 'Enemy repair units detected.',
+  specialized: 'Specialisation complete.',
+  boss_down: 'Heavy assault unit destroyed.',
 };
 
 const COOLDOWN = { insufficient: 2.5, cant_build: 2.5 };
@@ -38,24 +45,39 @@ const PRIORITY = {
   victory: 3, defeat: 3,
   under_attack: 2, boss: 2, final_wave: 2, lost: 2, low_power: 2,
   wave_incoming: 2, air_incoming: 2, stealth: 2, storm: 2, orbital_ready: 1.5, airstrike_ready: 1.5,
+  artillery: 2, shields: 2, menders: 2, boss_down: 2,
+  reinforcements: 1.5, reinforce_ready: 1.5,
 };
 const MAX_PENDING = 2;
 const STALE_MS = 6000; // routine lines that waited this long are dropped
 
+// Clear, neutral female English voices first (a crisp military-console AI);
+// neural/"natural" voices where the platform has them, British before others.
 const VOICE_PREFS = [
+  'Microsoft Libby Online',
+  'Microsoft Sonia Online',
+  'Microsoft Maisie Online',
+  'Microsoft Aria Online',
+  'Microsoft Jenny Online',
   'Google UK English Female',
-  'Samantha',
-  'Microsoft Zira',
   'Microsoft Libby',
   'Microsoft Sonia',
   'Microsoft Hazel',
+  'Microsoft Susan',
   'Serena',
+  'Kate',
+  'Stephanie',
+  'Martha',
+  'Samantha',
+  'Microsoft Zira',
   'Karen',
   'Moira',
   'Tessa',
   'Fiona',
   'Victoria',
 ];
+// Novelty / character voices that would break the console-AI feel.
+const VOICE_AVOID = /whisper|bad news|good news|bells|bubbles|cellos|jester|organ|superstar|trinoids|zarvox|albert|bahh|boing|wobble|hysterical|grandma|grandpa|junior|ralph|fred|eddy|reed|rocko|sandy|shelley|flo\b/i;
 
 const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 
@@ -189,16 +211,23 @@ export class Announcer {
       voices = [];
     }
     if (!voices.length) return;
+    const ok = voices.filter((x) => x && x.name && !VOICE_AVOID.test(x.name));
+    const pool = ok.length ? ok : voices;
     let v = null;
     for (const name of VOICE_PREFS) {
-      v = voices.find((x) => x.name && x.name.indexOf(name) >= 0);
+      v = pool.find((x) => x.name.indexOf(name) >= 0 && /^en/i.test(x.lang || 'en'));
       if (v) break;
     }
-    if (!v) v = voices.find((x) => /^en[-_]GB/i.test(x.lang) && /female/i.test(x.name));
-    if (!v) v = voices.find((x) => /^en/i.test(x.lang) && /female|woman|zira|aria|jenny|libby|sonia/i.test(x.name));
-    if (!v) v = voices.find((x) => /^en[-_]GB/i.test(x.lang));
-    if (!v) v = voices.find((x) => /^en/i.test(x.lang));
-    this._voice = v || voices[0] || null;
+    if (!v) v = pool.find((x) => /^en[-_]GB/i.test(x.lang) && /female|woman/i.test(x.name));
+    if (!v) v = pool.find((x) => /^en/i.test(x.lang) && /female|woman|zira|aria|jenny|libby|sonia|hazel|susan/i.test(x.name));
+    if (!v) v = pool.find((x) => /^en[-_]GB/i.test(x.lang));
+    if (!v) v = pool.find((x) => /^en/i.test(x.lang));
+    this._voice = v || pool[0] || null;
+    // Neural voices sound natural at their default pitch; classic engines get
+    // a slightly brisk, lowered delivery for the console-AI character.
+    const neural = !!(v && /online|natural|neural/i.test(v.name));
+    this.pitch = neural ? 0.95 : 0.9;
+    this.rate = neural ? 1.04 : 1.02;
   }
 
   _later(fn, ms) {
