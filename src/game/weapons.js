@@ -327,7 +327,6 @@ export class Weapons {
     this.fx.muzzle(start, dir, 1.3, [0.5, 0.8, 1]);
     rig.recoil.forEach((r) => (r.position.z = -rig.recoilDist));
     this.fx.lights.flash(start, 0x80c0ff, 18, 10, 0.25);
-    this.audio.play('railgun', { x: b.pos.x, z: b.pos.z });
     g.shakeAt(b.pos, 0.12);
   }
 

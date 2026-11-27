@@ -39,7 +39,12 @@ the line.
 - Instanced animated infantry, grass with wind sway, trees, rocks and crystals.
 - Atmosphere: height fog pooling in valleys, per-map weather (pollen motes,
   snowfall, fireflies, drifting spores), leaf-card foliage, vehicle track
-  marks, headlights at night, rim lighting, and animated route chevrons.
+  marks, rim lighting, and animated route chevrons.
+- Night lighting: pooled real spotlights follow the camera across dozens of
+  street lamps, floodlight masts and HQ floods, and the nearest ones cast
+  shadows. There are volumetric light cones in the haze, bulb halos with lens
+  streaks, flickering sodium lamps with moths, and vehicle headlight beams,
+  halos and ground pools.
 - Destruction: volumetric fireballs, lingering ground fires, water splashes,
   trees that burn and topple in blasts, and scorching on damaged structures.
 - An opening flyover along the enemy route, and a victory orbit.

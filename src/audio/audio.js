@@ -6,13 +6,13 @@
 //   one-shots ─┬─ gameBus (muted on pause) ─┐
 //              ├─ uiBus ─────────────────────┼─ sfxBus ─┐
 //   loops ─────┤  ambBus (ducked a little) ──┘          │
-//              ├─ slapback echo bus ─┐                  ├─ master ─ EQ ─ glue comp ─ limiter ─ out
+//              ├─ slapback echo bus ─┐                  ├─ master ─ EQ ─ glue comp ─ limiter ─ soft-clip ─ out
 //              ├─ valley echo bus ───┤                  │
 //              └─ shared reverb ─────┘                  │
 //   music ─ duck ─ auto-mix ─ musicBus ─────────────────┤
 //   announcer chirps ─ voiceBus ────────────────────────┘
 
-import { SFX, LOOPS, GROUP_LIMITS, SFX_NAMES, LOOP_NAMES } from './sfx.js';
+import { SFX, LOOPS, GROUP_LIMITS, SFX_NAMES, LOOP_NAMES, RAIL_CHARGE } from './sfx.js';
 import { Synth, getCache, clamp, smoothstep, foldLoop } from './dsp.js';
 import { MusicSystem } from './music.js';
 import { Announcer } from './voice.js';
@@ -23,6 +23,7 @@ const LATENCY = 0.008; // scheduling offset for one-shots (s)
 const MASTER_TRIM = 0.9;
 const MASK_AT = 32; // when this many voices are active, very quiet new sounds are skipped (masked anyway)
 const MIX_MS = 250; // auto-mix update period
+const LOOP_SR = 24000; // sample rate of pre-rendered loop layers
 
 const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 /** Perceptual volume curve for 0..1 slider values. */
@@ -46,8 +47,11 @@ function warnOnce(key, ...args) {
 /** Copies a rendered buffer without its trailing silence; null if it holds NaNs/silence. */
 function trimBuffer(ctx, buf) {
   const d = buf.getChannelData(0);
+  let peak = 0;
+  for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i]) > peak) peak = Math.abs(d[i]);
+  const thr = Math.max(2e-4, peak * 1e-3); // cut tails once they are 60 dB down
   let end = d.length - 1;
-  while (end > 0 && !(Math.abs(d[end]) > 2e-4)) end--;
+  while (end > 0 && !(Math.abs(d[end]) > thr)) end--;
   if (end <= 0) return null;
   for (let i = 0; i <= end; i += 64) if (!Number.isFinite(d[i])) return null;
   const len = Math.min(d.length, end + Math.ceil(buf.sampleRate * 0.005));
@@ -266,15 +270,26 @@ export class AudioSystem {
     lim.ratio.value = 20;
     lim.attack.value = 0.001;
     lim.release.value = 0.08;
+    // Safety soft-clip after the limiter: linear up to 0.9, then a soft knee
+    // that never exceeds 1.0 (catches the limiter's tiny transient overshoots).
+    const safety = ctx.createWaveShaper();
+    const n = 2048, curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * 2 - 1;
+      const ax = Math.abs(x);
+      curve[i] = Math.sign(x) * (ax <= 0.9 ? ax : 0.9 + 0.1 * Math.tanh((ax - 0.9) / 0.1));
+    }
+    safety.curve = curve;
     this._master.connect(warm);
     warm.connect(mud);
     mud.connect(air);
     air.connect(comp);
     comp.connect(lim);
-    lim.connect(ctx.destination);
+    lim.connect(safety);
+    safety.connect(ctx.destination);
     this._comp = comp;
     this._limiter = lim;
-    this._output = lim; // tap point for analysers
+    this._output = safety; // tap point for analysers
 
     this._sfxBus = G(vcurve(this._vol.sfx));
     this._musicBus = G(vcurve(this._vol.music));
@@ -369,28 +384,29 @@ export class AudioSystem {
     const OAC = typeof window !== 'undefined' && (window.OfflineAudioContext || window.webkitOfflineAudioContext);
     if (!OAC || !this._ctx) return;
     const sr = this._ctx.sampleRate;
-    // 1) Loop layers.
+    // 1) Loop layers (rendered at a reduced rate: half the memory, and these
+    //    textures have little content above 11 kHz; playback resamples).
     for (const name of Object.keys(LOOPS)) {
       const def = LOOPS[name];
       if (!def.layers) continue;
       try {
-        const bufs = [];
-        for (const layer of def.layers) {
-          if (!this._ctx || this._ctx.state === 'closed') return;
-          const len = Math.round(layer.len * sr);
-          const tail = Math.round((layer.tail ?? (layer.mode === 'wrap' ? 0.45 : 0.25)) * sr);
-          const oc = new OAC(1, len + tail, sr);
+        if (!this._ctx || this._ctx.state === 'closed') return;
+        // Layers render in parallel: fewer main-thread round trips when the page is busy.
+        const bufs = await Promise.all(def.layers.map(async (layer) => {
+          const lsr = layer.sr || LOOP_SR;
+          const len = Math.round(layer.len * lsr);
+          const tail = Math.round((layer.tail ?? (layer.mode === 'wrap' ? 0.45 : 0.25)) * lsr);
+          const oc = new OAC(1, len + tail, lsr);
           const S = new Synth(oc, oc.destination, 0, getCache(oc));
           layer.fn(S, { r: Math.random, len: layer.len });
           const raw = (await renderOffline(oc)).getChannelData(0);
           const data = foldLoop(raw, len, layer.mode);
-          let ok = true;
-          for (let i = 0; i < data.length; i += 97) if (!Number.isFinite(data[i])) { ok = false; break; }
-          if (!ok) throw new Error('NaN in loop layer');
-          const b = this._ctx.createBuffer(1, len, sr);
+          for (let i = 0; i < data.length; i += 97) if (!Number.isFinite(data[i])) throw new Error('NaN in loop layer');
+          const b = this._ctx.createBuffer(1, len, lsr);
           b.getChannelData(0).set(data);
-          bufs.push(b);
-        }
+          return b;
+        }));
+        if (!this._ctx || this._ctx.state === 'closed') return;
         this._loopBufs.set(name, bufs);
         this._queueLoopEval(0);
       } catch (e) {
@@ -398,21 +414,24 @@ export class AudioSystem {
       }
     }
     // 2) One-shot variants.
-    const names = Object.keys(SFX).filter((n) => SFX[n].bake > 0);
+    // Spammiest first (variant count tracks how often a sound repeats).
+    const names = Object.keys(SFX).filter((n) => SFX[n].bake > 0).sort((a, b) => SFX[b].bake - SFX[a].bake);
     for (const name of names) {
       const def = SFX[name];
-      const arr = [];
       try {
+        if (!this._ctx || this._ctx.state === 'closed') return;
+        const renders = [];
         for (let i = 0; i < def.bake; i++) {
-          if (!this._ctx || this._ctx.state === 'closed') return;
           const len = Math.ceil((def.dur + 0.15) * sr);
           const oc = new OAC(1, len, sr);
           const S = new Synth(oc, oc.destination, 0, getCache(oc));
           const spread = def.bake > 1 ? (i / (def.bake - 1)) * 2 - 1 : 0;
           def.fn(S, { pitch: 1 + spread * def.pv * 0.6, r: Math.random });
-          const tb = trimBuffer(this._ctx, await renderOffline(oc));
-          if (tb) arr.push(tb);
+          renders.push(renderOffline(oc));
         }
+        const done = await Promise.all(renders);
+        if (!this._ctx || this._ctx.state === 'closed') return;
+        const arr = done.map((b) => trimBuffer(this._ctx, b)).filter(Boolean);
         if (arr.length) this._baked.set(name, arr);
       } catch (e) {
         warnOnce('bake:' + name, `bake "${name}" failed; using live synthesis`, e);
@@ -620,7 +639,7 @@ export class AudioSystem {
     out.gain.value = g;
     const extra = [out];
     let node = out;
-    if (sp && sp.lp < 15500) {
+    if (sp && sp.lp < 12000) {
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
       lp.frequency.value = sp.lp;
@@ -775,8 +794,9 @@ export class AudioSystem {
         if (v.dying || v.ui || now > v.end) continue;
         act += v.level * (0.6 + 0.2 * v.pri);
       }
-      // Smooth: fast to rise, slow to fall.
-      this._activity += (act - this._activity) * (act > this._activity ? 0.5 : 0.12);
+      // Smooth: fast to rise, ~3 s to settle once the shooting stops.
+      act = Math.min(act, 3);
+      this._activity += (act - this._activity) * (act > this._activity ? 0.5 : 0.2);
       const target = 1 - 0.34 * smoothstep(0.25, 2.2, this._activity);
       if (Math.abs(target - this._mixLevel) > 0.01) {
         const down = target < this._mixLevel;
@@ -1032,6 +1052,9 @@ export class AudioSystem {
     };
   }
 }
+
+/** Seconds from play('railgun') to its crack: sync the muzzle flash / hit to this. */
+export const RAILGUN_DELAY = RAIL_CHARGE;
 
 export { MusicSystem, Announcer, SFX_NAMES, LOOP_NAMES };
 export default AudioSystem;

@@ -155,7 +155,8 @@ export class Renderer {
       composer.addPass(new RenderPass(this.scene, this.camera));
     }
     if (this.q.bloom) {
-      const bloom = new UnrealBloomPass(new THREE.Vector2(w * this.q.bloomRes, h * this.q.bloomRes), 0.42, 0.5, 1.0);
+      const bp = this.bloomParams || { strength: 0.42, radius: 0.5, threshold: 1.0 };
+      const bloom = new UnrealBloomPass(new THREE.Vector2(w * this.q.bloomRes, h * this.q.bloomRes), bp.strength, bp.radius, bp.threshold);
       this.bloom = bloom;
       composer.addPass(bloom);
     }
@@ -195,6 +196,15 @@ export class Renderer {
     }
     if (this.composer) this.applySize();
     else this.buildComposer();
+  }
+
+  setBloom(p) {
+    this.bloomParams = { strength: 0.42, radius: 0.5, threshold: 1.0, ...(p || {}) };
+    if (this.bloom) {
+      this.bloom.strength = this.bloomParams.strength;
+      this.bloom.radius = this.bloomParams.radius;
+      this.bloom.threshold = this.bloomParams.threshold;
+    }
   }
 
   setGrade(opts) {

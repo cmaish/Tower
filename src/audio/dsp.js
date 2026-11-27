@@ -499,13 +499,21 @@ export function scatter(S, o) {
  * Folds a raw render of `len + tail` samples into a seamless loop of `len`
  * samples. 'wrap' adds the overrun back onto the start (exact for textures
  * made of discrete events that all start inside [0, len)); 'xf' cross-fades
- * the overrun into the start with equal power (continuous noise beds).
+ * the overrun into the start with equal power (continuous noise beds); 'lin'
+ * cross-fades linearly (periodic layers on the loop's harmonic grid).
  */
 export function foldLoop(raw, len, mode = 'xf') {
   const out = raw.subarray(0, len).slice();
   const tail = Math.min(raw.length - len, len);
   if (mode === 'wrap') {
     for (let i = 0; i < tail; i++) out[i] += raw[len + i];
+  } else if (mode === 'lin') {
+    // Linear (amplitude-complementary) fade: right for periodic/tonal layers
+    // whose head and overrun are correlated (no +3 dB bump mid-fade).
+    for (let i = 0; i < tail; i++) {
+      const w = i / tail;
+      out[i] = raw[i] * w + raw[len + i] * (1 - w);
+    }
   } else {
     for (let i = 0; i < tail; i++) {
       const w = i / tail;

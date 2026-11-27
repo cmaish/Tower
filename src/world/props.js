@@ -274,12 +274,13 @@ export class Props {
     const post = geoFrom((m) => {
       m.cyl(0.05, 0.07, 2.6, { p: [0, 1.3, 0], c: PAL.darkSteel, m: 0.85, ro: 0.4, seg: 6 });
       m.box(0.7, 0.06, 0.08, { p: [0.3, 2.6, 0], c: PAL.darkSteel, m: 0.85, ro: 0.4 });
-      m.box(0.3, 0.1, 0.18, { p: [0.6, 2.55, 0], c: PAL.gunmetal, m: 0.7, ro: 0.4 });
-      m.box(0.24, 0.03, 0.12, { p: [0.6, 2.49, 0], c: 0xffd9a0, m: 0, ro: 0.2, e: 5 });
+      m.box(0.34, 0.12, 0.2, { p: [0.6, 2.56, 0], c: PAL.gunmetal, m: 0.7, ro: 0.4 });
+      m.box(0.26, 0.03, 0.14, { p: [0.6, 2.49, 0], c: 0xffc27a, m: 0, ro: 0.2, e: 6 });
       m.box(0.18, 0.3, 0.18, { p: [0, 0.15, 0], c: PAL.concreteDark, m: 0, ro: 0.9 });
+      m.box(0.1, 0.14, 0.06, { p: [0, 1.0, 0.07], c: PAL.olive, m: 0.3, ro: 0.6 });
     });
     const sc = new Scatter([post], this.structMat);
-    const pools = [];
+    this.lampHeads = [];
     const seen = new Set();
     for (const r of L.routes) {
       for (let d = 4; d < r.length - 4; d += 7.5) {
@@ -295,38 +296,69 @@ export class Props {
         if (t === T.WATER || t === T.BRIDGE || t === T.HQ) continue;
         // local +X (the lamp arm) points back toward the road centre
         const rot = Math.atan2(dir.x * side, dir.z * side);
-        sc.add(0, x, L.terrainHeight(x, z) - 0.05, z, rot, 1);
-        const px = x + Math.cos(rot) * 0.9, pz = z - Math.sin(rot) * 0.9;
-        pools.push(new THREE.Vector3(px, L.groundHeight(px, pz), pz));
+        const y0 = L.terrainHeight(x, z) - 0.05;
+        sc.add(0, x, y0, z, rot, 1);
+        const c = Math.cos(rot), sn = Math.sin(rot);
+        const head = new THREE.Vector3(x + c * 0.6, y0 + 2.46, z - sn * 0.6);
+        const tx = x + c * 1.5, tz = z - sn * 1.5;
+        this.lampHeads.push({ head, target: new THREE.Vector3(tx, L.groundHeight(tx, tz), tz) });
       }
     }
     sc.build(this.group);
-    // additive light pools on the ground (cheap fake lighting)
-    const tex = (() => {
-      const c = document.createElement('canvas');
-      c.width = c.height = 128;
-      const g = c.getContext('2d');
-      const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      grd.addColorStop(0, 'rgba(255,220,170,1)');
-      grd.addColorStop(0.35, 'rgba(255,200,140,0.45)');
-      grd.addColorStop(1, 'rgba(255,190,120,0)');
-      g.fillStyle = grd;
-      g.fillRect(0, 0, 128, 128);
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      return t;
-    })();
-    const geo = new THREE.PlaneGeometry(1, 1);
-    geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.34, 0.26, 0.17), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const im = new THREE.InstancedMesh(geo, mat, pools.length);
-    pools.forEach((p, i) => {
-      _m.compose(_p.set(p.x, p.y + 0.06, p.z), _q.identity(), _s.set(4.6, 1, 4.6));
-      im.setMatrixAt(i, _m);
-    });
-    im.renderOrder = 3;
-    this.group.add(im);
+    this.buildMasts();
   }
+
+  /** Tall floodlight masts over the depot (cool white). */
+  buildMasts() {
+    const L = this.level;
+    this.mastHeads = [];
+    const spots = L.def.masts || [];
+    if (!spots.length) return;
+    const H = 5.4;
+    const mast = geoFrom((m) => {
+      m.box(0.7, 0.35, 0.7, { p: [0, 0.17, 0], c: PAL.concreteDark, m: 0, ro: 0.9 });
+      for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) m.box(0.05, H, 0.05, { p: [x * 0.16, H / 2, z * 0.16], r3: [z * 0.02, 0, -x * 0.02], c: PAL.darkSteel, m: 0.85, ro: 0.4, bevel: 0 });
+      for (let i = 0; i < 7; i++) {
+        const y = 0.6 + i * 0.7;
+        m.box(0.34, 0.04, 0.04, { p: [0, y, 0.16], r3: [0, 0, i % 2 ? 0.5 : -0.5], c: PAL.darkSteel, m: 0.85, ro: 0.4, bevel: 0 });
+        m.box(0.34, 0.04, 0.04, { p: [0, y, -0.16], r3: [0, 0, i % 2 ? -0.5 : 0.5], c: PAL.darkSteel, m: 0.85, ro: 0.4, bevel: 0 });
+      }
+      m.box(1.5, 0.08, 0.12, { p: [0, H, 0.05], c: PAL.darkSteel, m: 0.85, ro: 0.4 });
+      for (const x of [-0.55, 0, 0.55]) {
+        m.box(0.36, 0.26, 0.2, { p: [x, H + 0.05, 0.16], r3: [-0.55, 0, 0], c: PAL.gunmetal, m: 0.7, ro: 0.4 });
+        m.box(0.3, 0.2, 0.03, { p: [x, H + 0.0, 0.27], r3: [-0.55, 0, 0], c: 0xe8f0ff, m: 0, ro: 0.2, e: 7 });
+      }
+      m.box(0.08, 0.06, 0.08, { p: [0.2, H + 0.4, -0.05], c: PAL.red, m: 0, ro: 0.3, e: 4 });
+    });
+    const sc = new Scatter([mast], this.structMat);
+    for (const [i, j] of spots) {
+      const c = L.tileCenter(i, j);
+      const x = c.x + 0.55, z = c.z + 0.55;
+      // face the nearest road
+      let best = null, bd = Infinity;
+      for (const r of L.routes)
+        for (let k = 0; k < r.points.length; k += 3) {
+          const q = r.points[k];
+          const d = Math.hypot(q.x - x, q.z - z);
+          if (d < bd) {
+            bd = d;
+            best = q;
+          }
+        }
+      const yaw = Math.atan2(best.x - x, best.z - z);
+      const y0 = L.terrainHeight(x, z) - 0.05;
+      sc.add(0, x, y0, z, yaw, 1);
+      const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = fz, rz = -fx;
+      for (const side of [-1, 1]) {
+        const head = new THREE.Vector3(x + rx * side * 0.45 + fx * 0.3, y0 + H, z + rz * side * 0.45 + fz * 0.3);
+        const reach = Math.min(bd + 1.5, 9);
+        const tx = x + fx * reach + rx * side * 3.2, tz = z + fz * reach + rz * side * 3.2;
+        this.mastHeads.push({ head, target: new THREE.Vector3(tx, L.groundHeight(tx, tz), tz) });
+      }
+    }
+    sc.build(this.group);
+  }
+
 
   buildGrass(rng) {
     const L = this.level, th = L.theme;

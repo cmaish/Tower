@@ -1531,6 +1531,7 @@ export class MusicSystem {
   play(track) {
     try {
       if (!TRACKS[track]) return;
+      if (track !== 'battle') this._boss = false; // a boss never outlives its battle
       if (this._want === track && (this._track || !this._ctx)) return;
       this._want = track;
       if (!this._ctx) return;
@@ -1550,6 +1551,7 @@ export class MusicSystem {
   stop(fade = 1.5) {
     try {
       this._want = null;
+      this._boss = false;
       if (this._track) {
         this._track.stop(Number.isFinite(fade) ? fade : 1.5);
         this._track = null;
@@ -1595,7 +1597,10 @@ export class MusicSystem {
     return this._theme;
   }
 
-  /** Boss layer (taiko/industrial hits + low brass ostinato) on top of the battle track. */
+  /**
+   * Boss layer (taiko/industrial hits + low brass ostinato) on top of the
+   * battle track. Cleared automatically by stop() and by playing another track.
+   */
   setBoss(on) {
     try {
       const b = !!on;

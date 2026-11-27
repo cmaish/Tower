@@ -11,6 +11,7 @@ import { createHologramMaterial, globalUniforms } from '../core/materials.js';
 import { RTSCamera } from '../core/camera.js';
 import { Effects } from '../fx/effects.js';
 import { Weather, RouteMarkers, Headlights } from '../fx/ambient.js';
+import { NightLights } from '../world/nightlights.js';
 import { InfantryRenderer } from './infantry.js';
 import { Enemy } from './enemy.js';
 import { Building } from './building.js';
@@ -80,6 +81,7 @@ export class Game {
     const last = L.routes[0].points[L.routes[0].points.length - 6];
     this.hq.root.rotation.y = Math.round(Math.atan2(last.x - L.hqCenter.x, last.z - L.hqCenter.z) / (Math.PI / 2)) * (Math.PI / 2);
     this.scene.add(this.hq.root);
+    this.hq.root.updateMatrixWorld(true);
     progress(0.7, 'Calibrating weapons');
     await tick();
     const q = app.renderer.q;
@@ -91,6 +93,7 @@ export class Game {
     this.weapons = new Weapons(this);
     this.powers = new Powers(this);
     this.weather = new Weather(this);
+    if (L.theme.lamps) this.night = new NightLights(this, app.renderer.qualityName);
     this.holo = createHologramMaterial();
     this.ghosts = {};
     // state
@@ -120,6 +123,7 @@ export class Game {
     this.cam.jumpTo(L.hqCenter.x * 0.5, L.hqCenter.z * 0.5, 62);
     progress(0.85, 'Compiling shaders');
     await tick();
+    app.renderer.setBloom(L.theme.bloom);
     app.renderer.setScene(this.scene, this.cam.camera);
     app.renderer.renderer.toneMappingExposure = L.theme.exposure;
     app.renderer.setGrade(L.theme.grade);
@@ -861,6 +865,7 @@ export class Game {
     if (scale > 0) this.weather.update(dtReal);
     this.routeMarkers.update(dtReal);
     this.headlights?.update();
+    this.night?.update(dtReal);
     if (scale > 0 || this.phase !== 'battle') this.fx.update(simDt > 0 ? simDt : dtReal * (this.paused ? 0 : 1));
     // screen effects
     this.flashV = Math.max(0, (this.flashV || 0) - dtReal * 2.5);

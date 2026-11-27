@@ -6,6 +6,7 @@ import { buildPowerPlant, buildExtractor, buildUplink } from '../models/structur
 import { createModelMaterial } from '../core/materials.js';
 import { TILE } from '../world/level.js';
 import { angleDiff, approachAngle, clamp, damp, rand } from '../core/util.js';
+import { RAILGUN_DELAY } from '../audio/audio.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Vector3();
 let NEXT_ID = 1;
@@ -385,7 +386,13 @@ export class Building {
         if (fire()) g.weapons.fireCannon(this, t);
         break;
       case 'rail':
-        if (fire()) g.weapons.fireRail(this, t);
+        if (fire()) {
+          // capacitor whine first; the slug leaves on the audible crack
+          g.audio.play('railgun', { x: this.pos.x, z: this.pos.z });
+          const mz = rig.muzzles[0].getWorldPosition(new THREE.Vector3());
+          for (let k = 0; k < 10; k++) g.fx.p.emit({ additive: true, pos: _w.copy(mz).add(_d.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(0.6)), vel: _q.copy(_d).multiplyScalar(-1.6), size: 0.1, size1: 0.02, life: RAILGUN_DELAY, cell: 12, color: [1.2, 2.4, 5, 1], color1: [0.5, 1, 3, 0] });
+          g.weapons.after(RAILGUN_DELAY ?? 0.36, () => this.alive && g.weapons.fireRail(this, t));
+        }
         break;
       case 'sam':
         if (this.salvoLeft > 0) {

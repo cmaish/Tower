@@ -360,7 +360,7 @@ def('flak', { gain: 0.5, max: 6, minInt: 45, pri: 1, reverb: 0.1, echo: 0.18, ra
   if (r() < 0.7) nz(S, { t: t + 0.12 + r() * 0.05, ft: 'bandpass', f: 2200, q: 2, pk: 0.12, a: 0.0005, d: 0.02 });
 });
 
-def('swarm_launch', { gain: 0.6, max: 3, minInt: 200, pri: 1, reverb: 0.15, echo: 0.15, range: 1.3, pv: 0.04, dur: 1.15, bake: 3 }, (S, p) => {
+def('swarm_launch', { gain: 0.85, max: 3, minInt: 200, pri: 1, reverb: 0.15, echo: 0.15, range: 1.3, pv: 0.04, dur: 1.15, bake: 3 }, (S, p) => {
   const t = S.t, P = p.pitch, r = p.r;
   const n = 6 + Math.floor(r() * 3); // 6..8 rockets
   for (let i = 0; i < n; i++) {
@@ -403,7 +403,7 @@ def('mortar_fire', { gain: 0.55, max: 4, minInt: 80, pri: 2, reverb: 0.22, echo:
   nz(S, { t: t + 0.05, ft: 'bandpass', f: 1800, f1: 3500, fs: 0.4, q: 2, pk: 0.1, a: 0.1, d: 0.35 });
 });
 
-def('emp_pulse', { gain: 0.55, max: 2, minInt: 250, pri: 2, reverb: 0.3, echo: 0.2, valley: 0.15, duck: 0.2, range: 1.8, pv: 0.04, dur: 1.7, bake: 2 }, (S, p) => {
+def('emp_pulse', { gain: 0.5, max: 2, minInt: 250, pri: 2, reverb: 0.3, echo: 0.2, valley: 0.15, duck: 0.2, range: 1.8, pv: 0.04, dur: 1.7, bake: 2 }, (S, p) => {
   const t = S.t, P = p.pitch;
   const sh = S.ws(4);
   sh.connect(S.out);
@@ -433,7 +433,7 @@ def('emp_pulse', { gain: 0.55, max: 2, minInt: 250, pri: 2, reverb: 0.3, echo: 0
   nz(S, { t: t + 0.1, k: 'crackle', ft: 'bandpass', f: 4000, q: 1, pk: 0.35, a: 0.05, d: 1.0, rate: 0.9 });
 });
 
-def('prism_split', { gain: 0.45, max: 3, minInt: 90, pri: 1, reverb: 0.3, echo: 0.1, range: 1.3, pv: 0.04, dur: 0.95, bake: 3 }, (S, p) => {
+def('prism_split', { gain: 0.7, max: 3, minInt: 90, pri: 1, reverb: 0.3, echo: 0.1, range: 1.3, pv: 0.04, dur: 0.95, bake: 3 }, (S, p) => {
   const t = S.t, P = p.pitch, r = p.r;
   // Crystalline shimmer: high inharmonic partials with a fast tremolo.
   const sg = S.g(0);
@@ -764,7 +764,7 @@ def('shield_hit', { gain: 0.45, max: 4, minInt: 50, reverb: 0.15, dur: 0.6, bake
   tone(S, { f: 160 * P, f1: 80 * P, fs: 0.1, pk: 0.4, a: 0.002, d: 0.12 });
 });
 
-def('shield_up', { gain: 0.45, max: 2, minInt: 200, pri: 1, reverb: 0.3, range: 1.3, pv: 0.03, dur: 1.45, bake: 2 }, (S, p) => {
+def('shield_up', { gain: 0.55, max: 2, minInt: 200, pri: 1, reverb: 0.3, range: 1.3, pv: 0.03, dur: 1.45, bake: 2 }, (S, p) => {
   const t = S.t, P = p.pitch, D = 0.85;
   // Rising charge hum: detuned saws through a resonant lowpass sweeping up.
   const lp = S.f('lowpass', 300, 6);
@@ -829,7 +829,7 @@ def('heal', { gain: 0.3, max: 3, minInt: 120, pri: 0, reverb: 0.25, range: 1.1, 
   nz(S, { ft: 'bandpass', f: 6000, q: 2, pk: 0.12, a: 0.1, d: 0.45, to: g });
 });
 
-def('mech_step', { gain: 0.55, max: 4, minInt: 90, pri: 1, reverb: 0.1, echo: 0.15, range: 1.3, pv: 0.07, gv: 1.5, dur: 0.95, bake: 4 }, (S, p) => {
+def('mech_step', { gain: 0.45, max: 4, minInt: 90, pri: 1, reverb: 0.1, echo: 0.15, range: 1.3, pv: 0.07, gv: 1.5, dur: 0.95, bake: 4 }, (S, p) => {
   const t = S.t, P = p.pitch, r = p.r;
   // Servo whine as the leg swings down.
   const s = S.osc('sawtooth', 180 * P, t, 0.14);
@@ -969,7 +969,7 @@ def('upgrade', { gain: 0.5, max: 2, minInt: 150, cat: 'ui', reverb: 0.15, pv: 0.
   chime(S, t + D + 0.13, 1568, 0.24, 0.7);
 });
 
-def('ui_upgrade_choice', { gain: 0.42, max: 2, minInt: 120, cat: 'ui', reverb: 0.12, pv: 0.0, dur: 0.6 }, (S) => {
+def('ui_upgrade_choice', { gain: 0.55, max: 2, minInt: 120, cat: 'ui', reverb: 0.12, pv: 0.0, dur: 0.6 }, (S) => {
   const t = S.t;
   const relay = (tt, f, pk) => {
     tick(S, tt, 3800, 0.55, 420);
@@ -1016,10 +1016,10 @@ def('ui_click', { gain: 0.34, max: 3, minInt: 25, cat: 'ui', pv: 0.04, gv: 0.8, 
   tick(S, t + 0.012 + r() * 0.004, 3000 * P, 0.35, 380 * P);
 });
 
-def('ui_hover', { gain: 0.12, max: 2, minInt: 40, cat: 'ui', pv: 0.03, dur: 0.04, bake: 2 }, (S, p) => {
+def('ui_hover', { gain: 0.16, max: 2, minInt: 40, cat: 'ui', pv: 0.03, dur: 0.04, bake: 2 }, (S, p) => {
   const P = p.pitch;
-  nz(S, { ft: 'bandpass', f: 5200 * P, q: 2, pk: 0.5, a: 0.0003, d: 0.004 });
-  tone(S, { f: 2400 * P, pk: 0.14, a: 0.0005, d: 0.012 });
+  nz(S, { ft: 'bandpass', f: 5200 * P, q: 2, pk: 0.6, a: 0.0003, d: 0.005 });
+  tone(S, { f: 2400 * P, pk: 0.22, a: 0.0005, d: 0.014 });
 });
 
 def('ui_error', { gain: 0.24, max: 1, minInt: 150, cat: 'ui', pv: 0.0, dur: 0.32 }, (S) => {
@@ -1058,8 +1058,8 @@ def('ui_open', { gain: 0.4, max: 2, minInt: 60, cat: 'ui', pv: 0.03, dur: 0.24 }
 
 def('credits_tick', { gain: 0.14, max: 2, minInt: 40, cat: 'ui', pv: 0.03, dur: 0.03, bake: 2 }, (S, p) => {
   const P = p.pitch;
-  nz(S, { ft: 'bandpass', f: 3600 * P, q: 2, pk: 0.6, a: 0.0003, d: 0.004 });
-  tone(S, { f: 2100 * P, pk: 0.22, a: 0.0004, d: 0.012 });
+  nz(S, { ft: 'bandpass', f: 3600 * P, q: 2, pk: 0.7, a: 0.0003, d: 0.005 });
+  tone(S, { f: 2100 * P, pk: 0.32, a: 0.0004, d: 0.014 });
 });
 
 def('wave_start', { gain: 0.42, max: 1, minInt: 800, pri: 3, reverb: 0.32, echo: 0.15, range: 99, pv: 0.0, dur: 1.55 }, (S) => {
@@ -1648,7 +1648,7 @@ ldef('engine_heavy', { gain: 0.11, maxAudible: 3, range: 1, fade: 0.5 }, (S) => 
 // --------------------------------------------------------------- vehicles
 
 ldef('engine_light', {
-  gain: 0.12, maxAudible: 3, range: 1, fade: 0.4, eventEvery: [2.5, 6.5],
+  gain: 0.25, maxAudible: 3, range: 1, fade: 0.4, eventEvery: [2.5, 6.5],
   layers: [
     {
       len: 1.6, mode: 'lin', fn(S, q) {
@@ -1707,7 +1707,7 @@ ldef('engine_light', {
 });
 
 ldef('tracks', {
-  gain: 0.14, maxAudible: 3, range: 1, fade: 0.5, eventEvery: [1.5, 5],
+  gain: 0.12, maxAudible: 3, range: 1, fade: 0.5, eventEvery: [1.5, 5],
   layers: [
     {
       len: 2.4, mode: 'lin', fn(S, q) {
@@ -1776,7 +1776,7 @@ ldef('tracks', {
 });
 
 ldef('rotor', {
-  gain: 0.15, maxAudible: 2, range: 1.4, fade: 0.6,
+  gain: 0.25, maxAudible: 2, range: 1.4, fade: 0.6,
   layers: [
     {
       len: 2.28, mode: 'wrap', fn(S, q) {
@@ -1820,7 +1820,7 @@ ldef('rotor', {
 });
 
 ldef('drone', {
-  gain: 0.09, maxAudible: 2, range: 1, fade: 0.4, eventEvery: [3, 7],
+  gain: 0.18, maxAudible: 2, range: 1, fade: 0.4, eventEvery: [3, 7],
   layers: [
     {
       len: 1.4, mode: 'lin', fn(S, q) {
@@ -1858,7 +1858,7 @@ ldef('drone', {
 });
 
 ldef('march', {
-  gain: 0.2, maxAudible: 2, range: 1, fade: 0.6,
+  gain: 0.45, maxAudible: 2, range: 1, fade: 0.6,
   layers: [
     { len: 4.0, mode: 'wrap', fn: (S, q) => squad(S, q, [7, 7, 8]) },
     { len: 4.6, mode: 'wrap', fn: (S, q) => squad(S, q, [8, 8, 9]) },
@@ -1894,7 +1894,7 @@ function squad(S, q, steps) {
 // --------------------------------------------------------------- energy / fire
 
 ldef('shield_hum', {
-  gain: 0.08, maxAudible: 2, range: 0.9, fade: 0.5, eventEvery: [3, 8],
+  gain: 0.065, maxAudible: 2, range: 0.9, fade: 0.5, eventEvery: [3, 8],
   layers: [
     {
       len: 3.2, mode: 'lin', fn(S, q) {
@@ -1932,7 +1932,7 @@ ldef('shield_hum', {
 });
 
 ldef('fire_crackle', {
-  gain: 0.16, maxAudible: 3, range: 1, fade: 0.6, eventEvery: [1.2, 3.5],
+  gain: 0.14, maxAudible: 3, range: 1, fade: 0.6, eventEvery: [1.2, 3.5],
   layers: [
     {
       len: 2.7, mode: 'xf', fn(S, q) {
@@ -2005,7 +2005,7 @@ ldef('ambience_temperate', {
   const wind = (pan, f, q, amp) => {
     const n = S.noise('pink', t);
     const bp = S.f('bandpass', f, q);
-    wander(S, bp.frequency, f * 1.3, rnd(r, 0.012, 0.018));
+    wander(S, bp.frequency, f * 0.9, rnd(r, 0.012, 0.018));
     const g = S.g(amp);
     wander(S, g.gain, amp * 1.4, rnd(r, 0.018, 0.03));
     S.ch(n, bp, g, S.pan(pan), S.out);
@@ -2056,7 +2056,7 @@ ldef('ambience_arctic', {
   // Gusting wind: two bands whose level and centre wander independently.
   const w1 = S.noise('pink', t);
   const b1 = S.f('bandpass', 500, 1.0);
-  wander(S, b1.frequency, 600, 0.02);
+  wander(S, b1.frequency, 420, 0.02);
   const g1 = S.g(0.5);
   wander(S, g1.gain, 0.8, rnd(r, 0.03, 0.045));
   S.ch(w1, b1, g1, S.pan(-0.4), S.out);
@@ -2084,7 +2084,7 @@ ldef('ambience_arctic', {
 });
 
 ldef('ambience_night', {
-  gain: 0.15, maxAudible: 1, range: 99, fade: 2.5, amb: true, pri: 3, reverb: 0.3, eventEvery: [9, 24],
+  gain: 0.24, maxAudible: 1, range: 99, fade: 2.5, amb: true, pri: 3, reverb: 0.3, eventEvery: [9, 24],
   layers: [
     {
       len: 3.0, mode: 'wrap', fn(S, q) {
@@ -2221,7 +2221,7 @@ ldef('ambience_wasteland', {
   // Hot dry wind and sand hiss.
   const w = S.noise('pink', t);
   const bp = S.f('bandpass', 900, 0.8);
-  wander(S, bp.frequency, 900, 0.02);
+  wander(S, bp.frequency, 750, 0.02);
   const wg = S.g(0.45);
   wander(S, wg.gain, 0.7, rnd(r, 0.025, 0.04));
   S.ch(w, bp, wg, S.pan(-0.3), S.out);
