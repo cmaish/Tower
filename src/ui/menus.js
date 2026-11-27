@@ -152,10 +152,10 @@ export class Menus {
       const txt = el.querySelector('.br-text');
       clearInterval(this.typeT);
       const full = sel.briefing;
-      let i = 0;
+      const t0 = performance.now();
       txt.textContent = '';
       this.typeT = setInterval(() => {
-        i += 3;
+        const i = Math.ceil((performance.now() - t0) / 6);
         txt.textContent = full.slice(0, i);
         if (i >= full.length) clearInterval(this.typeT);
       }, 16);

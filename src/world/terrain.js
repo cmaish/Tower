@@ -82,7 +82,7 @@ export class Terrain {
         const lat = clamp(L.roadLat[id] / 2.4 + 0.5, 0, 1);
         const blight = clamp(cb[id] * 2.2 * (L.theme.blightBoost || 1), 0, 1);
         const hqd = Math.max(Math.abs(wx - L.hqCenter.x), Math.abs(wz - L.hqCenter.z));
-        const dirt = Math.max((1 - smoothstep(1.0, 2.4, d)) * 0.7, (1 - smoothstep(3, 5.5, hqd)) * 0.9);
+        const dirt = Math.max((1 - smoothstep(1.0, 2.2, d)) * 0.38, (1 - smoothstep(3, 5.5, hqd)) * 0.9);
         mask[id * 4] = road * 255;
         mask[id * 4 + 1] = lat * 255;
         mask[id * 4 + 2] = blight * 255;

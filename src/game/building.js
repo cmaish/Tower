@@ -148,7 +148,8 @@ export class Building {
   }
 
   takeDamage(amount) {
-    if (!this.alive || this.state === 'building' && this.buildT < 0.2) amount *= 0.5;
+    if (!this.alive) return;
+    if (this.state === 'building' && this.buildT < 0.2) amount *= 0.5;
     this.hp -= amount;
     this.flash = 1;
     if (this.hp <= 0 && this.alive) {

@@ -378,7 +378,7 @@ export class Effects {
     const g = this.groundAt(pos.x, pos.z);
     const base = _a.copy(pos);
     // flash
-    p.emit({ additive: true, pos: base, size: 1.4 * size, size1: 3.2 * size, life: 0.12, cell: ATLAS.GLOW, color: [8, 6, 4, 1], color1: [4, 1.5, 0.4, 0] });
+    p.emit({ additive: true, pos: base, size: 1.4 * size, size1: 3.2 * size, life: 0.12, cell: ATLAS.GLOW, color: [6 / Math.max(1, size * 0.6), 4.5 / Math.max(1, size * 0.6), 3 / Math.max(1, size * 0.6), 1], color1: [3, 1.2, 0.3, 0] });
     p.emit({ additive: true, pos: base, size: 1.2 * size, size1: 2.4 * size, life: 0.18, cell: ATLAS.STAR, rot: rand(0, 6), color: [6, 4, 2, 1], color1: [2, 0.6, 0.1, 0] });
     // fireballs
     for (let i = 0; i < this.n(7 * size + 3); i++) {
@@ -404,7 +404,7 @@ export class Effects {
       if (opts.scorch !== false) this.decals.add(_c.set(pos.x, g, pos.z), 1.6 * size + rand(0, 0.6), opts.normal);
     }
     if (opts.debris !== false && size >= 0.7) this.debris.burst(base, Math.floor(5 * size), size);
-    this.lights.flash(_c.copy(base).setY(base.y + 0.8), 0xff9040, 30 * size, 9 * size, 0.35 + size * 0.15);
+    this.lights.flash(_c.copy(base).setY(base.y + 0.8), 0xff9040, 24 * Math.min(size, 1.6), 9 * size, 0.35 + size * 0.15);
     if (size >= 0.9) this.shake(Math.min(0.6, 0.12 * size));
   }
 

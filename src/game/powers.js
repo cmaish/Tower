@@ -198,22 +198,22 @@ export class Powers {
           fired = true;
           g.audio.play('orbital_fire', { volume: 1 });
           g.audio.play('explosion_huge', { x: target.x, z: target.z, volume: 1 });
-          fx.beam(top, target, new THREE.Color(3, 5, 9), 3.2, 1.4);
-          fx.beam(top, target, new THREE.Color(6, 6, 6), 1.2, 1.1);
+          fx.beam(top, target, new THREE.Color(1.0, 1.9, 4.0), 1.5, 1.3);
+          fx.beam(top, target, new THREE.Color(2.4, 2.6, 3.0), 0.55, 1.0);
           fx.shockwave(target, R * 2.4, [2, 3.5, 6, 1], 0.9);
           fx.shockwave(target, R * 1.4, [5, 4, 3, 1], 0.5);
-          fx.explosion(target, 3.2, { normal: new THREE.Vector3(0, 1, 0) });
-          for (let i = 0; i < 10; i++) {
-            const a = rand(0, 6.28), r = rand(1, R);
+          fx.explosion(target, 2.4, { normal: new THREE.Vector3(0, 1, 0) });
+          for (let i = 0; i < 7; i++) {
+            const a = rand(0, 6.28), r = rand(1.5, R);
             const p = new THREE.Vector3(target.x + Math.cos(a) * r, 0, target.z + Math.sin(a) * r);
             p.y = g.level.groundHeight(p.x, p.z);
-            setTimeout(() => fx.explosion(p, rand(0.9, 1.6)), rand(80, 900));
+            setTimeout(() => fx.explosion(p, rand(0.8, 1.3)), rand(150, 1100));
           }
           fx.decals.add(target, R * 2.6, null, 90);
-          fx.lights.flash(_a.copy(target).setY(target.y + 3), 0xb0d8ff, 220, 40, 1.4);
+          fx.lights.flash(_a.copy(target).setY(target.y + 3), 0xb0d8ff, 80, 30, 1.2);
           g.weapons.splash(target, R, 3600 * g.powerScale, 'orbital', null, { air: true });
           g.shake(1.2);
-          g.screenFlash(1.0, [0.7, 0.85, 1]);
+          g.screenFlash(0.35, [0.7, 0.85, 1]);
           g.grade({ uCA: 0.0025 });
           return true;
         }

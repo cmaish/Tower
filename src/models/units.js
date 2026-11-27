@@ -22,9 +22,9 @@ function mesh(g, mat, cast = true) {
   return o;
 }
 const C = PAL;
-const H = { c: C.charcoal, m: 0.55, ro: 0.5 };
-const H2 = { c: C.charcoal2, m: 0.55, ro: 0.5 };
-const RED = { c: C.crimson, m: 0.35, ro: 0.45 };
+const H = { c: C.charcoal, m: 0.62, ro: 0.36 };
+const H2 = { c: C.charcoal2, m: 0.62, ro: 0.4 };
+const RED = { c: C.crimson, m: 0.3, ro: 0.38 };
 const LIGHT = { c: C.red, m: 0, ro: 0.2, e: 3 };
 
 function treads(m, len, w, h, x, y = 0) {
