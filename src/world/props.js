@@ -192,7 +192,7 @@ export class Props {
           this.crystals.push({ x: c.x, z: c.z });
         } else if (t === T.MOUNTAIN && rng.chance(0.35)) {
           const x = c.x + rng.float(-0.6, 0.6), z = c.z + rng.float(-0.6, 0.6);
-          rocks.add(rng.int(0, 2), x, H(x, z) - 0.2, z, rng.float(0, 6.28), rng.float(1.0, 2.0));
+          rocks.add(rng.int(0, 2), x, H(x, z) - 0.25, z, rng.float(0, 6.28), rng.float(0.7, 1.25));
         } else if (t === T.GRASS && L.elev[L.idx(i, j)] === 0 && rng.chance(0.04)) {
           const x = c.x + rng.float(-0.8, 0.8), z = c.z + rng.float(-0.8, 0.8);
           rocks.add(rng.int(0, 2), x, H(x, z) - 0.15, z, rng.float(0, 6.28), rng.float(0.25, 0.45));
@@ -237,6 +237,66 @@ export class Props {
     this.buildRuins(rng);
     this.buildBridges();
     this.buildBarricades(rng);
+    if (th.lamps) this.buildLamps(rng);
+  }
+
+  buildLamps(rng) {
+    const L = this.level;
+    const post = geoFrom((m) => {
+      m.cyl(0.05, 0.07, 2.6, { p: [0, 1.3, 0], c: PAL.darkSteel, m: 0.85, ro: 0.4, seg: 6 });
+      m.box(0.7, 0.06, 0.08, { p: [0.3, 2.6, 0], c: PAL.darkSteel, m: 0.85, ro: 0.4 });
+      m.box(0.3, 0.1, 0.18, { p: [0.6, 2.55, 0], c: PAL.gunmetal, m: 0.7, ro: 0.4 });
+      m.box(0.24, 0.03, 0.12, { p: [0.6, 2.49, 0], c: 0xffd9a0, m: 0, ro: 0.2, e: 5 });
+      m.box(0.18, 0.3, 0.18, { p: [0, 0.15, 0], c: PAL.concreteDark, m: 0, ro: 0.9 });
+    });
+    const sc = new Scatter([post], this.structMat);
+    const pools = [];
+    const seen = new Set();
+    for (const r of L.routes) {
+      for (let d = 4; d < r.length - 4; d += 7.5) {
+        const p = new THREE.Vector3(), dir = new THREE.Vector3();
+        L.samplePath(r, d, p, dir);
+        const side = (Math.floor(d / 7.5) % 2) * 2 - 1;
+        const x = p.x - dir.z * side * 1.35, z = p.z + dir.x * side * 1.35;
+        const key = `${Math.round(x / 3)},${Math.round(z / 3)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const [ti, tj] = L.worldToTile(x, z);
+        const t = L.getType(ti, tj);
+        if (t === T.WATER || t === T.BRIDGE || t === T.HQ) continue;
+        // local +X (the lamp arm) points back toward the road centre
+        const rot = Math.atan2(dir.x * side, dir.z * side);
+        sc.add(0, x, L.terrainHeight(x, z) - 0.05, z, rot, 1);
+        const px = x + Math.cos(rot) * 0.9, pz = z - Math.sin(rot) * 0.9;
+        pools.push(new THREE.Vector3(px, L.groundHeight(px, pz), pz));
+      }
+    }
+    sc.build(this.group);
+    // additive light pools on the ground (cheap fake lighting)
+    const tex = (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      grd.addColorStop(0, 'rgba(255,220,170,1)');
+      grd.addColorStop(0.35, 'rgba(255,200,140,0.45)');
+      grd.addColorStop(1, 'rgba(255,190,120,0)');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 128, 128);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.34, 0.26, 0.17), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const im = new THREE.InstancedMesh(geo, mat, pools.length);
+    pools.forEach((p, i) => {
+      _m.compose(_p.set(p.x, p.y + 0.06, p.z), _q.identity(), _s.set(4.6, 1, 4.6));
+      im.setMatrixAt(i, _m);
+    });
+    im.renderOrder = 3;
+    this.group.add(im);
   }
 
   buildGrass(rng) {

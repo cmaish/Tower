@@ -76,9 +76,15 @@ class App {
       if (document.hidden && this.game && this.mode === 'game' && !this.game.paused && this.game.phase === 'battle') this.togglePause(true, true);
     });
     const unlock = () => {
+      const was = this.audio.ready;
       this.audio.unlock();
       this.applyAudio();
-      if (this.mode === 'title' || this.mode === 'missions') this.audio.music.play('menu');
+      if (was) return;
+      setTimeout(() => {
+        if (!this.audio.ready) return;
+        if (this.mode === 'game') this.audio.music.play('battle');
+        else this.audio.music.play('menu');
+      }, 50);
     };
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);

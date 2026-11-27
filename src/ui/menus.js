@@ -201,7 +201,7 @@ export class Menus {
         <label>Reduced flashes<input type="checkbox" data-k="noflash" ${s.flashes === false ? 'checked' : ''}></label>
         <label>Show FPS<input type="checkbox" data-k="fps" ${s.fps ? 'checked' : ''}></label>
         <div class="set-sec">AUDIO</div>
-        ${['master', 'music', 'sfx', 'voice'].map((k) => `<label>${k[0].toUpperCase() + k.slice(1)}<input type="range" min="0" max="100" data-k="vol_${k}" value="${Math.round((s.volumes[k] ?? 1) * 100)}"></label>`).join('')}
+        ${[['master', 'Master'], ['music', 'Music'], ['sfx', 'Effects'], ['voice', 'Announcer']].map(([k, lbl]) => `<label>${lbl}<input type="range" min="0" max="100" data-k="vol_${k}" value="${Math.round((s.volumes[k] ?? 1) * 100)}"></label>`).join('')}
         <label>Announcer speech<input type="checkbox" data-k="speech" ${s.speech ? 'checked' : ''}></label>
         <div class="set-sec">CONTROLS</div>
         <label>Edge scrolling<input type="checkbox" data-k="edge" ${s.edgeScroll ? 'checked' : ''}></label>

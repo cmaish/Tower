@@ -145,6 +145,13 @@ export class Game {
   notify(text, kind = 'info') {
     this.emit('message', { text, kind });
   }
+  /** One-time contextual tutorial hint. */
+  hint(key, text) {
+    this.hints ||= new Set();
+    if (this.hints.has(key) || this.attract) return;
+    this.hints.add(key);
+    setTimeout(() => this.notify(text, 'warn'), 1800);
+  }
   shake(v) {
     this.cam.addTrauma(v * (this.app.settings.shake ?? 1));
   }
@@ -206,6 +213,11 @@ export class Game {
     this.audio.music.sting('wave');
     if (w.final) this.say('final_wave');
     else if (w.tags.includes('boss')) this.say('boss');
+    if (w.tags.includes('air')) this.hint('air', 'TIP: Aircraft cut across open ground. Only Vulcan Nests and Hydra SAM sites can hit them.');
+    if (w.tags.includes('stealth')) this.hint('stealth', 'TIP: Cloaked tanks become visible when they pass close to any of your structures.');
+    if (w.tags.includes('boss')) this.hint('boss', 'TIP: Behemoth Crawlers absorb enormous damage. Save your support powers and focus Lance Spires and Bulwark Cannons on them.');
+    if (w.n === 3) this.hint('upgrade', 'TIP: Select a tower to upgrade it, change its targeting, or repair it. High ground grants +15% range.');
+    if (w.n === 5) this.hint('econ', 'TIP: Viridium Extractors next to crystal fields generate steady income.');
     else if (w.tags.includes('stealth') && !this.sawStealth) {
       this.sawStealth = true;
       this.say('stealth');
@@ -258,6 +270,7 @@ export class Game {
     if (low !== this.lowPower) {
       this.lowPower = low;
       if (low) {
+        this.hint('power', 'TIP: Build Power Plants (key 8) — towers fire at half rate and Arc Coils / Lance Spires shut down while power is low.');
         this.say('low_power');
         this.audio.play('power_down', { volume: 0.7 });
       } else if (this.buildings.length) {

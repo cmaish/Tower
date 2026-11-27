@@ -166,7 +166,7 @@ export function createWater(level, terrain, detailTex) {
   };
   const mat = new THREE.MeshStandardMaterial({
     color: th.water,
-    roughness: th.frozen ? 0.28 : 0.04,
+    roughness: th.frozen ? 0.28 : th.waterRough ?? 0.05,
     metalness: 0,
     transparent: true,
     envMapIntensity: th.frozen ? 0.9 : 1.4,

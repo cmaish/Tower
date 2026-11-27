@@ -97,6 +97,7 @@ export class HUD {
       <div class="selpanel panel hidden"></div>
       <div class="tooltip hidden"></div>
       <div class="pw-low hidden">${ICON.bolt} LOW POWER</div>
+      <div class="bossbar hidden"><div class="bb-name"></div><div class="bb-track"><div class="bb-fill"></div></div></div>
       <div class="modehint hidden"></div>
     `;
     this.root.appendChild(el);
@@ -453,6 +454,14 @@ export class HUD {
     };
     setP('air', pw.air, true);
     setP('orbital', pw.orbital, pw.hasUplink);
+    // boss bar
+    const boss = g.enemies.find((e) => e.boss && e.alive);
+    const bb = $('.bossbar');
+    bb.classList.toggle('hidden', !boss);
+    if (boss) {
+      $('.bb-name').textContent = boss.def.name.toUpperCase();
+      $('.bb-fill').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
+    }
     this.updateSelection();
     this.drawRadar(dt);
     this.drawOverlay(dt);

@@ -180,6 +180,12 @@ body[data-mode='air'] #view, body[data-mode='orbital'] #view { cursor: crosshair
 .pw-low svg { width: 16px; height: 16px; }
 .modehint { position: absolute; top: 96px; left: calc(50% - var(--sb-w) / 2); transform: translateX(-50%); font-size: 14px; font-weight: 600; letter-spacing: 0.05em; color: #e9f2e4; background: rgba(0, 0, 0, 0.6); border: 1px solid rgba(255, 255, 255, 0.12); padding: 4px 12px; border-radius: 2px; pointer-events: none !important; white-space: nowrap; }
 
+/* boss bar */
+.bossbar { position: absolute; top: 74px; left: calc(50% - var(--sb-w) / 2); transform: translateX(-50%); width: min(460px, 50vw); pointer-events: none !important; text-align: center; }
+.bb-name { font-family: var(--title); font-weight: 800; letter-spacing: 0.3em; font-size: 13px; color: #ff8a7a; text-shadow: 0 0 10px rgba(255, 60, 40, 0.7); margin-bottom: 3px; }
+.bb-track { height: 9px; background: rgba(10, 2, 2, 0.8); border: 1px solid #5a1610; box-shadow: 0 0 12px rgba(255, 40, 20, 0.35); }
+.bb-fill { height: 100%; background: linear-gradient(180deg, #ff6a4a, #9e1a0e); transition: width 0.25s; }
+
 /* selection panel */
 .selpanel { position: absolute; left: 50%; bottom: 12px; transform: translateX(calc(-50% - var(--sb-w) / 2)); display: flex; gap: 10px; padding: 8px; width: min(540px, calc(100vw - var(--sb-w) - 24px)); animation: panelin 0.15s; }
 @keyframes panelin { from { transform: translateX(calc(-50% - var(--sb-w) / 2)) translateY(10px); opacity: 0; } }
@@ -279,6 +285,7 @@ body.in-game .fps { left: auto; right: calc(var(--sb-w) + 8px); }
 .ms-card.th-temperate::before { background: linear-gradient(90deg, transparent 40%, #5e7a3a); }
 .ms-card.th-arctic::before { background: linear-gradient(90deg, transparent 40%, #8fb2cc); }
 .ms-card.th-wasteland::before { background: linear-gradient(90deg, transparent 40%, #3aa35a); }
+.ms-card.th-night::before { background: linear-gradient(90deg, transparent 40%, #2a4a8a); }
 .ms-card:hover { transform: translateX(4px); }
 .ms-card.on { box-shadow: inset 4px 0 0 var(--green), 0 0 0 1px rgba(109, 255, 142, 0.4), 0 0 24px rgba(109, 255, 142, 0.12); }
 .ms-card.locked { filter: grayscale(1) brightness(0.55); }
@@ -325,7 +332,7 @@ body.in-game .fps { left: auto; right: calc(var(--sb-w) + 8px); }
 .help-body h3 { margin: 0 0 4px; font-family: var(--title); font-size: 14px; letter-spacing: 0.25em; color: var(--green); }
 .help-body p { margin: 0; }
 .help-body kbd { font-family: var(--mono); font-size: 12px; border: 1px solid #4a544f; border-bottom-width: 2px; padding: 0 5px; border-radius: 3px; background: #121615; color: #eee; }
-.help-towers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.help-towers { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .help-towers div { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
 .help-towers img { width: 100%; border: 1px solid #000; }
 .help-towers b { font-size: 14px; color: #eef3e6; }
