@@ -163,6 +163,7 @@ export function createWater(level, terrain, detailTex) {
     uDeep: { value: new THREE.Color(th.waterDeep) },
     uWaterLevel: { value: WATER_LEVEL },
     uFrozen: { value: th.frozen ? 1 : 0 },
+    uBump: { value: th.waterBump ?? 0.38 },
   };
   const mat = new THREE.MeshStandardMaterial({
     color: th.water,
@@ -180,7 +181,7 @@ export function createWater(level, terrain, detailTex) {
       .replace(
         '#include <common>',
         `#include <common>
-        uniform sampler2D tDetail, tHeight; uniform vec4 uHF; uniform float uTime, uWaterLevel, uFrozen;
+        uniform sampler2D tDetail, tHeight; uniform vec4 uHF; uniform float uTime, uWaterLevel, uFrozen, uBump;
         uniform vec3 uShallow, uDeep; varying vec3 vWW;
         vec3 wBump(vec3 surfPos, vec3 surfNorm, float h, float scale) {
           vec3 sx = dFdx(surfPos); vec3 sy = dFdy(surfPos);
@@ -229,7 +230,7 @@ export function createWater(level, terrain, detailTex) {
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-         normal = wBump(-vViewPosition, normal, waveH, uFrozen > 0.5 ? 0.4 : 0.38);`
+         normal = wBump(-vViewPosition, normal, waveH, uFrozen > 0.5 ? 0.4 : uBump);`
       );
   };
   mat.customProgramCacheKey = () => 'water-v1';

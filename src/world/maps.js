@@ -144,7 +144,8 @@ export const THEMES = {
     snow: 0,
     storms: false,
     lamps: true,
-    waterRough: 0.35,
+    waterRough: 0.14,
+    waterBump: 0.08,
   },
 };
 
