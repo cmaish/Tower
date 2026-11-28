@@ -207,7 +207,7 @@ export class Enemy {
     }
     // the Matriarch knits itself back together when left alone
     if (this.def.regen && this.hp < this.maxHp && (this.submerged || g.time - this.lastHitT > 3)) {
-      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * this.def.regen * dt * (this.submerged ? 2.5 : 1));
+      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * this.def.regen * dt * (this.submerged ? 1.8 : 1));
     }
     if (this.type === 'herald' && this.enraged) this.speedBoost = 1.6;
     if (this.type === 'matriarch' && this.enraged) this.speedBoost = 1.25;
