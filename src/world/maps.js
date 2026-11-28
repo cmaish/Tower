@@ -1050,7 +1050,7 @@ MAPS.forEach((m, i) => (m.n = i + 1));
 export const ACTS = [
   { from: 1, title: 'ACT I · THE FRONT' },
   { from: 5, title: 'ACT II · THORNFIRE' },
-  { from: 9, title: 'TIDEBREAK · TWENTY YEARS LATER' },
+  { from: 9, title: 'ACT III · TIDEBREAK' },
 ];
 
 export function getMap(id) {
