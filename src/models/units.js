@@ -1,5 +1,6 @@
 // Enemy vehicle / aircraft models (Crimson Legion). Forward is +Z.
 // Rig: { root, body, turret, pitch, muzzles[], recoil[], wheels[], rotors[], legs, material, radius, height }
+// Naval rigs (Tidebreak) may also carry stacks[] (funnel tops for smoke); their y=0 is the waterline.
 import * as THREE from 'three';
 import { Mesher, PAL } from '../core/modeling.js';
 import { createModelMaterial } from '../core/materials.js';
@@ -1526,6 +1527,1412 @@ function herald(mat) {
   return { root, body, turret, pitch, muzzles, recoil, wheels: [], core, rings, radius: 2.8, height: 4.6, treads: true };
 }
 
+// ---------------------------------------------------------------------------
+// Tidebreak: the Black Tide navy (the Legion's sea-borne successor, twenty years on).
+// Naval rigs put the WATERLINE at y=0 (the game places the root on the water surface) with the hull
+// dipping below it; hover rigs put the skirt bottom at y=0. Forward is +Z.
+const PI = Math.PI;
+const TH = { c: 0x222428, m: 0.62, ro: 0.42 }; // gunmetal-black hull
+const TH2 = { c: 0x393d43, m: 0.66, ro: 0.4 }; // dark-steel superstructure
+const TDECK = { c: 0x47494b, m: 0.3, ro: 0.8 }; // non-skid deck
+const TRED = { c: 0x9c1d19, m: 0.3, ro: 0.42 }; // crimson bands and markings (Legion lineage)
+const TFOUL = { c: 0x3b1714, m: 0.2, ro: 0.7 }; // dark antifouling below the waterline
+const RUST = { c: 0x6d3418, m: 0.1, ro: 0.92 };
+const TEAL = { c: 0x3e7a6d, m: 0.35, ro: 0.62 }; // corroded verdigris
+const TBONE = { c: 0xa9a08a, m: 0.08, ro: 0.66 }; // corroded bone
+const SEA = { c: 0x2effc4, m: 0, ro: 0.2, e: 2.4 }; // sickly sea-green running lights
+const SEAGLASS = { c: 0x1d6a58, m: 0.4, ro: 0.12, e: 0.9 }; // lit bridge windows
+const TGLASS = { c: 0x14201f, m: 0.6, ro: 0.08 };
+const RUBBER = { c: 0x1a1a1c, m: 0.1, ro: 0.92 };
+const TARP = { c: 0x2e3a37, m: 0, ro: 0.95 };
+
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+}
+
+/** Indexed quad grid through rings of points (all rings the same length). Faces point along (ring step) x (station step). */
+function gridGeo(rings) {
+  const n = rings[0].length, pos = [], idx = [];
+  for (const r of rings) for (const p of r) pos.push(p[0], p[1], p[2]);
+  for (let i = 0; i < rings.length - 1; i++)
+    for (let j = 0; j < n - 1; j++) {
+      const a = i * n + j, b = a + 1, c = a + n, d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+/** Triangle fan closing a loop of points (counter-clockwise loop faces the viewer unless flipped). */
+function fanGeo(loop, flip) {
+  const n = loop.length, c = [0, 0, 0];
+  for (const p of loop) for (let k = 0; k < 3; k++) c[k] += p[k] / n;
+  const pos = [...c], idx = [];
+  for (const p of loop) pos.push(p[0], p[1], p[2]);
+  for (let j = 0; j < n; j++) {
+    const a = 1 + j, b = 1 + ((j + 1) % n);
+    if (flip) idx.push(0, b, a);
+    else idx.push(0, a, b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Ship hull lofted through stations (stern -> bow) { z, b: half-beam at the waterline, f: extra flare at the
+ * deck edge, t: deck height, k: keel depth (< 0), r: stem rake (z shift per unit of height) }. Waterline y=0:
+ * dark antifouling below, a crimson boot-top band just above, black topsides and a cambered deck.
+ * Returns { w(z, y): half-width of the hull surface, top(z): deck height on the centreline, draw(m) }.
+ */
+function hullShape(st, o = {}) {
+  const yb = o.band ?? 0.06, cam = o.camber ?? 0.02, U = o.U ?? [0.1, 0.6, 0.86, 0.97, 1];
+  const nU = U.length;
+  const sec = (s) => {
+    const f = s.f || 0, fl = (y) => s.b + f * Math.pow(Math.max(0, y) / s.t, 1.5);
+    const q = U.map((u, i) => [s.b * u, s.k * (1 - i / (nU - 1))]);
+    const ym = (yb + s.t) / 2;
+    q.push([fl(yb), yb], [fl(ym), ym], [s.b + f, s.t]);
+    return q;
+  };
+  const at = (zn) => {
+    if (zn <= st[0].z) return st[0];
+    for (let i = 1; i < st.length; i++)
+      if (zn <= st[i].z) {
+        const a = st[i - 1], b = st[i], t = (zn - a.z) / (b.z - a.z);
+        const L = (k) => (a[k] || 0) + ((b[k] || 0) - (a[k] || 0)) * t;
+        return { z: zn, b: L('b'), f: L('f'), t: L('t'), k: L('k'), r: L('r') };
+      }
+    return st[st.length - 1];
+  };
+  const nominal = (z, y) => {
+    let zn = z;
+    for (let i = 0; i < 4; i++) zn = z - (at(zn).r || 0) * y;
+    return zn;
+  };
+  const w = (z, y) => {
+    const q = sec(at(nominal(z, y)));
+    if (y <= q[0][1]) return q[0][0];
+    for (let i = 1; i < q.length; i++)
+      if (y <= q[i][1]) {
+        const [x0, y0] = q[i - 1], [x1, y1] = q[i];
+        return x0 + ((x1 - x0) * (y - y0)) / Math.max(1e-6, y1 - y0);
+      }
+    return q[q.length - 1][0];
+  };
+  const top = (z) => at(nominal(z, at(z).t)).t + cam;
+  const draw = (m) => {
+    const P = (s, x, y) => [x, y, s.z + (s.r || 0) * y];
+    const S = st.map((s) => [s, sec(s)]);
+    const L = (s, q, i) => P(s, -q[i][0], q[i][1]), R = (s, q, i) => P(s, q[i][0], q[i][1]);
+    const idx = (a, b) => (a <= b ? Array.from({ length: b - a + 1 }, (_, k) => a + k) : Array.from({ length: a - b + 1 }, (_, k) => a - k));
+    const strip = (fn) => S.map(([s, q]) => fn(s, q));
+    const under = idx(nU - 1, 0);
+    m.add(gridGeo(strip((s, q) => [...under.map((i) => L(s, q, i)), ...idx(0, nU - 1).map((i) => R(s, q, i))])), o.bot || TFOUL);
+    m.add(gridGeo(strip((s, q) => [L(s, q, nU), L(s, q, nU - 1)])), TRED);
+    m.add(gridGeo(strip((s, q) => [R(s, q, nU - 1), R(s, q, nU)])), TRED);
+    m.add(gridGeo(strip((s, q) => [L(s, q, nU + 2), L(s, q, nU + 1), L(s, q, nU)])), o.hull || TH);
+    m.add(gridGeo(strip((s, q) => [R(s, q, nU), R(s, q, nU + 1), R(s, q, nU + 2)])), o.hull || TH);
+    m.add(gridGeo(strip((s, q) => [R(s, q, nU + 2), P(s, 0, s.t + cam), L(s, q, nU + 2)])), o.deck || TDECK);
+    const loop = (s, q) => [...idx(nU + 2, 0).map((i) => L(s, q, i)), ...idx(0, nU + 2).map((i) => R(s, q, i)), P(s, 0, s.t + cam)];
+    m.add(fanGeo(loop(...S[0]), true), o.hull || TH);
+    const [sb, qb] = S[S.length - 1];
+    if (sb.b > 1e-3) m.add(fanGeo(loop(sb, qb), false), o.hull || TH);
+  };
+  return { w, top, draw, cam };
+}
+
+/** Thin plate lying on a hull side (s = +1 starboard / -1 port) centred at (z, y): decals, rust, belts, ports. */
+function onHull(m, H, s, z, y, len, h, o, rot = 0, d = 0.012) {
+  const x = H.w(z, y);
+  const yaw = Math.atan((H.w(z + 0.04, y) - H.w(z - 0.04, y)) / 0.08);
+  const lean = Math.atan((H.w(z, y + 0.03) - H.w(z, y - 0.03)) / 0.06);
+  m.box(d, h, len, { bevel: 0, ...o, p: [s * (x + d * 0.35), y, z], r3: [rot, s * yaw, -s * lean], order: 'YZX' });
+}
+/** Crimson sheer stripe along both gunwales between z0..z1. */
+function sheerLine(m, H, z0, z1, n, below = 0.035, h = 0.035) {
+  const dz = (z1 - z0) / n;
+  for (let i = 0; i < n; i++) {
+    const z = z0 + dz * (i + 0.5), y = H.top(z) - H.cam - below;
+    m.sym((s) => onHull(m, H, s, z, y, dz * 1.02, h, TRED, 0, 0.01));
+  }
+}
+/** Rust streaks running down a hull side below the deck edge. */
+function rustStreaks(m, H, n, z0, z1, y0, seed, hMax = 0.18) {
+  const r = rng(seed);
+  for (let i = 0; i < n; i++) {
+    const s = r() < 0.5 ? -1 : 1, z = z0 + (z1 - z0) * r(), h = hMax * (0.4 + 0.6 * r());
+    onHull(m, H, s, z, y0 - h / 2, 0.012 + r() * 0.02, h, RUST, 0, 0.008);
+  }
+}
+
+/** Rounded rectangle outline [[x, z], ...] (counter-clockwise seen from below, outward normal = (tz, -tx)). */
+function roundRect(hx, hz, rc, n = 5) {
+  const pts = [];
+  [[hx - rc, hz - rc], [rc - hx, hz - rc], [rc - hx, rc - hz], [hx - rc, rc - hz]].forEach(([cx, cz], k) => {
+    for (let i = 0; i <= n; i++) {
+      const a = (k + i / n) * (PI / 2);
+      pts.push([cx + Math.cos(a) * rc, cz + Math.sin(a) * rc]);
+    }
+  });
+  return pts;
+}
+/** Sweep a closed cross-section [[n (outward), y], ...] (counter-clockwise) around a closed outline: skirts, bands. */
+function tubeLoop(m, loop, prof, o) {
+  const n = loop.length, rings = [];
+  for (let i = 0; i <= n; i++) {
+    const p = loop[i % n], a = loop[(i + n - 1) % n], b = loop[(i + 1) % n];
+    const tx = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(tx, tz) || 1;
+    const nx = tz / l, nz = -tx / l;
+    rings.push([...prof, prof[0]].map(([q, y]) => [p[0] + nx * q, y, p[1] + nz * q]));
+  }
+  m.add(gridGeo(rings), o);
+}
+const circ = (r, n0, y0, k = 6) => Array.from({ length: k }, (_, i) => [n0 + Math.cos((i / k) * PI * 2) * r, y0 + Math.sin((i / k) * PI * 2) * r]);
+/** Points spaced ~`step` apart along a closed outline: [x, z, tangent angle]. */
+function alongLoop(loop, step) {
+  const out = [], n = loop.length;
+  let carry = 0;
+  for (let i = 0; i < n; i++) {
+    const a = loop[i], b = loop[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let d = carry;
+    while (d < l) {
+      const t = d / l;
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[0] - a[0], b[1] - a[1])]);
+      d += step;
+    }
+    carry = d - l;
+  }
+  return out;
+}
+
+/** Partial lathe (phi a0..a1) of a profile [[r, y], ...]. */
+function latheArc(m, prof, a0, a1, o) {
+  const seg = Math.max(2, Math.round(((o.seg ?? 24) * (a1 - a0)) / (PI * 2)));
+  m.add(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg, a0, a1 - a0), o);
+}
+/**
+ * Submarine pressure hull: profile [[r, z], ...] lathed along Z around (0, yc), scaled sx wide and sy tall.
+ * Draws black topsides, a crimson band across the waterline and dark antifouling below.
+ */
+function subShape(prof, yc, sx, sy) {
+  const R = (z) => {
+    if (z <= prof[0][1] || z >= prof[prof.length - 1][1]) return 0;
+    for (let i = 1; i < prof.length; i++)
+      if (z <= prof[i][1]) {
+        const [r0, z0] = prof[i - 1], [r1, z1] = prof[i];
+        return r0 + ((r1 - r0) * (z - z0)) / (z1 - z0);
+      }
+    return 0;
+  };
+  const Rm = Math.max(...prof.map((p) => p[0]));
+  const T = { p: [0, yc, 0], r3: [PI / 2, 0, 0], s: [sx, 1, sy] };
+  const ang = (y) => Math.acos(THREE.MathUtils.clamp(-(y - yc) / (sy * Rm), -1, 1));
+  return {
+    R,
+    w: (z, y) => sx * Math.sqrt(Math.max(0, R(z) ** 2 - ((y - yc) / sy) ** 2)),
+    top: (z) => yc + sy * R(z),
+    draw(m, o = {}) {
+      const aw = ang(o.lo ?? -0.05), ab = ang(o.hi ?? 0.05), seg = o.seg ?? 28;
+      latheArc(m, prof, ab, 2 * PI - ab, { ...TH, ...T, seg });
+      latheArc(m, prof, aw, ab, { ...TRED, ...T, seg });
+      latheArc(m, prof, 2 * PI - ab, 2 * PI - aw, { ...TRED, ...T, seg });
+      latheArc(m, prof, 2 * PI - aw, 2 * PI + aw, { ...TFOUL, ...T, seg });
+    },
+    /** Hull-hugging armour band between z0..z1 standing d proud, over phi a0..a1 (PI = top). */
+    shell(m, z0, z1, d, o, a0 = 0, a1 = 2 * PI, n = 4) {
+      const pr = [[R(z0), z0]];
+      for (let k = 0; k <= n; k++) {
+        const z = z0 + ((z1 - z0) * k) / n;
+        pr.push([R(z) + d, z]);
+      }
+      pr.push([R(z1), z1]);
+      latheArc(m, pr, a0, a1, { ...o, ...T, seg: o.seg ?? 28 });
+    },
+  };
+}
+
+/** Mesher proxy placing parts in a frame at (cx, cy, cz) turned by yaw (parts may carry X/Z rotations only). */
+function framed(m, cx, cy, cz, yaw) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const f = (o) => {
+    const p = o.p || [0, 0, 0], r = o.r3 || [0, 0, 0];
+    return { ...o, p: [cx + p[0] * c + p[2] * s, cy + p[1], cz - p[0] * s + p[2] * c], r3: [r[0], r[1] + yaw, r[2]], order: 'YXZ' };
+  };
+  return {
+    box: (w, h, d, o = {}) => m.box(w, h, d, f(o)),
+    cyl: (a, b, h, o = {}) => m.cyl(a, b, h, f(o)),
+    cone: (r, h, o = {}) => m.cone(r, h, f(o)),
+    sphere: (r, o = {}) => m.sphere(r, f(o)),
+    torus: (r, t, o = {}) => m.torus(r, t, f(o)),
+    extrudeX: (pr, w, o = {}) => m.extrudeX(pr, w, f(o)),
+    sym(fn) {
+      fn(1);
+      fn(-1);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// NOTE on extrudeX / extrudeY: the default bevel grows the profile outward by the bevel size (0.05 / 0.04),
+// so decals placed on those faces sit that much proud of the numbers in the profiles.
+function skiff(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const H = hullShape(
+    [
+      { z: -0.66, b: 0.23, f: 0.03, t: 0.17, k: -0.11 },
+      { z: -0.3, b: 0.25, f: 0.035, t: 0.18, k: -0.14 },
+      { z: 0.1, b: 0.235, f: 0.04, t: 0.2, k: -0.13 },
+      { z: 0.42, b: 0.15, f: 0.05, t: 0.24, k: -0.08, r: 0.12 },
+      { z: 0.64, b: 0.05, f: 0.035, t: 0.28, k: -0.02, r: 0.4 },
+      { z: 0.72, b: 0, f: 0, t: 0.3, k: 0.03, r: 0.6 },
+    ],
+    { U: [0.05, 0.45, 0.72, 0.9, 1], band: 0.045, camber: 0.015 }
+  );
+  body.add(
+    mesh(
+      geo('tide-skiff', (m) => {
+        H.draw(m);
+        const y0 = H.top(-0.15);
+        // cockpit sole, helm console, raked windscreen, seats
+        m.box(0.34, 0.01, 0.42, { ...BLACK, bevel: 0, p: [0, H.top(-0.38) + 0.004, -0.38] });
+        m.box(0.24, 0.14, 0.13, { ...TH2, p: [0, y0 + 0.06, -0.1] });
+        m.box(0.28, 0.12, 0.014, { ...TGLASS, bevel: 0, p: [0, y0 + 0.17, -0.04], r3: [-0.55, 0, 0] });
+        m.box(0.29, 0.016, 0.02, { ...DSTEEL, bevel: 0, p: [0, y0 + 0.225, -0.07], r3: [-0.55, 0, 0] });
+        m.box(0.08, 0.025, 0.03, { ...SEA, bevel: 0, p: [0, y0 + 0.14, -0.03] });
+        m.sym((s) => {
+          m.box(0.09, 0.06, 0.1, { ...BLACK, p: [s * 0.075, y0 + 0.03, -0.32] });
+          m.box(0.09, 0.1, 0.03, { ...BLACK, p: [s * 0.075, y0 + 0.08, -0.38] });
+        });
+        // razor chevron painted on the foredeck
+        m.extrudeY([[0, 0.66], [0.12, 0.34], [0.065, 0.34], [0, 0.51], [-0.065, 0.34], [-0.12, 0.34]], 0.012, { ...TRED, bevel: 0, p: [0, 0.198, 0], r3: [-0.16, 0, 0] });
+        // bow light + whip antenna
+        m.box(0.04, 0.025, 0.04, { ...SEA, bevel: 0, p: [0, 0.33, 0.85] });
+        m.cyl(0.006, 0.006, 0.34, { ...BLACK, p: [0.1, y0 + 0.31, -0.14], seg: 4 });
+        m.sphere(0.014, { ...SEA, p: [0.1, y0 + 0.48, -0.14], seg: 6, segV: 4 });
+        // twin outboard motors on the transom
+        m.sym((s) => {
+          const x = s * 0.11;
+          m.box(0.05, 0.08, 0.07, { ...DSTEEL, p: [x, 0.17, -0.68] });
+          m.box(0.12, 0.17, 0.17, { ...TH2, p: [x, 0.29, -0.76] });
+          m.box(0.125, 0.04, 0.175, { ...TRED, p: [x, 0.38, -0.76], bevel: 0.015 });
+          m.box(0.05, 0.4, 0.07, { ...TH, p: [x, 0.03, -0.78], bevel: 0.01 });
+          m.box(0.12, 0.012, 0.12, { ...DSTEEL, bevel: 0, p: [x, -0.08, -0.78] });
+          m.box(0.03, 0.02, 0.012, { ...SEA, bevel: 0, p: [x, 0.33, -0.85] });
+          // razor stripe along the topsides, slashes at the bow
+          for (const z of [-0.55, -0.35, -0.15, 0.05]) onHull(m, H, s, z, 0.122, 0.205, 0.03, TRED);
+          for (const z of [0.3, 0.4]) onHull(m, H, s, z, 0.14, 0.13, 0.025, TRED, 0.55);
+          m.box(0.03, 0.02, 0.03, { ...SEA, bevel: 0, p: [s * 0.25, 0.2, 0.02] });
+        });
+        rustStreaks(m, H, 6, -0.55, 0.3, 0.17, 11, 0.09);
+      }),
+      mat
+    )
+  );
+  // pintle-mounted machine gun on the foredeck
+  const turret = new THREE.Group();
+  turret.position.set(0, H.top(0.28), 0.28);
+  body.add(turret);
+  turret.add(
+    mesh(
+      geo('tide-skiff-gun', (m) => {
+        m.cyl(0.07, 0.08, 0.04, { ...DSTEEL, p: [0, 0.02, 0], seg: 10 });
+        m.cyl(0.022, 0.028, 0.18, { ...GUN, p: [0, 0.12, 0], seg: 8 });
+        m.box(0.07, 0.07, 0.24, { ...GUN, p: [0, 0.23, 0.02] });
+        m.box(0.2, 0.12, 0.016, { ...TH2, bevel: 0, p: [0, 0.25, 0.11], r3: [-0.15, 0, 0] });
+        m.box(0.205, 0.025, 0.02, { ...TRED, bevel: 0, p: [0, 0.305, 0.11], r3: [-0.15, 0, 0] });
+        m.cyl(0.015, 0.015, 0.3, { ...BLACK, p: [0, 0.23, 0.27], r3: [PI / 2, 0, 0], seg: 6 });
+        m.cyl(0.022, 0.022, 0.05, { ...DSTEEL, p: [0, 0.23, 0.42], r3: [PI / 2, 0, 0], seg: 6 });
+        m.box(0.06, 0.06, 0.08, { ...TEAL, p: [-0.07, 0.22, 0.0] });
+        m.sym((s) => m.box(0.02, 0.06, 0.02, { ...BLACK, bevel: 0, p: [s * 0.05, 0.2, -0.12] }));
+      }),
+      mat
+    )
+  );
+  const mz = node(turret, 0, 0.23, 0.46);
+  return { root, body, turret, muzzles: [mz], recoil: [], wheels: [], radius: 0.65, height: 0.7 };
+}
+
+// ---------------------------------------------------------------------------
+function gunboat(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const H = hullShape(
+    [
+      { z: -1.15, b: 0.34, f: 0.03, t: 0.3, k: -0.28 },
+      { z: -0.75, b: 0.39, f: 0.04, t: 0.3, k: -0.36 },
+      { z: 0.0, b: 0.41, f: 0.05, t: 0.31, k: -0.39 },
+      { z: 0.6, b: 0.35, f: 0.07, t: 0.34, k: -0.35 },
+      { z: 0.98, b: 0.21, f: 0.08, t: 0.38, k: -0.26, r: 0.12 },
+      { z: 1.2, b: 0.06, f: 0.05, t: 0.42, k: -0.12, r: 0.3 },
+      { z: 1.28, b: 0, f: 0, t: 0.44, k: -0.02, r: 0.42 },
+    ],
+    { band: 0.06 }
+  );
+  const TZ = 0.62;
+  body.add(
+    mesh(
+      geo('tide-gunboat', (m) => {
+        H.draw(m);
+        sheerLine(m, H, -1.1, 1.15, 9);
+        // deckhouse (top ~0.64) + bridge (top ~0.86)
+        m.extrudeX([[-0.55, 0], [0.24, 0], [0.3, 0.28], [-0.55, 0.3]], 0.58, { ...TH2, p: [0, 0.3, 0] });
+        m.extrudeX([[-0.2, 0], [0.2, 0], [0.28, 0.21], [-0.18, 0.22]], 0.48, { ...TH2, p: [0, 0.59, 0] });
+        m.box(0.4, 0.07, 0.015, { ...SEAGLASS, bevel: 0, p: [0, 0.692, 0.3], r3: [0.36, 0, 0] });
+        m.box(0.54, 0.025, 0.48, { ...TH, p: [0, 0.872, 0.04] });
+        m.box(0.545, 0.012, 0.08, { ...TRED, bevel: 0, p: [0, 0.888, 0.16] });
+        m.box(0.58, 0.035, 0.03, { ...TRED, bevel: 0, p: [0, 0.6, 0.345] });
+        m.sym((s) => {
+          m.box(0.012, 0.055, 0.26, { ...SEAGLASS, bevel: 0, p: [s * 0.245, 0.72, 0.02] });
+          m.box(0.04, 0.03, 0.04, { ...SEA, bevel: 0, p: [s * 0.27, 0.8, 0.25] });
+          // life-raft canisters on the deckhouse flanks
+          m.cyl(0.05, 0.05, 0.16, { ...TEAL, p: [s * 0.34, 0.43, -0.3], r3: [PI / 2, 0, 0], seg: 8 });
+          m.box(0.105, 0.105, 0.015, { ...TBONE, bevel: 0, p: [s * 0.34, 0.43, -0.3] });
+          // bow chevrons + anchor + scuttles
+          onHull(m, H, s, 0.84, 0.25, 0.2, 0.035, TRED, 0.5);
+          onHull(m, H, s, 0.84, 0.14, 0.2, 0.035, TRED, -0.5);
+          onHull(m, H, s, 1.0, 0.28, 0.07, 0.06, BLACK, 0, 0.02);
+          for (const z of [-0.6, -0.35, -0.1, 0.15]) onHull(m, H, s, z, 0.19, 0.04, 0.04, BLACK, 0, 0.008);
+          // depth-charge racks on the fantail
+          m.box(0.05, 0.05, 0.3, { ...DSTEEL, p: [s * 0.23, 0.33, -0.98] });
+          for (const z of [-0.9, -1.04]) m.cyl(0.055, 0.055, 0.09, { ...GUN, p: [s * 0.23, 0.4, z], r3: [0, 0, PI / 2], seg: 8 });
+        });
+        // mast, yard, radar, masthead light, searchlight
+        m.cyl(0.018, 0.026, 0.46, { ...DSTEEL, p: [0, 1.1, -0.05], seg: 6 });
+        m.box(0.4, 0.018, 0.018, { ...DSTEEL, bevel: 0, p: [0, 1.16, -0.05] });
+        m.box(0.18, 0.035, 0.05, { ...TH2, p: [0, 1.02, -0.05] });
+        m.sphere(0.024, { ...SEA, p: [0, 1.33, -0.05], seg: 6, segV: 4 });
+        m.sym((s) => m.box(0.025, 0.025, 0.025, { ...SEA, bevel: 0, p: [s * 0.2, 1.18, -0.05] }));
+        m.cyl(0.04, 0.045, 0.07, { ...GUN, p: [0.14, 0.92, 0.18], r3: [PI / 2, 0, 0], seg: 8 });
+        m.cyl(0.034, 0.034, 0.01, { ...SEA, e: 1.6, p: [0.14, 0.92, 0.22], r3: [PI / 2, 0, 0], seg: 8 });
+        // funnel behind the bridge
+        m.cyl(0.09, 0.1, 0.32, { ...TH, p: [0, 0.76, -0.4], s: [0.8, 1, 1.3], seg: 10 });
+        m.cyl(0.093, 0.093, 0.05, { ...TRED, p: [0, 0.86, -0.4], s: [0.8, 1, 1.3], seg: 10 });
+        m.cyl(0.085, 0.085, 0.02, { ...BLACK, p: [0, 0.925, -0.4], s: [0.8, 1, 1.3], seg: 10 });
+        // turret barbette + breakwater
+        m.cyl(0.21, 0.23, 0.06, { ...DSTEEL, p: [0, H.top(TZ) - 0.01, TZ], seg: 14 });
+        m.extrudeY([[0, 1.02], [0.26, 0.86], [0.26, 0.82], [0, 0.97], [-0.26, 0.82], [-0.26, 0.86]], 0.08, { ...TH2, bevel: 0.01, p: [0, H.top(0.92) - 0.02, 0] });
+        // aft twin machine-gun mount (fixed, covering the wake)
+        m.cyl(0.06, 0.07, 0.12, { ...DSTEEL, p: [0, 0.38, -0.78], seg: 8 });
+        m.box(0.12, 0.08, 0.16, { ...GUN, p: [0, 0.48, -0.8] });
+        m.sym((s) => m.cyl(0.012, 0.012, 0.26, { ...BLACK, p: [s * 0.035, 0.5, -0.98], r3: [PI / 2 + 0.15, 0, 0], seg: 5 }));
+        // deck stripe + stern light
+        m.box(0.5, 0.008, 0.06, { ...TRED, bevel: 0, p: [0, H.top(-0.62) + 0.002, -0.62] });
+        m.box(0.06, 0.03, 0.02, { ...SEA, bevel: 0, p: [0, 0.27, -1.16] });
+        rustStreaks(m, H, 14, -1.0, 1.0, 0.27, 23, 0.14);
+      }),
+      mat
+    )
+  );
+  const turret = new THREE.Group();
+  turret.position.set(0, H.top(TZ) + 0.02, TZ);
+  body.add(turret);
+  turret.add(
+    mesh(
+      geo('tide-gunboat-tur', (m) => {
+        m.cyl(0.19, 0.21, 0.05, { ...DSTEEL, p: [0, 0.025, 0], seg: 14 });
+        m.extrudeX([[-0.24, 0.04], [0.16, 0.04], [0.27, 0.12], [0.18, 0.25], [-0.21, 0.26]], 0.36, { ...TH2 });
+        m.box(0.3, 0.02, 0.16, { ...TRED, bevel: 0, p: [0, 0.312, -0.08] });
+        m.box(0.05, 0.03, 0.03, { ...SEA, bevel: 0, p: [0.12, 0.2, 0.27] });
+        m.cyl(0.04, 0.045, 0.05, { ...DSTEEL, p: [-0.1, 0.33, -0.1], seg: 8 });
+      }),
+      mat
+    )
+  );
+  const pitch = new THREE.Group();
+  pitch.position.set(0, 0.15, 0.2);
+  pitch.rotation.x = -0.05;
+  turret.add(pitch);
+  const g = new THREE.Group();
+  pitch.add(g);
+  g.add(
+    mesh(
+      geo('tide-gunboat-barrel', (m) => {
+        m.cyl(0.055, 0.055, 0.1, { ...DSTEEL, p: [0, 0, 0.03], r3: [PI / 2, 0, 0], seg: 10 });
+        m.cyl(0.03, 0.037, 0.62, { ...GUN, p: [0, 0, 0.36], r3: [PI / 2, 0, 0], seg: 10 });
+        m.cyl(0.048, 0.048, 0.1, { ...DSTEEL, p: [0, 0, 0.7], r3: [PI / 2, 0, 0], seg: 10 });
+        m.torus(0.038, 0.01, { ...TRED, p: [0, 0, 0.45], seg: 10, segT: 4 });
+      }),
+      mat
+    )
+  );
+  const mz = node(g, 0, 0, 0.77);
+  return { root, body, turret, pitch, muzzles: [mz], recoil: [g], wheels: [], radius: 1.0, height: 1.3 };
+}
+
+// ---------------------------------------------------------------------------
+const HOVER_SKIRT = [[0.06, 0.0], [0.16, 0.07], [0.19, 0.17], [0.13, 0.26], [0.0, 0.3], [-0.16, 0.29], [-0.19, 0.12], [-0.08, 0.0]];
+function hovercraft(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const DUCTS = [[0.34, 0.66, -0.66], [-0.34, 0.66, -0.66]];
+  body.add(
+    mesh(
+      geo('tide-hover', (m) => {
+        const L = roundRect(0.5, 0.8, 0.36, 4);
+        tubeLoop(m, L, HOVER_SKIRT, RUBBER);
+        tubeLoop(m, L, circ(0.022, 0.1, 0.25), TRED);
+        for (const [x, z, a] of alongLoop(L, 0.16)) m.box(0.11, 0.1, 0.02, { ...RUBBER, c: 0x111112, bevel: 0, p: [x + Math.cos(a) * 0.15, 0.06, z - Math.sin(a) * 0.15], r3: [0, a + PI / 2, 0] });
+        m.extrudeY(L, 0.12, { ...TH, p: [0, 0.26, 0] });
+        m.extrudeY(roundRect(0.46, 0.76, 0.32, 4), 0.02, { ...TDECK, bevel: 0.005, p: [0, 0.37, 0] });
+        // cabin (top ~0.72) with raked windscreen
+        m.extrudeX([[0.12, 0], [0.5, 0], [0.66, 0.1], [0.56, 0.27], [0.16, 0.29]], 0.7, { ...TH2, p: [0, 0.38, 0] });
+        m.box(0.56, 0.07, 0.014, { ...SEAGLASS, bevel: 0, p: [0, 0.59, 0.665], r3: [-0.53, 0, 0] });
+        m.box(0.3, 0.012, 0.28, { ...TRED, bevel: 0, p: [0, 0.724, 0.34] });
+        m.sym((s) => {
+          m.box(0.012, 0.05, 0.22, { ...SEAGLASS, bevel: 0, p: [s * 0.352, 0.56, 0.36] });
+          m.box(0.04, 0.03, 0.03, { ...SEA, bevel: 0, p: [s * 0.3, 0.5, 0.715] });
+          m.box(0.03, 0.03, 0.03, { ...SEA, bevel: 0, p: [s * 0.55, 0.32, 0.1] });
+          m.box(0.012, 0.06, 0.5, { ...TRED, bevel: 0, p: [s * 0.547, 0.32, 0.05] });
+        });
+        // engine housing, duct pylons, ducts, rudders
+        m.box(0.24, 0.2, 0.36, { ...TH2, p: [0, 0.48, -0.5] });
+        m.sym((s) => m.cyl(0.025, 0.03, 0.2, { ...GUN, p: [s * 0.08, 0.62, -0.42], seg: 6 }));
+        for (const [x, y, z] of DUCTS) {
+          m.box(0.08, 0.2, 0.14, { ...TH, p: [x, 0.42, z] });
+          m.lathe([[0.26, -0.09], [0.3, -0.1], [0.315, 0], [0.3, 0.09], [0.26, 0.08], [0.26, -0.09]], { ...TH2, p: [x, y, z], r3: [PI / 2, 0, 0], seg: 18 });
+          m.cyl(0.318, 0.318, 0.05, { ...TRED, open: true, p: [x, y, z + 0.03], r3: [PI / 2, 0, 0], seg: 18 });
+          m.cyl(0.04, 0.05, 0.14, { ...GUN, p: [x, y, z + 0.06], r3: [PI / 2, 0, 0], seg: 8 });
+          strut(m, [x, y, z + 0.06], [x, y + 0.27, z + 0.06], 0.02, DSTEEL);
+          m.box(0.02, 0.48, 0.12, { ...TH2, p: [x, y, z - 0.18] });
+          m.box(0.022, 0.08, 0.125, { ...TRED, bevel: 0, p: [x, y + 0.2, z - 0.18] });
+          m.box(0.03, 0.03, 0.03, { ...SEA, bevel: 0, p: [x + Math.sign(x) * 0.3, y + 0.05, z] });
+        }
+      }),
+      mat
+    )
+  );
+  const rotors = DUCTS.map(([x, y, z]) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z - 0.02);
+    g.rotation.x = PI / 2;
+    body.add(g);
+    g.add(
+      mesh(
+        geo('tide-hover-prop', (m) => {
+          for (let i = 0; i < 4; i++) {
+            const a = (i / 4) * PI * 2;
+            m.box(0.24, 0.016, 0.075, { ...DSTEEL, p: [Math.cos(a) * 0.13, 0, -Math.sin(a) * 0.13], r3: [0.4, a, 0], order: 'YXZ', bevel: 0 });
+          }
+          m.cone(0.05, 0.1, { ...TRED, p: [0, -0.05, 0], r3: [PI, 0, 0], seg: 8 });
+        }),
+        mat,
+        false
+      )
+    );
+    return g;
+  });
+  // twin rocket-pod turret amidships
+  const turret = new THREE.Group();
+  turret.position.set(0, 0.38, -0.1);
+  body.add(turret);
+  turret.add(
+    mesh(
+      geo('tide-hover-tur', (m) => {
+        m.cyl(0.16, 0.18, 0.06, { ...DSTEEL, p: [0, 0.03, 0], seg: 12 });
+        m.box(0.16, 0.14, 0.2, { ...TH2, p: [0, 0.13, 0] });
+        m.box(0.05, 0.03, 0.03, { ...SEA, bevel: 0, p: [0, 0.18, 0.11] });
+        m.sym((s) => {
+          m.box(0.05, 0.04, 0.08, { ...GUN, bevel: 0, p: [s * 0.1, 0.16, 0] });
+          m.box(0.12, 0.13, 0.36, { ...TH2, p: [s * 0.17, 0.17, 0.02] });
+          m.box(0.125, 0.02, 0.28, { ...TRED, bevel: 0, p: [s * 0.17, 0.237, -0.01] });
+          for (const dx of [-0.028, 0.028])
+            for (const dy of [-0.03, 0.03]) {
+              m.cyl(0.022, 0.022, 0.02, { ...BLACK, p: [s * 0.17 + dx, 0.17 + dy, 0.2], r3: [PI / 2, 0, 0], seg: 6 });
+              m.cone(0.016, 0.035, { ...TRED, p: [s * 0.17 + dx, 0.17 + dy, 0.21], r3: [PI / 2, 0, 0], seg: 5 });
+            }
+        });
+      }),
+      mat
+    )
+  );
+  const muzzles = [-1, 1].map((s) => node(turret, s * 0.17, 0.17, 0.24));
+  return { root, body, turret, muzzles, recoil: [], wheels: [], rotors, radius: 0.9, height: 1.0 };
+}
+
+// ---------------------------------------------------------------------------
+// Mudcrab leg (side s) in the hip frame: rises to an armoured knee, kinks, and plants a bone-tipped foot `drop` below the hip.
+function crabLeg(m, s, drop) {
+  const a = [0, 0, 0], b = [s * 0.3, 0.22, 0], c = [s * 0.58, 0.1, 0], d = [s * 0.7, -drop, 0];
+  m.sphere(0.09, { ...DSTEEL, seg: 6, segV: 4 });
+  rod(m, a, b, 0.085, { ...TH2, seg: 6 }, 0.07);
+  const s1 = span(lerp3(a, b, 0.15), lerp3(a, b, 0.95));
+  m.box(0.04, s1.len, 0.15, { ...TRED, bevel: 0, p: [s1.p[0] - s * 0.044, s1.p[1] + 0.06, 0], r3: s1.r3 });
+  m.sphere(0.075, { ...TBONE, p: b, seg: 6, segV: 4 });
+  m.cone(0.035, 0.14, { ...TBONE, p: [b[0] + s * 0.02, b[1] + 0.1, 0], r3: [0, 0, -s * 0.5], seg: 4 });
+  rod(m, b, c, 0.07, { ...TH, seg: 6 }, 0.06);
+  m.sphere(0.06, { ...DSTEEL, p: c, seg: 6, segV: 4 });
+  rod(m, c, d, 0.06, { ...TH2, seg: 6 }, 0.025);
+  const s2 = span(lerp3(c, d, 0.05), lerp3(c, d, 0.6));
+  m.box(0.035, s2.len, 0.1, { ...TRED, bevel: 0, p: [s2.p[0] + s * 0.045, s2.p[1], 0], r3: s2.r3 });
+  m.cone(0.028, 0.1, { ...TBONE, p: [d[0], d[1] + 0.05, 0], r3: [PI, 0, 0], seg: 4 });
+  m.ico(0.03, { ...TEAL, p: [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2 + 0.05, 0.02] });
+}
+
+function crab(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const HY = 0.6;
+  body.add(
+    mesh(
+      geo('tide-crab', (m) => {
+        // belly, black carapace rim, broad crimson dorsal shell with black seams
+        m.sphere(0.5, { ...TH2, p: [0, HY - 0.02, -0.02], s: [1.22, 0.42, 1.08], seg: 12, segV: 6 });
+        m.sphere(0.62, { ...TH, p: [0, HY + 0.15, 0], s: [1.34, 0.36, 1.0], seg: 18, segV: 8 });
+        m.sphere(0.52, { ...TRED, p: [0, HY + 0.17, -0.03], s: [1.24, 0.5, 0.94], seg: 16, segV: 8 });
+        for (const z of [0.16, -0.22]) m.box(1.0, 0.035, 0.05, { ...TH, bevel: 0, p: [0, HY + 0.4, z], r3: [z * 0.9, 0, 0] });
+        // serrated bone rim along the front edge
+        for (let i = -3; i <= 3; i++) {
+          const a = i * 0.24;
+          m.cone(0.04, 0.16, { ...TBONE, p: [Math.sin(a) * 0.86, HY + 0.13, Math.cos(a) * 0.66], r3: [PI / 2, a, 0], order: 'YXZ', seg: 4 });
+        }
+        m.sym((s) => {
+          // eye stalks with sea-green eyes, running lights
+          rod(m, [s * 0.15, HY + 0.3, 0.36], [s * 0.21, HY + 0.5, 0.47], 0.025, DSTEEL, 0.02);
+          m.sphere(0.036, { ...TH2, p: [s * 0.21, HY + 0.5, 0.47], seg: 6, segV: 4 });
+          m.sphere(0.032, { ...SEA, e: 3, p: [s * 0.22, HY + 0.515, 0.49], seg: 8, segV: 6 });
+          m.box(0.05, 0.03, 0.03, { ...SEA, bevel: 0, p: [s * 0.32, HY + 0.2, 0.57] });
+          // snorkel exhausts for wading
+          m.cyl(0.045, 0.05, 0.38, { ...GUN, p: [s * 0.26, HY + 0.4, -0.5], r3: [-0.3, 0, 0], seg: 6 });
+          m.cyl(0.055, 0.055, 0.04, { ...BLACK, p: [s * 0.26, HY + 0.58, -0.56], r3: [-0.3, 0, 0], seg: 6 });
+          // pincers
+          const sh = [s * 0.42, HY + 0.02, 0.42], el = [s * 0.7, HY + 0.06, 0.72], wr = [s * 0.5, HY, 0.98];
+          rod(m, sh, el, 0.08, { ...TH2, seg: 6 }, 0.07);
+          m.sphere(0.08, { ...TBONE, p: el, seg: 6, segV: 4 });
+          rod(m, el, wr, 0.07, { ...TH, seg: 6 }, 0.065);
+          m.sphere(0.16, { ...TH, p: [wr[0], wr[1], wr[2] + 0.1], s: [0.85, 0.8, 1.4], seg: 10, segV: 6 });
+          m.sphere(0.13, { ...TRED, p: [wr[0], wr[1] + 0.05, wr[2] + 0.1], s: [0.85, 0.65, 1.3], seg: 8, segV: 5 });
+          m.cone(0.075, 0.36, { ...TH2, p: [wr[0], wr[1] + 0.06, wr[2] + 0.44], r3: [PI / 2 - 0.25, 0, 0], seg: 6 });
+          m.cone(0.06, 0.28, { ...TH2, p: [wr[0], wr[1] - 0.08, wr[2] + 0.4], r3: [PI / 2 + 0.3, 0, 0], seg: 6 });
+          m.cone(0.028, 0.09, { ...TBONE, p: [wr[0], wr[1] + 0.105, wr[2] + 0.64], r3: [PI / 2 - 0.25, 0, 0], seg: 4 });
+          m.cone(0.024, 0.08, { ...TBONE, p: [wr[0], wr[1] - 0.13, wr[2] + 0.55], r3: [PI / 2 + 0.3, 0, 0], seg: 4 });
+        });
+        // barnacles + corrosion on the rim
+        const r = rng(5);
+        for (let i = 0; i < 10; i++) {
+          const a = r() * PI * 2;
+          m.ico(0.025 + r() * 0.025, { ...(i % 3 ? TEAL : TBONE), p: [Math.sin(a) * 0.76, HY + 0.12 + r() * 0.06, Math.cos(a) * 0.54] });
+        }
+      }),
+      mat
+    )
+  );
+  const crawlLegs = [];
+  [[0.28, 0.55], [-0.04, 0.05], [-0.36, -0.5]].forEach(([z, splay], i) => {
+    for (const side of [-1, 1]) {
+      const g = new THREE.Group();
+      g.position.set(side * 0.52, HY, z);
+      body.add(g);
+      const inner = new THREE.Group();
+      inner.rotation.y = -side * splay;
+      g.add(inner);
+      inner.add(mesh(geo('tide-crab-leg' + side, (m) => crabLeg(m, side, HY)), mat));
+      crawlLegs.push({ g, side, phase: ((i + (side > 0 ? 1 : 0)) % 2) * PI });
+    }
+  });
+  const turret = new THREE.Group();
+  turret.position.set(0, HY + 0.38, -0.06);
+  body.add(turret);
+  turret.add(
+    mesh(
+      geo('tide-crab-tur', (m) => {
+        m.lathe([[0, 0], [0.3, 0], [0.32, 0.06], [0.26, 0.16], [0.12, 0.2], [0, 0.2]], { ...TH2, seg: 12 });
+        m.torus(0.305, 0.02, { ...TRED, p: [0, 0.07, 0], r3: [PI / 2, 0, 0], seg: 16, segT: 4 });
+        m.box(0.12, 0.08, 0.1, { ...DSTEEL, p: [0.14, 0.2, -0.08] });
+        m.box(0.05, 0.025, 0.02, { ...SEA, bevel: 0, p: [0.14, 0.215, -0.025] });
+        m.cyl(0.008, 0.008, 0.3, { ...BLACK, p: [-0.15, 0.32, -0.15], seg: 4 });
+      }),
+      mat
+    )
+  );
+  const pitch = new THREE.Group();
+  pitch.position.set(0, 0.1, 0.22);
+  pitch.rotation.x = -0.06;
+  turret.add(pitch);
+  const g = new THREE.Group();
+  pitch.add(g);
+  g.add(
+    mesh(
+      geo('tide-crab-barrel', (m) => {
+        m.box(0.16, 0.12, 0.14, { ...TH, p: [0, 0, 0.02] });
+        m.cyl(0.04, 0.048, 0.66, { ...GUN, p: [0, 0, 0.4], r3: [PI / 2, 0, 0], seg: 10 });
+        m.cyl(0.06, 0.06, 0.12, { ...DSTEEL, p: [0, 0, 0.72], r3: [PI / 2, 0, 0], seg: 10 });
+        m.torus(0.05, 0.012, { ...TRED, p: [0, 0, 0.55], seg: 10, segT: 4 });
+      }),
+      mat
+    )
+  );
+  const mz = node(g, 0, 0, 0.8);
+  return { root, body, turret, pitch, muzzles: [mz], recoil: [g], wheels: [], crawlLegs, radius: 1.0, height: 1.3 };
+}
+
+// ---------------------------------------------------------------------------
+function submarine(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const S = subShape([[0, -1.3], [0.08, -1.22], [0.16, -0.98], [0.25, -0.6], [0.32, -0.15], [0.34, 0.35], [0.33, 0.75], [0.29, 1.02], [0.21, 1.2], [0.1, 1.29], [0, 1.32]], -0.18, 1, 1);
+  const HATCH = [-0.14, -0.44];
+  body.add(
+    mesh(
+      geo('tide-sub', (m) => {
+        S.draw(m, { seg: 26 });
+        // flat-topped deck casing (top 0.19)
+        m.extrudeX([[-0.86, -0.09], [0.9, -0.09], [1.0, 0.05], [0.93, 0.14], [-0.8, 0.14], [-0.93, 0.05]], 0.28, { ...TH2 });
+        m.box(0.22, 0.012, 1.5, { ...TDECK, bevel: 0, p: [0, 0.196, 0.02] });
+        m.box(0.06, 0.006, 1.3, { ...TRED, bevel: 0, p: [0, 0.203, -0.05] });
+        m.sym((s) => {
+          for (let i = 0; i < 9; i++) m.box(0.006, 0.025, 0.05, { ...BLACK, bevel: 0, p: [s * 0.141, 0.1, -0.7 + i * 0.17] });
+          for (const [z, h] of [[-0.62, 0.08], [-0.2, 0.06], [0.18, 0.1], [0.66, 0.07]]) m.box(0.006, h, 0.018, { ...RUST, bevel: 0, p: [s * 0.142, 0.17 - h / 2, z] });
+          m.box(0.03, 0.02, 0.03, { ...SEA, bevel: 0, p: [s * 0.08, 0.18, 1.0] });
+        });
+        // sail / conning tower (outline grows by the 0.04 bevel: half-width ~0.13)
+        const SAIL = [[0, 0.36], [0.07, 0.28], [0.09, 0.1], [0.085, -0.18], [0.05, -0.3], [-0.05, -0.3], [-0.085, -0.18], [-0.09, 0.1], [-0.07, 0.28]];
+        m.extrudeY(SAIL.map(([x, z]) => [x, z + 0.42]), 0.42, { ...TH2, p: [0, 0.17, 0] });
+        m.extrudeY(SAIL.map(([x, z]) => [x * 1.45 + Math.sign(x) * 0.0, z * 1.1 + 0.42]), 0.04, { ...TRED, bevel: 0.01, p: [0, 0.56, 0] });
+        m.box(0.6, 0.022, 0.12, { ...TH2, p: [0, 0.45, 0.56] });
+        m.sym((s) => {
+          m.box(0.06, 0.025, 0.125, { ...TRED, bevel: 0, p: [s * 0.28, 0.45, 0.56] });
+          m.box(0.012, 0.025, 0.05, { ...SEA, bevel: 0, p: [s * 0.121, 0.52, 0.62] });
+          m.box(0.008, 0.035, 0.16, { ...TRED, bevel: 0, p: [s * 0.133, 0.33, 0.47], r3: [0.5, 0, 0] });
+          m.box(0.008, 0.035, 0.16, { ...TRED, bevel: 0, p: [s * 0.133, 0.33, 0.33], r3: [-0.5, 0, 0] });
+          m.box(0.006, 0.1, 0.015, { ...RUST, bevel: 0, p: [s * 0.133, 0.5, 0.24] });
+        });
+        // periscopes, radar mast, masthead light
+        m.cyl(0.018, 0.018, 0.28, { ...DSTEEL, p: [0, 0.74, 0.5], seg: 6 });
+        m.cyl(0.014, 0.014, 0.24, { ...DSTEEL, p: [0.04, 0.72, 0.36], seg: 6 });
+        m.box(0.08, 0.035, 0.03, { ...TH2, p: [0.04, 0.85, 0.36] });
+        m.sphere(0.02, { ...SEA, p: [0, 0.89, 0.5], seg: 6, segV: 4 });
+        // missile hatches behind the sail (doors swung open, warheads raised)
+        for (const z of HATCH) {
+          m.box(0.2, 0.03, 0.2, { ...DSTEEL, bevel: 0.01, p: [0, 0.205, z] });
+          m.cyl(0.075, 0.075, 0.012, { ...BLACK, p: [0, 0.222, z], seg: 12 });
+          m.torus(0.078, 0.01, { ...SEA, e: 1.8, p: [0, 0.224, z], r3: [PI / 2, 0, 0], seg: 14, segT: 3 });
+          m.cyl(0.05, 0.05, 0.05, { ...TBONE, p: [0, 0.24, z], seg: 8 });
+          m.cone(0.05, 0.09, { ...TRED, p: [0, 0.31, z], seg: 8 });
+          m.box(0.16, 0.02, 0.17, { ...TH2, bevel: 0, p: [0.13, 0.295, z], r3: [0, 0, 1.2] });
+        }
+        // tail: upper rudder (lower rudder, stern planes and pump-jet below the waterline)
+        m.extrudeX([[-1.26, 0.0], [-0.98, 0.0], [-1.08, 0.34], [-1.27, 0.36]], 0.035, { ...TH2, bevel: 0.01 });
+        m.box(0.04, 0.04, 0.17, { ...TRED, bevel: 0, p: [0, 0.35, -1.17] });
+        m.extrudeX([[-1.26, -0.36], [-0.98, -0.36], [-1.08, -0.6], [-1.27, -0.62]], 0.035, { ...TH2, bevel: 0.01 });
+        m.box(0.7, 0.025, 0.14, { ...TH2, p: [0, -0.17, -1.08] });
+        m.cyl(0.11, 0.12, 0.12, { ...DSTEEL, open: true, p: [0, -0.18, -1.3], r3: [PI / 2, 0, 0], seg: 10 });
+        m.box(0.03, 0.02, 0.02, { ...SEA, bevel: 0, p: [0, 0.38, -1.2] });
+      }),
+      mat
+    )
+  );
+  const muzzles = HATCH.map((z) => node(body, 0, 0.36, z));
+  return { root, body, turret: null, muzzles, recoil: [], wheels: [], radius: 1.0, height: 1.0 };
+}
+
+// ---------------------------------------------------------------------------
+function barge(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const H = hullShape(
+    [
+      { z: -1.15, b: 0.55, f: 0.02, t: 0.34, k: -0.26 },
+      { z: -0.9, b: 0.6, f: 0.02, t: 0.34, k: -0.3 },
+      { z: 0.72, b: 0.6, f: 0.02, t: 0.34, k: -0.3 },
+      { z: 0.95, b: 0.58, f: 0.02, t: 0.34, k: -0.06, r: 0.45 },
+    ],
+    { U: [0.82, 0.94, 0.98, 1, 1], band: 0.07, camber: 0 }
+  );
+  const HZ = 1.04, HYG = 0.36, RA = -1.25, RL = 0.62; // ramp hinge, angle, length
+  const rdir = [0, -Math.sin(RA), Math.cos(RA)], rnor = [0, -Math.cos(RA), -Math.sin(RA)]; // along ramp / outer face
+  const onRamp = (u, x, out = 0) => [x, HYG + rdir[1] * u * RL + rnor[1] * out, HZ + rdir[2] * u * RL + rnor[2] * out];
+  body.add(
+    mesh(
+      geo('tide-barge', (m) => {
+        H.draw(m);
+        // wing walls of the well deck (top ~0.68)
+        m.sym((s) => {
+          m.extrudeX([[-0.78, 0], [0.98, 0], [1.06, 0.28], [-0.78, 0.3]], 0.09, { ...TH2, p: [s * 0.545, 0.33, 0] });
+          m.box(0.095, 0.02, 1.86, { ...TRED, bevel: 0, p: [s * 0.545, 0.687, 0.12] });
+          for (let i = 0; i < 4; i++) m.box(0.012, 0.18, 0.04, { ...DSTEEL, bevel: 0, p: [s * 0.497, 0.47, -0.5 + i * 0.45] });
+          // tyre fenders
+          for (const z of [-0.65, 0.0, 0.55]) m.torus(0.07, 0.03, { ...RUBBER, p: [s * 0.63, 0.24, z], r3: [0, PI / 2, 0], seg: 8, segT: 4 });
+          // ramp chains
+          rod(m, [s * 0.5, 0.68, 0.98], onRamp(0.95, s * 0.46, -0.03), 0.012, DSTEEL);
+          m.box(0.04, 0.03, 0.03, { ...SEA, bevel: 0, p: onRamp(1.02, s * 0.45, 0.0) });
+          for (const z of [-0.8, -0.3, 0.3]) onHull(m, H, s, z, 0.2, 0.05, 0.05, BLACK, 0, 0.008);
+        });
+        // bow ramp (raised), ribbed, crimson chevrons
+        m.cyl(0.04, 0.04, 1.0, { ...DSTEEL, p: [0, HYG, HZ], r3: [0, 0, PI / 2], seg: 8 });
+        m.box(1.0, 0.05, RL, { ...TH2, p: onRamp(0.5, 0), r3: [RA, 0, 0], bevel: 0.015 });
+        for (const u of [0.2, 0.5, 0.8]) m.box(0.96, 0.03, 0.04, { ...TH, bevel: 0, p: onRamp(u, 0, 0.035), r3: [RA, 0, 0] });
+        for (const x of [-0.18, 0.18]) m.box(0.05, 0.012, 0.3, { ...TRED, bevel: 0, p: onRamp(0.62, x - Math.sign(x) * 0.03, 0.03), r3: [RA, -Math.sign(x) * 0.7, 0] });
+        m.box(0.98, 0.012, 0.06, { ...TBONE, bevel: 0, p: onRamp(0.96, 0, 0.028), r3: [RA, 0, 0] });
+        // wheelhouse at the stern (top ~0.82)
+        m.extrudeX([[-1.1, 0], [-0.58, 0], [-0.62, 0.42], [-1.06, 0.44]], 0.74, { ...TH2, p: [0, 0.33, 0] });
+        m.box(0.6, 0.07, 0.012, { ...SEAGLASS, bevel: 0, p: [0, 0.67, -0.555], r3: [-0.1, 0, 0] });
+        m.box(0.78, 0.025, 0.56, { ...TH, p: [0, 0.832, -0.84] });
+        m.box(0.785, 0.012, 0.08, { ...TRED, bevel: 0, p: [0, 0.848, -0.62] });
+        m.sym((s) => {
+          m.box(0.012, 0.055, 0.28, { ...SEAGLASS, bevel: 0, p: [s * 0.372, 0.67, -0.82] });
+          m.box(0.04, 0.03, 0.03, { ...SEA, bevel: 0, p: [s * 0.39, 0.77, -0.58] });
+          m.cyl(0.03, 0.034, 0.32, { ...GUN, p: [s * 0.28, 0.95, -1.0], seg: 6 });
+          m.cyl(0.036, 0.036, 0.03, { ...BLACK, p: [s * 0.28, 1.11, -1.0], seg: 6 });
+        });
+        m.cyl(0.008, 0.008, 0.3, { ...BLACK, p: [-0.2, 0.99, -0.72], seg: 4 });
+        m.sphere(0.016, { ...SEA, p: [-0.2, 1.14, -0.72], seg: 6, segV: 4 });
+        // cargo: two tarp-covered hovercraft lashed in the well deck, skirts and ducts showing
+        for (const z of [0.5, -0.24]) {
+          tubeLoop(m, roundRect(0.24, 0.3, 0.16, 3).map(([x, zz]) => [x, zz + z]), HOVER_SKIRT.map(([n, y]) => [n * 0.55, 0.34 + y * 0.55]), RUBBER);
+          m.box(0.44, 0.13, 0.5, { ...TARP, p: [0, 0.555, z + 0.04], bevel: 0.05 });
+          m.box(0.3, 0.08, 0.2, { ...TARP, p: [0, 0.64, z + 0.12], bevel: 0.035 });
+          for (const dz of [-0.12, 0.2]) m.box(0.45, 0.135, 0.03, { ...TRED, bevel: 0, p: [0, 0.556, z + dz] });
+          m.box(0.2, 0.08, 0.012, { ...TBONE, bevel: 0, p: [0, 0.56, z + 0.297] });
+          m.sym((s) => {
+            m.torus(0.085, 0.022, { ...TH2, p: [s * 0.11, 0.62, z - 0.22], seg: 12, segT: 4 });
+            m.torus(0.087, 0.008, { ...TRED, p: [s * 0.11, 0.62, z - 0.2], seg: 12, segT: 3 });
+            rod(m, [s * 0.22, 0.6, z + 0.27], [s * 0.4, 0.35, z + 0.36], 0.008, DSTEEL);
+            rod(m, [s * 0.22, 0.6, z - 0.2], [s * 0.4, 0.35, z - 0.36], 0.008, DSTEEL);
+          });
+        }
+        rustStreaks(m, H, 8, -1.0, 0.85, 0.34, 37, 0.16);
+      }),
+      mat
+    )
+  );
+  const turret = new THREE.Group();
+  turret.position.set(0, 0.845, -0.86);
+  body.add(turret);
+  turret.add(
+    mesh(
+      geo('tide-barge-mg', (m) => {
+        m.cyl(0.11, 0.12, 0.05, { ...DSTEEL, p: [0, 0.025, 0], seg: 10 });
+        m.box(0.07, 0.07, 0.22, { ...GUN, p: [0, 0.12, 0.04] });
+        m.box(0.24, 0.12, 0.018, { ...TH2, bevel: 0, p: [0, 0.14, 0.12] });
+        m.box(0.245, 0.03, 0.022, { ...TRED, bevel: 0, p: [0, 0.19, 0.12] });
+        m.cyl(0.016, 0.016, 0.3, { ...BLACK, p: [0, 0.12, 0.3], r3: [PI / 2, 0, 0], seg: 6 });
+        m.cyl(0.022, 0.022, 0.05, { ...DSTEEL, p: [0, 0.12, 0.44], r3: [PI / 2, 0, 0], seg: 6 });
+        m.box(0.06, 0.06, 0.08, { ...TEAL, p: [-0.08, 0.11, 0.0] });
+      }),
+      mat
+    )
+  );
+  const mz = node(turret, 0, 0.12, 0.48);
+  return { root, body, turret, muzzles: [mz], recoil: [], wheels: [], radius: 1.2, height: 1.1 };
+}
+
+// ---------------------------------------------------------------------------
+function frigate(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const H = hullShape(
+    [
+      { z: -2.0, b: 0.4, f: 0.04, t: 0.42, k: -0.3 },
+      { z: -1.5, b: 0.49, f: 0.05, t: 0.42, k: -0.42 },
+      { z: -0.2, b: 0.53, f: 0.06, t: 0.43, k: -0.46 },
+      { z: 0.8, b: 0.48, f: 0.08, t: 0.47, k: -0.43 },
+      { z: 1.45, b: 0.3, f: 0.1, t: 0.53, k: -0.32, r: 0.08 },
+      { z: 1.82, b: 0.09, f: 0.07, t: 0.59, k: -0.14, r: 0.28 },
+      { z: 1.95, b: 0, f: 0, t: 0.61, k: -0.02, r: 0.4 },
+    ],
+    { band: 0.07 }
+  );
+  const TZ = 1.0, MZ = -0.05, MY = 1.83;
+  body.add(
+    mesh(
+      geo('tide-frigate', (m) => {
+        H.draw(m);
+        sheerLine(m, H, -1.95, 1.75, 12);
+        // superstructure block (top ~0.93), bridge (top ~1.22), wings
+        m.extrudeX([[-0.95, 0], [0.58, 0], [0.64, 0.44], [-0.9, 0.46]], 0.82, { ...TH2, p: [0, 0.43, 0] });
+        m.extrudeX([[0.08, 0], [0.5, 0], [0.62, 0.28], [0.1, 0.3]], 0.72, { ...TH2, p: [0, 0.87, 0] });
+        m.box(0.62, 0.08, 0.014, { ...SEAGLASS, bevel: 0, p: [0, 1.02, 0.631], r3: [0.405, 0, 0] });
+        m.box(0.72, 0.02, 0.56, { ...TH, p: [0, 1.228, 0.34] });
+        m.box(0.725, 0.008, 0.08, { ...TRED, bevel: 0, p: [0, 1.242, 0.52] });
+        m.box(1.06, 0.035, 0.14, { ...TH2, p: [0, 0.98, 0.44] });
+        m.sym((s) => {
+          m.box(0.012, 0.06, 0.34, { ...SEAGLASS, bevel: 0, p: [s * 0.362, 1.05, 0.32] });
+          m.box(0.035, 0.03, 0.035, { ...SEA, bevel: 0, p: [s * 0.53, 1.01, 0.44] });
+          m.box(0.012, 0.06, 1.3, { ...TRED, bevel: 0, p: [s * 0.412, 0.8, -0.2] });
+          for (let i = 0; i < 6; i++) m.box(0.01, 0.04, 0.06, { ...(i % 2 ? SEA : BLACK), e: 1.2, bevel: 0, p: [s * 0.412, 0.62, -0.8 + i * 0.26] });
+          // bow chevrons, hawse, scuttles
+          onHull(m, H, s, 1.42, 0.38, 0.24, 0.04, TRED, 0.5);
+          onHull(m, H, s, 1.42, 0.25, 0.24, 0.04, TRED, -0.5);
+          onHull(m, H, s, 1.62, 0.44, 0.08, 0.08, BLACK, 0, 0.02);
+          for (let i = 0; i < 9; i++) onHull(m, H, s, -1.6 + i * 0.32, 0.3, 0.04, 0.04, BLACK, 0, 0.008);
+          // angled anti-ship missile canisters on the aft deck
+          const c = [s * 0.2, 0.6, -1.2], dir = [s * 0.327, 0.296, 0.897];
+          m.box(0.26, 0.12, 0.44, { ...TH2, p: c, r3: [-0.3, s * 0.35, 0], order: 'YXZ' });
+          m.box(0.262, 0.122, 0.02, { ...TRED, bevel: 0, p: c.map((v, k) => v + dir[k] * 0.22), r3: [-0.3, s * 0.35, 0], order: 'YXZ' });
+          m.box(0.22, 0.12, 0.06, { ...DSTEEL, p: [s * 0.2, 0.5, -1.32] });
+        });
+        // radar mast
+        m.cyl(0.07, 0.17, 0.86, { ...TH2, p: [0, 1.3, MZ], r3: [0, PI / 4, 0], seg: 4 });
+        m.box(0.38, 0.03, 0.3, { ...TH, p: [0, 1.5, MZ] });
+        m.box(0.72, 0.02, 0.02, { ...DSTEEL, bevel: 0, p: [0, 1.62, MZ] });
+        m.sym((s) => {
+          m.box(0.03, 0.03, 0.03, { ...SEA, bevel: 0, p: [s * 0.36, 1.64, MZ] });
+          m.sphere(0.05, { ...TBONE, p: [s * 0.15, 1.56, MZ - 0.06], seg: 8, segV: 6 });
+        });
+        m.cyl(0.05, 0.06, 0.1, { ...DSTEEL, p: [0, 1.78, MZ], seg: 8 });
+        // stealth funnel
+        m.extrudeX([[-0.72, 0], [-0.22, 0], [-0.3, 0.44], [-0.66, 0.42]], 0.44, { ...TH, p: [0, 0.87, 0] });
+        m.extrudeX([[-0.682, 0.32], [-0.27, 0.32], [-0.281, 0.38], [-0.673, 0.38]], 0.452, { ...TRED, p: [0, 0.87, 0] });
+        m.box(0.4, 0.025, 0.36, { ...BLACK, bevel: 0, p: [0, 1.365, -0.48] });
+        m.sym((s) => m.cyl(0.06, 0.06, 0.03, { ...DSTEEL, p: [s * 0.09, 1.38, -0.48], seg: 8 }));
+        // turret barbette + breakwater + jackstaff
+        m.cyl(0.25, 0.27, 0.06, { ...DSTEEL, p: [0, H.top(TZ) - 0.01, TZ], seg: 16 });
+        m.extrudeY([[0, 1.5], [0.32, 1.32], [0.32, 1.28], [0, 1.45], [-0.32, 1.28], [-0.32, 1.32]], 0.09, { ...TH2, bevel: 0.01, p: [0, H.top(1.4) - 0.02, 0] });
+        m.cyl(0.008, 0.008, 0.3, { ...DSTEEL, p: [0, 0.76, 2.12], seg: 4 });
+        m.box(0.005, 0.07, 0.12, { ...TRED, bevel: 0, p: [0, 0.87, 2.06] });
+        m.box(0.04, 0.03, 0.03, { ...SEA, bevel: 0, p: [0, 0.64, 2.05] });
+        // close-in weapon system on the fantail
+        const cy = H.top(-1.65);
+        m.cyl(0.1, 0.11, 0.14, { ...DSTEEL, p: [0, cy + 0.07, -1.65], seg: 10 });
+        m.sphere(0.1, { ...TBONE, p: [0, cy + 0.2, -1.66], s: [1, 1.15, 1], seg: 10, segV: 8 });
+        m.cyl(0.018, 0.018, 0.22, { ...BLACK, p: [0, cy + 0.15, -1.48], r3: [PI / 2, 0, 0], seg: 6 });
+        m.box(0.04, 0.03, 0.02, { ...SEA, bevel: 0, p: [0, cy + 0.26, -1.57] });
+        for (const z of [-1.86, -1.94]) m.box(0.6, 0.008, 0.04, { ...TRED, bevel: 0, p: [0, H.top(z) + 0.002, z] });
+        m.box(0.06, 0.03, 0.02, { ...SEA, bevel: 0, p: [0, 0.39, -2.01] });
+        rustStreaks(m, H, 22, -1.85, 1.6, 0.42, 51, 0.24);
+      }),
+      mat
+    )
+  );
+  // rotating air-search radar (game spins it on Y)
+  const dish = new THREE.Group();
+  dish.position.set(0, MY, MZ);
+  body.add(dish);
+  dish.add(
+    mesh(
+      geo('tide-frigate-radar', (m) => {
+        m.cyl(0.05, 0.06, 0.08, { ...GUN, p: [0, 0.04, 0], seg: 8 });
+        strut(m, [0, 0.06, 0], [0, 0.2, 0.03], 0.035, DSTEEL);
+        m.box(0.66, 0.2, 0.04, { ...TH2, p: [0, 0.2, 0.04], r3: [-0.25, 0, 0] });
+        m.box(0.6, 0.03, 0.01, { ...SEA, e: 1.8, bevel: 0, p: [0, 0.206, 0.065], r3: [-0.25, 0, 0] });
+        m.box(0.68, 0.025, 0.05, { ...TRED, bevel: 0, p: [0, 0.305, 0.013], r3: [-0.25, 0, 0] });
+        m.box(0.46, 0.12, 0.03, { ...TH, p: [0, 0.17, -0.06], r3: [0.2, 0, 0] });
+      }),
+      mat
+    )
+  );
+  // forward artillery turret, twin barrels raised for indirect fire
+  const turret = new THREE.Group();
+  turret.position.set(0, H.top(TZ) + 0.02, TZ);
+  body.add(turret);
+  turret.add(
+    mesh(
+      geo('tide-frigate-tur', (m) => {
+        m.cyl(0.23, 0.25, 0.05, { ...DSTEEL, p: [0, 0.025, 0], seg: 16 });
+        m.extrudeX([[-0.3, 0.03], [0.26, 0.03], [0.4, 0.15], [0.24, 0.31], [-0.28, 0.32]], 0.52, { ...TH2 });
+        m.box(0.4, 0.015, 0.2, { ...TRED, bevel: 0, p: [0, 0.372, -0.1] });
+        m.box(0.06, 0.03, 0.03, { ...SEA, bevel: 0, p: [0.16, 0.24, 0.36] });
+        m.box(0.1, 0.06, 0.12, { ...DSTEEL, p: [-0.14, 0.39, -0.12] });
+      }),
+      mat
+    )
+  );
+  const pitch = new THREE.Group();
+  pitch.position.set(0, 0.17, 0.26);
+  pitch.rotation.x = -0.35;
+  turret.add(pitch);
+  const muzzles = [], recoil = [];
+  for (const x of [-0.09, 0.09]) {
+    const g = new THREE.Group();
+    g.position.x = x;
+    pitch.add(g);
+    g.add(
+      mesh(
+        geo('tide-frigate-barrel', (m) => {
+          m.box(0.08, 0.08, 0.1, { ...DSTEEL, p: [0, 0, 0.02] });
+          m.cyl(0.03, 0.037, 0.78, { ...GUN, p: [0, 0, 0.45], r3: [PI / 2, 0, 0], seg: 10 });
+          m.cyl(0.045, 0.045, 0.08, { ...DSTEEL, p: [0, 0, 0.86], r3: [PI / 2, 0, 0], seg: 10 });
+        }),
+        mat
+      )
+    );
+    muzzles.push(node(g, 0, 0, 0.92));
+    recoil.push(g);
+  }
+  return { root, body, turret, pitch, muzzles, recoil, wheels: [], dish, radius: 1.5, height: 2.2 };
+}
+
+// ---------------------------------------------------------------------------
+// Tidebreaker battleship parts. Gun house: origin at the base ring centre, facing +Z; barrels pivot at (0, 0.27, 0.55).
+function bbHouse(m) {
+  m.cyl(0.52, 0.54, 0.08, { ...DSTEEL, p: [0, 0.04, 0], seg: 20 });
+  m.extrudeX([[-0.6, 0.04], [0.42, 0.04], [0.68, 0.16], [0.5, 0.42], [-0.52, 0.45], [-0.66, 0.26]], 1.12, { ...TH2 });
+  m.box(0.9, 0.03, 0.56, { ...TRED, bevel: 0, p: [0, 0.505, -0.12] });
+  m.sym((s) => {
+    m.cyl(0.07, 0.07, 0.22, { ...DSTEEL, p: [s * 0.62, 0.34, -0.32], r3: [0, 0, PI / 2], seg: 8 });
+    m.cyl(0.05, 0.05, 0.02, { ...SEA, p: [s * 0.735, 0.34, -0.32], r3: [0, 0, PI / 2], seg: 8 });
+    m.box(0.06, 0.035, 0.035, { ...SEA, bevel: 0, p: [s * 0.4, 0.36, 0.585] });
+  });
+  m.box(0.18, 0.09, 0.22, { ...DSTEEL, p: [0.26, 0.53, -0.3] });
+  for (const x of [-0.26, 0, 0.26]) m.box(0.15, 0.22, 0.02, { ...BLACK, bevel: 0, p: [x, 0.305, 0.653], r3: [-0.61, 0, 0] });
+}
+/** One main-battery barrel at x, elevation e (negative = raised) about the pivot (py, pz). */
+function bbBarrel(m, x, e, py = 0, pz = 0) {
+  const P = (zl) => [x, py - Math.sin(e) * zl, pz + Math.cos(e) * zl];
+  m.box(0.14, 0.16, 0.16, { c: 0x6d6658, m: 0.05, ro: 0.85, p: P(0.04), r3: [e, 0, 0] });
+  m.cyl(0.05, 0.068, 1.5, { ...GUN, p: P(0.85), r3: [PI / 2 + e, 0, 0], seg: 12 });
+  m.torus(0.062, 0.012, { ...TRED, p: P(1.2), r3: [e, 0, 0], seg: 12, segT: 4 });
+  m.cyl(0.074, 0.074, 0.14, { ...DSTEEL, p: P(1.6), r3: [PI / 2 + e, 0, 0], seg: 12 });
+  m.cyl(0.038, 0.038, 0.012, { ...BLACK, p: P(1.675), r3: [PI / 2 + e, 0, 0], seg: 10 });
+}
+function bbSecondary(m) {
+  m.cyl(0.16, 0.17, 0.05, { ...DSTEEL, p: [0, 0.025, 0], seg: 12 });
+  m.extrudeX([[-0.17, 0.03], [0.12, 0.03], [0.2, 0.1], [0.12, 0.18], [-0.15, 0.19]], 0.26, { ...TH2, bevel: 0.02 });
+  m.box(0.2, 0.012, 0.12, { ...TRED, bevel: 0, p: [0, 0.215, -0.04] });
+  m.sym((s) => m.cyl(0.018, 0.024, 0.4, { ...GUN, p: [s * 0.055, 0.13, 0.36], r3: [PI / 2 - 0.08, 0, 0], seg: 6 }));
+}
+function bbFlak(m) {
+  m.box(0.14, 0.06, 0.14, { ...GUN, p: [0, 0.03, 0] });
+  m.box(0.08, 0.08, 0.1, { ...DSTEEL, p: [0, 0.1, 0] });
+  m.sym((s) => m.cyl(0.01, 0.01, 0.24, { ...BLACK, p: [s * 0.025, 0.16, 0.08], r3: [PI / 2 - 0.6, 0, 0], seg: 4 }));
+}
+
+function tidebreaker(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const H = hullShape(
+    [
+      { z: -3.3, b: 0.6, f: 0.05, t: 0.64, k: -0.42 },
+      { z: -2.75, b: 0.78, f: 0.06, t: 0.62, k: -0.58 },
+      { z: -1.5, b: 0.87, f: 0.06, t: 0.6, k: -0.64 },
+      { z: 0.6, b: 0.89, f: 0.07, t: 0.62, k: -0.65 },
+      { z: 1.75, b: 0.78, f: 0.1, t: 0.69, k: -0.6 },
+      { z: 2.6, b: 0.48, f: 0.14, t: 0.79, k: -0.46, r: 0.08 },
+      { z: 3.1, b: 0.16, f: 0.1, t: 0.88, k: -0.26, r: 0.25 },
+      { z: 3.33, b: 0, f: 0, t: 0.93, k: -0.06, r: 0.45 },
+    ],
+    { band: 0.09, camber: 0.03 }
+  );
+  const TZ = 2.0, FUN = [-0.8, -1.4], FR = -0.12, FD = [0, Math.cos(FR), Math.sin(FR)];
+  const funC = (z, u) => [0, 1.08 + (0.5 + u) * FD[1], z + (0.5 + u) * FD[2]]; // point u along the funnel axis from its middle
+  body.add(
+    mesh(
+      geo('tide-tidebreaker', (m) => {
+        H.draw(m);
+        sheerLine(m, H, -3.25, 3.2, 18, 0.04, 0.045);
+        // armoured ram, bone cutwater
+        m.cone(0.2, 0.75, { ...TH2, p: [0, 0.0, 3.52], r3: [PI / 2, 0, 0], s: [0.6, 1, 0.7], seg: 8 });
+        strut(m, [0, 0.13, 3.18], [0, 0.015, 3.86], 0.03, TRED, 0.03);
+        strut(m, [0, -0.02, 3.32], [0, 0.94, 3.75], 0.05, TBONE, 0.05);
+        // shark-mouth nose art, anchors, chains, windlasses
+        m.sym((s) => {
+          for (let i = 0; i < 7; i++) {
+            const z = 2.4 + i * 0.1, h = 0.05 + 0.27 * (i / 6);
+            onHull(m, H, s, z, 0.33, 0.105, h, TRED, 0, 0.014);
+            if (i > 0)
+              for (const dz of [-0.025, 0.025]) {
+                m.cone(0.024, 0.07, { ...TBONE, p: [s * (H.w(z + dz, 0.33 + h / 2) + 0.014), 0.33 + h / 2 - 0.035, z + dz], r3: [PI, 0, 0], s: [0.25, 1, 1], seg: 4 });
+                m.cone(0.024, 0.07, { ...TBONE, p: [s * (H.w(z + dz, 0.33 - h / 2) + 0.014), 0.33 - h / 2 + 0.035, z + dz], s: [0.25, 1, 1], seg: 4 });
+              }
+          }
+          onHull(m, H, s, 2.88, 0.6, 0.12, 0.13, BLACK, 0, 0.03);
+          onHull(m, H, s, 2.88, 0.42, 0.06, 0.28, TH2, 0, 0.03);
+          m.cyl(0.06, 0.06, 0.12, { ...DSTEEL, p: [s * 0.18, H.top(2.7) + 0.04, 2.7], r3: [0, 0, PI / 2], seg: 8 });
+          m.box(0.04, 0.012, 0.36, { ...BLACK, bevel: 0, p: [s * 0.32, H.top(2.82) + 0.004, 2.84], r3: [0, s * 0.5, 0] });
+          // armour belt, scuttles (a few lit), funnel steam pipes
+          for (let z = -2.3; z <= 1.5; z += 0.38) onHull(m, H, s, z, 0.19, 0.39, 0.15, TH2, 0, 0.02);
+          for (let i = 0; i < 17; i++) onHull(m, H, s, -2.85 + i * 0.32, 0.45, 0.04, 0.04, i % 4 === 1 ? { ...SEA, e: 1.3 } : BLACK, 0, 0.008);
+          for (const z of FUN) rod(m, [s * 0.18, 1.08, z - 0.28], [s * 0.18, 2.1, z - 0.4], 0.02, GUN);
+        });
+        // crimson deck bands, jackstaff + Legion pennant, stern flag
+        for (const z of [2.62, 2.75, -2.95, -3.08]) m.box(z > 0 ? 1.15 : 1.25, 0.008, 0.07, { ...TRED, bevel: 0, p: [0, H.top(z) + 0.002, z] });
+        m.cyl(0.012, 0.012, 0.42, { ...DSTEEL, p: [0, 1.12, 3.66], seg: 4 });
+        m.box(0.006, 0.12, 0.2, { ...TRED, bevel: 0, p: [0, 1.27, 3.56] });
+        m.box(0.05, 0.035, 0.035, { ...SEA, bevel: 0, p: [0, 0.97, 3.7] });
+        m.cyl(0.012, 0.012, 0.5, { ...DSTEEL, p: [0, 0.92, -3.25], seg: 4 });
+        m.box(0.006, 0.16, 0.28, { ...TRED, bevel: 0, p: [0, 1.08, -3.39] });
+        m.box(0.08, 0.035, 0.03, { ...SEA, bevel: 0, p: [0, 0.6, -3.34] });
+        // main battery: barbette A (rig turret sits on it), superfiring B, aft C
+        m.cyl(0.5, 0.52, 0.2, { ...TH2, p: [0, 0.76, TZ], seg: 20 });
+        m.cyl(0.46, 0.5, 0.58, { ...TH2, p: [0, 0.93, 1.0], seg: 20 });
+        m.cyl(0.465, 0.47, 0.06, { ...TRED, p: [0, 1.12, 1.0], seg: 20 });
+        const B = framed(m, 0, 1.22, 1.0, 0);
+        bbHouse(B);
+        for (const x of [-0.26, 0, 0.26]) bbBarrel(B, x, -0.06, 0.27, 0.55);
+        m.cyl(0.5, 0.52, 0.2, { ...TH2, p: [0, 0.75, -2.45], seg: 20 });
+        const Cc = framed(m, 0, 0.85, -2.45, PI);
+        bbHouse(Cc);
+        for (const x of [-0.26, 0, 0.26]) bbBarrel(Cc, x, -0.04, 0.27, 0.55);
+        // secondary batteries + flak along the flanks
+        for (const s of [-1, 1]) {
+          for (const z of [0.05, -0.75, -1.45]) bbSecondary(framed(m, s * 0.74, 0.6, z, s * PI / 2));
+          for (const z of [-0.45, -1.05, -1.62]) bbFlak(framed(m, s * 0.42, 1.09, z, s * 0.6));
+        }
+        // pagoda superstructure
+        m.extrudeX([[-1.75, 0], [0.26, 0], [0.32, 0.42], [-1.7, 0.44]], 1.1, { ...TH2, p: [0, 0.6, 0] });
+        m.extrudeX([[-0.36, 0], [0.22, 0], [0.28, 0.4], [-0.34, 0.42]], 0.96, { ...TH2, p: [0, 1.03, 0] });
+        m.extrudeX([[-0.28, 0], [0.22, 0], [0.28, 0.5], [-0.26, 0.52]], 0.74, { ...TH2, p: [0, 1.44, 0] });
+        m.box(0.7, 0.06, 0.012, { ...SEAGLASS, bevel: 0, p: [0, 1.86, 0.335], r3: [0.12, 0, 0] });
+        m.box(1.0, 0.22, 0.42, { ...TH2, p: [0, 2.09, 0.08] });
+        m.box(0.96, 0.065, 0.012, { ...SEAGLASS, bevel: 0, p: [0, 2.11, 0.292] });
+        m.box(1.04, 0.025, 0.46, { ...TH, p: [0, 2.212, 0.08] });
+        m.box(1.045, 0.01, 0.08, { ...TRED, bevel: 0, p: [0, 2.228, 0.22] });
+        m.box(1.5, 0.03, 0.16, { ...TH2, p: [0, 2.0, 0.2] });
+        m.box(0.9, 0.012, 0.3, { ...TRED, bevel: 0, p: [0, 1.112, -1.4] });
+        m.sym((s) => {
+          m.box(0.012, 0.05, 1.9, { ...TRED, bevel: 0, p: [s * 0.556, 0.96, -0.72] });
+          for (let i = 0; i < 8; i++) m.box(0.01, 0.035, 0.05, { ...(i % 3 ? BLACK : { ...SEA, e: 1.4 }), bevel: 0, p: [s * 0.556, 0.8, -1.55 + i * 0.24] });
+          m.box(0.012, 0.06, 0.5, { ...SEAGLASS, bevel: 0, p: [s * 0.372, 1.86, 0.0] });
+          m.box(0.012, 0.065, 0.34, { ...SEAGLASS, bevel: 0, p: [s * 0.502, 2.11, 0.08] });
+          m.box(0.04, 0.035, 0.04, { ...SEA, bevel: 0, p: [s * 0.75, 2.03, 0.2] });
+          m.box(0.012, 0.05, 0.6, { ...TRED, bevel: 0, p: [s * 0.482, 1.36, -0.06] });
+          m.box(0.012, 0.05, 0.52, { ...TRED, bevel: 0, p: [s * 0.372, 1.7, -0.02] });
+        });
+        // fire-control top, rangefinder, tripod mast with radar and Legion banner
+        m.cyl(0.16, 0.19, 0.14, { ...DSTEEL, p: [0, 2.29, 0.0], seg: 12 });
+        m.cyl(0.05, 0.05, 1.24, { ...GUN, p: [0, 2.39, 0.0], r3: [0, 0, PI / 2], seg: 8 });
+        m.sym((s) => m.cyl(0.055, 0.055, 0.02, { ...SEA, p: [s * 0.62, 2.39, 0.0], r3: [0, 0, PI / 2], seg: 8 }));
+        m.box(0.3, 0.12, 0.22, { ...TH2, p: [0, 2.46, -0.03] });
+        m.cyl(0.03, 0.04, 0.95, { ...DSTEEL, p: [0, 2.9, -0.12], seg: 6 });
+        m.sym((s) => rod(m, [s * 0.32, 2.21, -0.2], [0, 2.95, -0.12], 0.022, DSTEEL));
+        m.box(0.9, 0.025, 0.025, { ...DSTEEL, bevel: 0, p: [0, 3.0, -0.12] });
+        m.sym((s) => m.box(0.03, 0.03, 0.03, { ...SEA, bevel: 0, p: [s * 0.45, 3.02, -0.12] }));
+        m.box(0.34, 0.07, 0.05, { ...TH2, p: [0, 3.12, -0.12] });
+        m.sphere(0.035, { ...SEA, p: [0, 3.37, -0.12], seg: 8, segV: 6 });
+        m.box(0.006, 0.12, 0.2, { ...TRED, bevel: 0, p: [0, 3.26, -0.24] });
+        // raked funnels with sickly furnace glow
+        for (const z of FUN) {
+          const sc = [0.85, 1, 1.25];
+          m.cyl(0.27, 0.3, 1.0, { ...TH, p: funC(z, 0), s: sc, r3: [FR, 0, 0], seg: 14 });
+          m.cyl(0.277, 0.28, 0.1, { ...TRED, p: funC(z, 0.3), s: sc, r3: [FR, 0, 0], seg: 14 });
+          m.cyl(0.285, 0.275, 0.07, { ...BLACK, p: funC(z, 0.47), s: sc, r3: [FR, 0, 0], seg: 14 });
+          m.cyl(0.22, 0.22, 0.02, { ...SEA, e: 1.3, p: funC(z, 0.5), s: sc, r3: [FR, 0, 0], seg: 12 });
+          for (const dz of [-0.1, 0.1]) m.box(0.44, 0.025, 0.03, { ...BLACK, bevel: 0, p: funC(z, 0.515).map((v, k) => v + (k === 2 ? dz : 0)), r3: [FR, 0, 0] });
+        }
+        // stern crane
+        m.cyl(0.07, 0.09, 0.2, { ...DSTEEL, p: [0.45, H.top(-3.05) + 0.08, -3.05], seg: 8 });
+        strut(m, [0.45, H.top(-3.05) + 0.16, -3.05], [0.25, 1.35, -2.8], 0.05, TH2);
+        rod(m, [0.25, 1.35, -2.8], [0.25, 0.95, -2.8], 0.006, BLACK);
+        // barnacles + corrosion along the waterline, rust streaks
+        const r = rng(313);
+        for (let i = 0; i < 16; i++) {
+          const s = r() < 0.5 ? -1 : 1, z = i < 8 ? 2.0 + r() * 1.0 : -3.2 + r() * 0.9, y = 0.05 + r() * 0.12;
+          m.ico(0.025 + r() * 0.03, { ...(i % 3 ? TEAL : TBONE), p: [s * (H.w(z, y) + 0.01), y, z] });
+        }
+        rustStreaks(m, H, 34, -3.1, 3.0, 0.6, 77, 0.32);
+      }),
+      mat
+    )
+  );
+  // funnel-top emitters (Object3D) for smoke
+  const stacks = FUN.map((z) => node(body, ...funC(z, 0.6)));
+  // main forward turret: triple barrels
+  const turret = new THREE.Group();
+  turret.position.set(0, 0.86, TZ);
+  body.add(turret);
+  turret.add(mesh(geo('tide-bb-house', bbHouse), mat));
+  const pitch = new THREE.Group();
+  pitch.position.set(0, 0.27, 0.55);
+  pitch.rotation.x = -0.05;
+  turret.add(pitch);
+  const muzzles = [], recoil = [];
+  for (const x of [-0.26, 0, 0.26]) {
+    const g = new THREE.Group();
+    g.position.x = x;
+    pitch.add(g);
+    g.add(mesh(geo('tide-bb-barrel', (m) => bbBarrel(m, 0, 0)), mat));
+    muzzles.push(node(g, 0, 0, 1.72));
+    recoil.push(g);
+  }
+  return { root, body, turret, pitch, muzzles, recoil, wheels: [], stacks, radius: 3.0, height: 3.4 };
+}
+
+// ---------------------------------------------------------------------------
+const BIG_SKIRT = [[0.14, 0.0], [0.36, 0.14], [0.44, 0.33], [0.34, 0.52], [0.1, 0.62], [-0.3, 0.6], [-0.38, 0.25], [-0.16, 0.0]];
+function maelstrom(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const FANS = [[1.22, 1.45], [-1.22, 1.45], [1.22, -1.45], [-1.22, -1.45]];
+  const DY = 0.98, MAST = [0, 1.97, -0.42];
+  body.add(
+    mesh(
+      geo('tide-maelstrom', (m) => {
+        // air cushion: inflated bag, segmented fingers, crimson rim
+        const LS = roundRect(2.02, 2.32, 0.97, 6), LP = roundRect(2.0, 2.3, 0.95, 6);
+        tubeLoop(m, LS, BIG_SKIRT, RUBBER);
+        for (const [x, z, a] of alongLoop(LS, 0.24)) m.box(0.21, 0.22, 0.05, { ...RUBBER, c: 0x101011, bevel: 0, p: [x + Math.cos(a) * 0.3, 0.11, z - Math.sin(a) * 0.3], r3: [0, a + PI / 2, 0] });
+        tubeLoop(m, LS, circ(0.045, 0.24, 0.55), TRED);
+        // platform hull + deck
+        m.extrudeY(LP, 0.32, { ...TH, p: [0, 0.55, 0] });
+        tubeLoop(m, LP, [[0.035, 0.62], [0.065, 0.63], [0.065, 0.76], [0.035, 0.77]], TRED);
+        m.extrudeY(roundRect(1.92, 2.22, 0.88, 6), 0.03, { ...TDECK, bevel: 0.01, p: [0, 0.86, 0] });
+        for (const [x, z] of alongLoop(roundRect(1.9, 2.2, 0.86, 6), 0.95)) m.box(0.05, 0.03, 0.05, { ...SEA, bevel: 0, p: [x, 0.9, z] });
+        // bow: bone ram spikes, armoured wedge, painted chevrons
+        for (const x of [-0.6, -0.3, 0, 0.3, 0.6]) m.cone(0.07, 0.4, { ...TBONE, p: [x, 0.72, 2.5], r3: [PI / 2, 0, 0], seg: 5 });
+        m.extrudeX([[1.85, 0], [2.32, 0], [2.02, 0.2], [1.85, 0.2]], 1.6, { ...TH2, p: [0, 0.86, 0] });
+        m.box(1.62, 0.02, 0.1, { ...TRED, bevel: 0, p: [0, 1.115, 1.92] });
+        for (const dz of [0, -0.45]) m.extrudeY([[0, 1.62 + dz], [0.42, 1.24 + dz], [0.42, 1.1 + dz], [0, 1.48 + dz], [-0.42, 1.1 + dz], [-0.42, 1.24 + dz]], 0.012, { ...TRED, bevel: 0, p: [0, 0.89, 0] });
+        // four lift-fan ducts (fans are the rig rotors) over a sickly glow
+        for (const [x, z] of FANS) {
+          m.lathe([[0.58, -0.13], [0.67, -0.15], [0.71, 0.0], [0.68, 0.13], [0.59, 0.11], [0.58, -0.13]], { ...TH2, p: [x, DY, z], seg: 24 });
+          m.torus(0.69, 0.03, { ...TRED, p: [x, DY + 0.12, z], r3: [PI / 2, 0, 0], seg: 24, segT: 4 });
+          m.cyl(0.57, 0.57, 0.02, { ...SEA, c: 0x1f9c78, e: 0.7, p: [x, 0.9, z], seg: 20 });
+          for (let i = 0; i < 3; i++) {
+            const a = (i / 3) * PI * 2 + 0.5;
+            strut(m, [x, 0.93, z], [x + Math.cos(a) * 0.6, 0.93, z + Math.sin(a) * 0.6], 0.05, DSTEEL);
+          }
+          m.cyl(0.08, 0.1, 0.08, { ...GUN, p: [x, 0.94, z], seg: 10 });
+          m.box(0.06, 0.04, 0.06, { ...SEA, bevel: 0, p: [x + Math.sign(x) * 0.74, DY + 0.06, z] });
+        }
+        // central fortress: armoured block, rear bridge, mast base
+        m.extrudeX([[-0.74, 0], [0.56, 0], [0.74, 0.26], [0.56, 0.6], [-0.68, 0.62], [-0.78, 0.3]], 2.1, { ...TH2, p: [0, 0.88, 0] });
+        m.extrudeX([[-0.72, 0], [-0.14, 0], [-0.08, 0.3], [-0.66, 0.32]], 1.3, { ...TH2, p: [0, 1.49, 0] });
+        m.box(1.1, 0.07, 0.014, { ...SEAGLASS, bevel: 0, p: [0, 1.68, -0.04], r3: [0.197, 0, 0] });
+        m.box(1.32, 0.02, 0.64, { ...TH, p: [0, 1.87, -0.4] });
+        m.cyl(0.26, 0.3, 0.12, { ...DSTEEL, p: [0, 1.92, MAST[2]], seg: 14 });
+        m.torus(0.27, 0.025, { ...TRED, p: [0, 1.97, MAST[2]], r3: [PI / 2, 0, 0], seg: 18, segT: 4 });
+        m.sym((s) => {
+          m.box(0.02, 0.12, 1.3, { ...TRED, bevel: 0, p: [s * 1.055, 1.2, -0.05] });
+          for (let i = 0; i < 4; i++) m.box(0.02, 0.04, 0.14, { ...(i % 2 ? BLACK : { ...SEA, e: 1.6 }), bevel: 0, p: [s * 1.055, 1.04, -0.55 + i * 0.34] });
+          m.box(0.012, 0.06, 0.4, { ...SEAGLASS, bevel: 0, p: [s * 0.652, 1.68, -0.42] });
+          m.box(0.06, 0.04, 0.04, { ...SEA, bevel: 0, p: [s * 0.95, 1.4, 0.68] });
+          for (let i = 0; i < 3; i++) m.box(0.16, 0.04, 0.02, { ...BLACK, bevel: 0, p: [s * (0.3 + i * 0.22), 1.1, 0.79], r3: [-0.6, 0, 0] });
+          m.cyl(0.01, 0.01, 0.5, { ...BLACK, p: [s * 0.55, 2.07, -0.66], seg: 4 });
+          // rear rudders
+          m.extrudeX([[-2.32, 0], [-1.85, 0], [-1.95, 0.75], [-2.3, 0.8]], 0.06, { ...TH2, bevel: 0.015, p: [s * 0.36, 0.88, 0] });
+          m.box(0.065, 0.1, 0.36, { ...TRED, bevel: 0, p: [s * 0.36, 1.62, -2.13] });
+        });
+        // Legion emblem on the glacis, rear exhaust grilles
+        m.cyl(0.17, 0.17, 0.012, { ...TRED, p: [0, 1.285, 0.72], r3: [1.08, 0, 0], seg: 16 });
+        m.cyl(0.08, 0.08, 0.016, { ...TBONE, p: [0, 1.287, 0.722], r3: [1.08, 0, 0], seg: 10 });
+        for (const dz of [-0.12, 0.12]) m.box(0.6, 0.02, 0.16, { ...BLACK, bevel: 0, p: [0, 0.895, -1.95 + dz] });
+        m.box(0.5, 0.012, 0.04, { ...SEA, e: 1.6, bevel: 0, p: [0, 0.9, -1.95] });
+      }),
+      mat
+    )
+  );
+  const rotors = FANS.map(([x, z]) => {
+    const g = new THREE.Group();
+    g.position.set(x, DY + 0.01, z);
+    body.add(g);
+    g.add(
+      mesh(
+        geo('tide-maelstrom-fan', (m) => {
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * PI * 2;
+            m.box(0.48, 0.02, 0.14, { ...DSTEEL, p: [Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3], r3: [0.38, a, 0], order: 'YXZ', bevel: 0 });
+          }
+          m.cyl(0.11, 0.11, 0.08, { ...GUN, seg: 12 });
+          m.cone(0.08, 0.1, { ...TRED, p: [0, 0.08, 0], seg: 10 });
+        }),
+        mat,
+        false
+      )
+    );
+    return g;
+  });
+  // shield-emitter mast (game spins this Group)
+  const rings = new THREE.Group();
+  rings.position.set(...MAST);
+  body.add(rings);
+  rings.add(
+    mesh(
+      geo('tide-maelstrom-mast', (m) => {
+        m.cyl(0.07, 0.11, 0.8, { ...TH2, p: [0, 0.4, 0], seg: 8 });
+        m.cyl(0.16, 0.18, 0.08, { ...DSTEEL, p: [0, 0.26, 0], seg: 10 });
+        m.torus(0.48, 0.045, { ...DSTEEL, p: [0, 0.46, 0], r3: [PI / 2, 0, 0], seg: 28, segT: 5 });
+        m.torus(0.44, 0.022, { ...SEA, e: 2.2, p: [0, 0.5, 0], r3: [PI / 2, 0, 0], seg: 28, segT: 4 });
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+          strut(m, [0, 0.28, 0], [dx * 0.48, 0.46, dz * 0.48], 0.05, DSTEEL);
+          rod(m, [dx * 0.48, 0.46, dz * 0.48], [dx * 0.55, 0.74, dz * 0.55], 0.04, TH2, 0.015);
+          m.sphere(0.05, { ...SEA, e: 3, p: [dx * 0.55, 0.76, dz * 0.55], seg: 8, segV: 6 });
+          m.box(0.08, 0.1, 0.03, { ...TRED, p: [dx * 0.49, 0.56, dz * 0.49], r3: [0, a, 0] });
+        }
+        m.torus(0.16, 0.02, { ...SEA, e: 2.4, p: [0, 0.7, 0], r3: [PI / 2, 0, 0], seg: 14, segT: 4 });
+        m.sphere(0.09, { ...SEA, e: 3.2, p: [0, 0.8, 0], seg: 10, segV: 8 });
+      }),
+      mat,
+      false
+    )
+  );
+  // rocket battery turret on the fortress roof: two pods of four tubes
+  const turret = new THREE.Group();
+  turret.position.set(0, 1.54, 0.32);
+  body.add(turret);
+  turret.add(
+    mesh(
+      geo('tide-maelstrom-tur', (m) => {
+        m.cyl(0.44, 0.48, 0.1, { ...DSTEEL, p: [0, 0.05, 0], seg: 16 });
+        m.box(0.34, 0.26, 0.52, { ...TH2, p: [0, 0.2, -0.02] });
+        m.box(0.3, 0.02, 0.3, { ...TRED, bevel: 0, p: [0, 0.335, -0.08] });
+        m.box(0.1, 0.05, 0.04, { ...SEA, bevel: 0, p: [0, 0.28, 0.25] });
+        m.cyl(0.06, 0.06, 0.42, { ...GUN, p: [0, 0.3, 0.02], r3: [0, 0, PI / 2], seg: 8 });
+      }),
+      mat
+    )
+  );
+  const pitch = new THREE.Group();
+  pitch.position.set(0, 0.3, 0.02);
+  pitch.rotation.x = -0.22;
+  turret.add(pitch);
+  pitch.add(
+    mesh(
+      geo('tide-maelstrom-pods', (m) => {
+        m.sym((s) => {
+          const x = s * 0.38;
+          m.box(0.32, 0.34, 0.8, { ...TH2, p: [x, 0, 0.05] });
+          m.box(0.33, 0.03, 0.6, { ...TRED, bevel: 0, p: [x, 0.175, -0.02] });
+          m.box(0.02, 0.3, 0.62, { ...TH, p: [x + s * 0.17, 0, 0.05] });
+          m.box(0.022, 0.03, 0.4, { ...SEA, e: 1.6, bevel: 0, p: [x + s * 0.182, 0.06, 0.05] });
+          for (const dx of [-0.08, 0.08])
+            for (const dy of [-0.08, 0.08]) {
+              m.cyl(0.062, 0.062, 0.03, { ...BLACK, p: [x + dx, dy, 0.452], r3: [PI / 2, 0, 0], seg: 10 });
+              m.cone(0.045, 0.1, { ...TRED, p: [x + dx, dy, 0.47], r3: [PI / 2, 0, 0], seg: 8 });
+            }
+        });
+      }),
+      mat
+    )
+  );
+  const muzzles = [];
+  for (const s of [-1, 1]) for (const dx of [-0.08, 0.08]) muzzles.push(node(pitch, s * 0.38 + dx, 0, 0.55));
+  return { root, body, turret, pitch, muzzles, recoil: [], wheels: [], rotors, rings, radius: 2.6, height: 2.8 };
+}
+
+// ---------------------------------------------------------------------------
+function leviathan(mat) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const S = subShape([[0, -4.35], [0.24, -4.22], [0.48, -3.8], [0.72, -3.1], [0.95, -2.2], [1.12, -1.0], [1.2, 0.2], [1.22, 1.4], [1.2, 2.4], [1.16, 3.2], [1.05, 3.72], [0.84, 4.1], [0.52, 4.34], [0, 4.42]], -0.42, 1.2, 0.9);
+  const SILOS = [];
+  for (const z of [-0.65, -1.25, -1.85, -2.45]) for (const x of [-0.27, 0.27]) SILOS.push([x, z, z === -0.65 || z === -1.85]);
+  const CZ = -3.3, CY = 0.47;
+  body.add(
+    mesh(
+      geo('tide-leviathan', (m) => {
+        S.draw(m, { seg: 40, lo: -0.07, hi: 0.07 });
+        // armour bands over the back
+        for (const [z0, z1, o, d] of [[-3.6, -2.95, TH2, 0.035], [-2.2, -0.5, TH2, 0.03], [2.6, 3.55, TH2, 0.035], [-2.95, -2.82, TRED, 0.05], [-0.5, -0.38, TRED, 0.05], [2.48, 2.6, TRED, 0.05], [3.55, 3.66, TRED, 0.05]])
+          S.shell(m, z0, z1, d, { ...o, seg: 40 }, PI - 1.25, PI + 1.25, 3);
+        // turtleback silo casing
+        m.extrudeX([[-2.85, 0.1], [-0.25, 0.4], [-0.1, 0.6], [-0.3, 0.87], [-2.7, 0.87], [-2.95, 0.58]], 1.15, { ...TH2, bevel: 0.05 });
+        m.box(1.0, 0.012, 2.4, { ...TDECK, bevel: 0, p: [0, 0.925, -1.52] });
+        m.sym((s) => {
+          m.box(0.012, 0.06, 2.3, { ...TRED, bevel: 0, p: [s * 0.578, 0.84, -1.52] });
+          for (const z of [-0.35, -2.75]) m.box(0.04, 0.03, 0.04, { ...SEA, bevel: 0, p: [s * 0.55, 0.94, z] });
+          for (const z of [-0.9, -1.6, -2.2]) m.box(0.008, 0.22, 0.03, { ...RUST, bevel: 0, p: [s * 0.579, 0.7, z] });
+        });
+        for (const [x, z, open] of SILOS) {
+          const s = Math.sign(x);
+          m.box(0.42, 0.04, 0.42, { ...DSTEEL, bevel: 0.01, p: [x, 0.94, z] });
+          if (open) {
+            m.cyl(0.15, 0.15, 0.012, { ...BLACK, p: [x, 0.962, z], seg: 14 });
+            m.torus(0.155, 0.012, { ...SEA, e: 2, p: [x, 0.965, z], r3: [PI / 2, 0, 0], seg: 16, segT: 3 });
+            m.cyl(0.1, 0.1, 0.08, { ...TBONE, p: [x, 0.99, z], seg: 10 });
+            m.cone(0.1, 0.2, { ...TRED, p: [x, 1.13, z], seg: 10 });
+            const b = 1.9, hx = x + s * 0.21;
+            m.box(0.34, 0.03, 0.34, { ...TH, bevel: 0.01, p: [hx - s * Math.cos(b) * 0.17, 0.96 + Math.sin(b) * 0.17, z], r3: [0, 0, Math.atan2(Math.sin(b), -s * Math.cos(b))] });
+          } else {
+            m.cyl(0.17, 0.17, 0.04, { ...TH, p: [x, 0.97, z], seg: 14 });
+            m.box(0.3, 0.01, 0.05, { ...TRED, bevel: 0, p: [x, 0.993, z] });
+          }
+        }
+        // the sail: a giant teardrop tower ringed in crimson, crowned by a swept fin
+        const TEAR = [[0, 2.55], [0.28, 2.3], [0.38, 1.8], [0.36, 1.0], [0.22, 0.45], [0, 0.3], [-0.22, 0.45], [-0.36, 1.0], [-0.38, 1.8], [-0.28, 2.3]].map(([x, z]) => [x * 1.2, (z - 1.45) * 1.12 + 1.45]);
+        m.extrudeY(TEAR, 1.2, { ...TH2, p: [0, 0.45, 0] });
+        m.extrudeY(TEAR.map(([x, z]) => [x * 1.1, (z - 1.45) * 1.04 + 1.45]), 0.1, { ...TRED, bevel: 0.01, p: [0, 1.55, 0] });
+        m.extrudeY(TEAR.map(([x, z]) => [x * 0.92, (z - 1.45) * 0.96 + 1.45]), 0.06, { ...TH, bevel: 0.02, p: [0, 1.64, 0] });
+        m.extrudeX([[0.55, 1.62], [2.4, 1.62], [2.25, 1.9], [1.95, 2.05], [1.1, 2.05], [0.62, 1.84]], 0.56, { ...TH2, bevel: 0.06 });
+        m.box(0.012, 0.06, 1.2, { ...TRED, bevel: 0, p: [0.283, 1.98, 1.5] });
+        m.box(0.012, 0.06, 1.2, { ...TRED, bevel: 0, p: [-0.283, 1.98, 1.5] });
+        m.sym((s) => {
+          // Legion sigil, lit bridge ports, rust, diving planes
+          m.cyl(0.24, 0.24, 0.012, { ...TRED, p: [s * 0.488, 1.05, 1.4], r3: [0, 0, PI / 2], seg: 18 });
+          m.torus(0.24, 0.022, { ...TBONE, p: [s * 0.49, 1.05, 1.4], r3: [0, PI / 2, 0], seg: 18, segT: 4 });
+          m.box(0.012, 0.05, 0.22, { ...BLACK, bevel: 0, p: [s * 0.496, 1.08, 1.335], r3: [0.6, 0, 0] });
+          m.box(0.012, 0.05, 0.22, { ...BLACK, bevel: 0, p: [s * 0.496, 1.08, 1.465], r3: [-0.6, 0, 0] });
+          for (const z of [1.6, 1.78, 1.96, 2.14]) m.box(0.012, 0.05, 0.1, { ...SEA, e: 1.5, bevel: 0, p: [s * 0.283, 1.84, z] });
+          for (const [z, x, h] of [[1.1, 0.477, 0.4], [1.8, 0.497, 0.45], [2.1, 0.447, 0.3]]) m.box(0.008, h, 0.03, { ...RUST, bevel: 0, p: [s * x, 1.52 - h / 2, z] });
+          m.extrudeY([[s * 0.48, 1.93], [s * 1.25, 1.82], [s * 1.25, 1.62], [s * 0.48, 1.58]], 0.05, { ...TH2, bevel: 0.015, p: [0, 1.25, 0] });
+          m.box(0.07, 0.056, 0.22, { ...TRED, bevel: 0, p: [s * 1.23, 1.275, 1.72] });
+        });
+        m.cyl(0.04, 0.05, 0.28, { ...DSTEEL, p: [0, 2.24, 1.55], seg: 8 });
+        m.cyl(0.03, 0.035, 0.22, { ...DSTEEL, p: [0.13, 2.2, 1.25], seg: 8 });
+        m.box(0.22, 0.06, 0.05, { ...TH2, p: [0.13, 2.32, 1.25] });
+        m.sphere(0.035, { ...SEA, p: [0, 2.4, 1.55], seg: 8, segV: 6 });
+        m.cyl(0.008, 0.008, 0.28, { ...BLACK, p: [-0.12, 2.24, 1.1], seg: 4 });
+        // head: bone crest spines, glowing eyes, toothed maw, tusk
+        for (const z of [2.85, 3.2, 3.55]) m.cone(0.07, 0.3, { ...TBONE, p: [0, S.top(z) + 0.1, z], r3: [-0.5, 0, 0], seg: 5 });
+        m.sym((s) => {
+          const ze = 3.55, ye = 0.25, xe = S.w(ze, ye);
+          m.sphere(0.24, { ...TH2, p: [s * (xe - 0.06), ye, ze], s: [0.6, 0.9, 1.2], seg: 12, segV: 8 });
+          m.sphere(0.16, { ...SEA, e: 3.2, p: [s * xe, ye, ze], seg: 12, segV: 8 });
+          m.box(0.02, 0.2, 0.035, { ...BLACK, bevel: 0, p: [s * (xe + 0.152), ye, ze] });
+          onHull(m, S, s, ze - 0.02, ye + 0.22, 0.5, 0.08, TRED, -0.12, 0.06);
+          for (const [dz, dy, r] of [[-0.32, 0.1, 0.06], [-0.55, 0.16, 0.045], [0.25, -0.02, 0.05]]) m.sphere(r, { ...SEA, e: 2.8, p: [s * S.w(ze + dz, ye + dy), ye + dy, ze + dz], seg: 8, segV: 6 });
+          for (let z = 3.45; z <= 4.3; z += 0.09) {
+            if (S.w(z, 0.16) < 0.05) continue;
+            onHull(m, S, s, z, 0.12, 0.095, 0.15, BLACK, 0, 0.01);
+            onHull(m, S, s, z, 0.07, 0.095, 0.02, { ...SEA, e: 1.8 }, 0, 0.014);
+            m.cone(0.04, 0.14, { ...TBONE, p: [s * (S.w(z, 0.13) + 0.014), 0.13, z], r3: [PI, 0, 0], seg: 4 });
+          }
+        });
+        m.cone(0.1, 0.85, { ...TBONE, p: [0, 0.13, 4.6], r3: [PI / 2 - 0.1, 0, 0], seg: 8 });
+        for (const [u, r] of [[0.2, 0.085], [0.42, 0.065], [0.62, 0.045]]) m.torus(r, 0.012, { c: 0x7d7462, m: 0.05, ro: 0.7, p: [0, 0.13 + (u - 0.5) * 0.085, 4.6 + (u - 0.5) * 0.85], r3: [-0.1, 0, 0], seg: 10, segT: 3 });
+        // reactor vent housing (the core spins inside it)
+        m.cyl(0.5, 0.58, 0.5, { ...TH2, p: [0, 0.2, CZ], seg: 20 });
+        m.torus(0.5, 0.04, { ...TRED, p: [0, 0.45, CZ], r3: [PI / 2, 0, 0], seg: 24, segT: 4 });
+        m.cyl(0.46, 0.46, 0.01, { ...BLACK, p: [0, 0.452, CZ], seg: 20 });
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * PI * 2 + PI / 8;
+          m.box(0.07, 0.12, 0.02, { ...SEA, e: 1.6, bevel: 0, p: [Math.sin(a) * 0.545, 0.25, CZ + Math.cos(a) * 0.545], r3: [0, a, 0] });
+        }
+        // tail flukes + upper rudder
+        m.extrudeY([[0, -3.9], [0.7, -4.2], [1.5, -4.45], [1.72, -4.72], [1.2, -4.7], [0.55, -4.55], [0, -4.66], [-0.55, -4.55], [-1.2, -4.7], [-1.72, -4.72], [-1.5, -4.45], [-0.7, -4.2]], 0.09, { ...TH2, bevel: 0.02, p: [0, -0.02, 0] });
+        m.sym((s) => m.extrudeY([[s * 1.5, -4.45], [s * 1.72, -4.72], [s * 1.45, -4.715], [s * 1.32, -4.52]], 0.1, { ...TRED, bevel: 0.01, p: [0, -0.025, 0] }));
+        m.extrudeX([[-4.3, 0.0], [-3.75, 0.0], [-3.95, 0.5], [-4.1, 0.95], [-4.42, 1.0], [-4.38, 0.4]], 0.1, { ...TH2, bevel: 0.02 });
+        m.box(0.105, 0.06, 0.3, { ...TRED, bevel: 0, p: [0, 0.93, -4.26] });
+        m.box(0.03, 0.03, 0.03, { ...SEA, bevel: 0, p: [0, 1.0, -4.42] });
+        // bioluminescent running lights, barnacles, rust
+        m.sym((s) => {
+          for (let z = -2.8; z <= 2.9; z += 0.62) m.sphere(0.03, { ...SEA, e: 2.2, p: [s * (S.w(z, 0.32) + 0.008), 0.32, z], seg: 6, segV: 4 });
+        });
+        const r = rng(99);
+        for (let i = 0; i < 46; i++) {
+          const s = r() < 0.5 ? -1 : 1, z = -3.6 + r() * 6.8, y = 0.03 + r() * 0.36;
+          m.ico(0.03 + r() * 0.045, { ...(i % 3 ? TEAL : TBONE), p: [s * (S.w(z, y) + 0.005), y, z] });
+        }
+        rustStreaks(m, S, 22, -3.5, 3.3, 0.55, 101, 0.3);
+      }),
+      mat
+    )
+  );
+  // glowing reactor vent (game slowly rotates it)
+  const core = new THREE.Group();
+  core.position.set(0, CY, CZ);
+  body.add(core);
+  core.add(
+    mesh(
+      geo('tide-leviathan-core', (m) => {
+        m.cyl(0.44, 0.44, 0.02, { ...SEA, e: 2.2, p: [0, -0.005, 0], seg: 20 });
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * PI * 2;
+          m.box(0.36, 0.03, 0.08, { ...DSTEEL, bevel: 0, p: [Math.cos(a) * 0.24, 0.04, -Math.sin(a) * 0.24], r3: [0.5, a, 0], order: 'YXZ' });
+        }
+        m.cyl(0.07, 0.09, 0.2, { ...GUN, p: [0, 0.08, 0], seg: 8 });
+        m.sphere(0.08, { ...SEA, e: 3.2, p: [0, 0.2, 0], seg: 10, segV: 8 });
+        m.torus(0.44, 0.025, { ...DSTEEL, p: [0, 0.02, 0], r3: [PI / 2, 0, 0], seg: 24, segT: 4 });
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * PI * 2;
+          m.sphere(0.035, { ...SEA, e: 3, p: [Math.cos(a) * 0.44, 0.05, Math.sin(a) * 0.44], seg: 6, segV: 4 });
+        }
+      }),
+      mat,
+      false
+    )
+  );
+  const muzzles = SILOS.filter((q) => q[2]).map(([x, z]) => node(body, x, 1.2, z));
+  return { root, body, turret: null, muzzles, recoil: [], wheels: [], core, radius: 3.2, height: 2.4 };
+}
+
 export const UNIT_BUILDERS = {
   mender,
   aegis,
@@ -1552,6 +2959,17 @@ export const UNIT_BUILDERS = {
   dreadnought,
   matriarch,
   herald,
+  // Tidebreak: the Black Tide navy
+  skiff,
+  gunboat,
+  hovercraft,
+  crab,
+  submarine,
+  barge,
+  frigate,
+  tidebreaker,
+  maelstrom,
+  leviathan,
 };
 
 export function buildUnitModel(type) {
