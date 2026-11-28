@@ -104,9 +104,9 @@ the line.
   release hovercraft, and Corsair Frigates. Its bosses are the Tidebreaker
   Battleship, the Maelstrom Hover Fortress and the Leviathan. Act III
   unlocks after Thornfire Spire.
-- Research: a TECH tab sells per-operation projects (plating, optics,
-  loaders, armour-piercing rounds, EMP hardening, nanite repair and more).
-  Later operations offer more projects.
+- Research: a TECH tab sells six per-operation projects: Armour Plating,
+  Targeting Optics, Rapid Loaders, Improved Munitions, Field Engineers and
+  Veteran Crews. All six are on offer from Operation 4.
 - Mk IV Overdrive: from Act II, every specialised tower can take a fourth
   upgrade.
 - Three difficulties, endless mode, stars for each operation, and saved

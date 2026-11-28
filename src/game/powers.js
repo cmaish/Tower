@@ -41,7 +41,7 @@ export class Powers {
 
   update(dt) {
     const g = this.game;
-    const rate = g.tech?.has('logistics') ? 1.3 : 1;
+    const rate = 1;
     // airstrike charge (map rules can ground it entirely)
     if (!this.air.ready && !g.powerLocked('air')) {
       this.air.charge += dt * rate;

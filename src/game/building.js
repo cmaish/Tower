@@ -95,7 +95,7 @@ export class Building {
     const g = this.game;
     let f = g.tech?.has('loaders') ? 1.15 : 1;
     if (this.overdriven) f *= OVERDRIVE.rof;
-    if (this.jammed) f *= g.tech?.has('shielding') ? 0.72 : 0.45;
+    if (this.jammed) f *= 0.45;
     return f;
   }
   get range() {
@@ -131,7 +131,7 @@ export class Building {
   }
   get sellValue() {
     const fresh = this.game.time - this.placedAt < 8 && this.tier === 0;
-    return Math.floor(this.invested * (fresh ? 1 : this.game.tech?.has('salvage') ? 0.85 : 0.6));
+    return Math.floor(this.invested * (fresh ? 1 : this.game.tech?.has('engineers') ? 0.85 : 0.6));
   }
   get powered() {
     return !this.def.needsPower || !this.game.lowPower;
@@ -268,7 +268,7 @@ export class Building {
     u.uEmissiveBoost.value = lowPow ? (Math.random() < 0.1 ? 0.15 : 0.55) : 1;
     // self heal (elite, nanites) + repair
     const rk = RANKS[this.rank];
-    const heal = rk.heal + (g.tech?.has('nanites') ? 0.01 : 0);
+    const heal = rk.heal + (g.tech?.has('engineers') ? 0.005 : 0);
     if (heal && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * heal * dt);
     // knocked offline by an EMP shockwave: sparks, dark lights, no firing
     if (this.empT > 0) {
@@ -287,7 +287,7 @@ export class Building {
     if (this.repairing) {
       if (this.hp >= this.maxHp) this.repairing = false;
       else {
-        const costPerSec = this.invested * REPAIR_COST * REPAIR_RATE * (g.tech?.has('salvage') ? 0.6 : 1);
+        const costPerSec = this.invested * REPAIR_COST * REPAIR_RATE * (g.tech?.has('engineers') ? 0.6 : 1);
         const c = costPerSec * dt;
         if (g.credits >= c) {
           g.spend(c, true);
@@ -319,7 +319,7 @@ export class Building {
         this.incomeT += dt * (lowPow ? 0.5 : 1);
         if (this.incomeT >= this.stats.interval) {
           this.incomeT = 0;
-          g.earn(Math.round(this.stats.income * (g.tech?.has('refining') ? 1.4 : 1) * (g.rules?.incomeMul || 1)), _v.copy(this.pos).setY(this.pos.y + 2.2), true);
+          g.earn(Math.round(this.stats.income * (g.rules?.incomeMul || 1)), _v.copy(this.pos).setY(this.pos.y + 2.2), true);
           g.fx.p.emit({ additive: true, pos: _v.copy(this.pos).setY(this.pos.y + 1.2), size: 1.2, size1: 2.4, life: 0.5, cell: 0, color: [0.4, 3, 0.8, 1], color1: [0, 0.5, 0.1, 0] });
         }
         return;
@@ -556,10 +556,7 @@ export class Building {
     const tech = this.game.tech;
     let m = RANKS[this.rank].dmg * (this.mode === 'arc' && this.game.storm > 0.5 ? 1.3 : 1);
     if (this.overdriven) m *= OVERDRIVE.dmg;
-    if (e && tech) {
-      if (e.armor === 'heavy' && tech.has('penetrators')) m *= 1.25;
-      if (e.armor === 'air' && tech.has('fuzes')) m *= 1.3;
-    }
+    if (tech?.has('munitions')) m *= 1.2;
     return m;
   }
 

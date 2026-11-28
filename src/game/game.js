@@ -58,6 +58,18 @@ export class Game {
   hasRole(role) {
     return [...this.arsenal.defense, ...this.arsenal.support].some((t) => BUILDINGS[t].role === role && !this.isLocked(t));
   }
+  /** The arsenal's anti-aircraft towers, for hints ("Vulcan Nests and Hydra SAM Sites"). */
+  get antiAirNames() {
+    const n = this.arsenal.defense.filter((t) => BUILDINGS[t].air && !this.isLocked(t)).map((t) => BUILDINGS[t].name + 's');
+    return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || 'anti-air towers';
+  }
+  /** Income tip for whichever income building this arsenal uses (skipped when it is locked). */
+  econHint() {
+    const t = this.arsenal.support.find((k) => BUILDINGS[k].role === 'income');
+    if (!t || this.isLocked(t)) return;
+    const d = BUILDINGS[t];
+    this.hint('econ', `TIP: ${d.name}s ${d.nearWater ? 'built on the shoreline, next to water,' : 'next to crystal fields'} generate steady income.`);
+  }
   /** Name of the arsenal's power building and its power-hungry towers, for hints. */
   get powerNames() {
     const all = [...this.arsenal.defense, ...this.arsenal.support];
@@ -327,7 +339,7 @@ export class Game {
     this.audio.music.sting('wave');
     if (w.final) this.say('final_wave');
     else if (w.tags.includes('boss')) this.say('boss');
-    if (w.tags.includes('air')) this.hint('air', 'TIP: Aircraft cut across open ground. Only Vulcan Nests and Hydra SAM sites can hit them.');
+    if (w.tags.includes('air')) this.hint('air', `TIP: Aircraft cut across open ground. Only ${this.antiAirNames} can hit them.`);
     if (w.tags.includes('stealth')) this.hint('stealth', 'TIP: Cloaked tanks become visible when they pass close to any of your structures.');
     const has = (t) => w.groups.some((gr) => gr.type === t);
     const BOSS_TIPS = {
@@ -370,7 +382,7 @@ export class Game {
       this.audio.music.sting('boss');
     }
     if (w.n === 3) this.hint('upgrade', 'TIP: Select a tower to upgrade it, change its targeting, or repair it. High ground grants +15% range.');
-    if (w.n === 5) this.hint('econ', 'TIP: Viridium Extractors next to crystal fields generate steady income.');
+    if (w.n === 5) this.econHint();
     else if (w.tags.includes('stealth') && !this.sawStealth) {
       this.sawStealth = true;
       this.say('stealth');
@@ -425,7 +437,7 @@ export class Game {
     let supply = 0, demand = 0;
     for (const b of this.buildings) {
       if (b.state !== 'active' && !(b.state === 'building' && b.tier > 0)) continue;
-      if (b.def.role === 'power') supply += b.stats.output * (this.tech.has('reactors') ? 1.35 : 1);
+      if (b.def.role === 'power') supply += b.stats.output;
       else demand += b.def.power;
     }
     this.supply = supply;
@@ -539,7 +551,7 @@ export class Game {
 
   onBuildingComplete(b) {
     this.audio.play('build_complete', { x: b.pos.x, z: b.pos.z });
-    if (b.def.role === 'income' && b.tier === 0) this.say('extractor');
+    if (b.def.role === 'income' && b.tier === 0) this.say(b.def.nearWater ? 'tidal' : 'extractor');
     else if (b.specialised) {
       b.specialised = false;
       this.say('specialized');
@@ -699,7 +711,7 @@ export class Game {
     for (const b of this.buildings) {
       if (!b.alive || !b.isDefense) continue;
       if (Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) < r) {
-        b.empT = Math.max(b.empT || 0, t * (this.tech.has('shielding') ? 0.5 : 1));
+        b.empT = Math.max(b.empT || 0, t);
         n++;
       }
     }

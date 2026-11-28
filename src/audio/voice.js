@@ -29,6 +29,7 @@ const LINES = {
   wave_cleared: 'Wave neutralized.',
   final_wave: 'Final assault wave detected.',
   extractor: 'Extractor online. Viridium flowing.',
+  tidal: 'Tidal generator online.',
   reinforcements: 'Armoured support deploying.',
   reinforce_ready: 'Reinforcements standing by.',
   shields: 'Enemy shield projectors detected.',

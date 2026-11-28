@@ -29,7 +29,8 @@ export class Menus {
   }
 
   // ------------------------------------------------------------------ loading
-  loading() {
+  /** Loading screen; with a map id its tip matches that operation's arsenal. */
+  loading(mapId) {
     const el = h(`<div class="screen loading">
       <div class="logo small"><div class="logo-main">IRON PERIMETER</div><div class="logo-sub">VIRIDIUM FRONT</div></div>
       <div class="load-bar"><div class="load-fill"></div></div>
@@ -37,19 +38,32 @@ export class Menus {
       <div class="load-tip"></div>
     </div>`);
     this.root.appendChild(el);
-    const tips = [
+    const common = [
       'Towers on high ground gain +15% range.',
-      'Arc Coils and Lance Spires shut down entirely when power is low.',
       'Veteran and Elite towers deal more damage. Elite towers repair themselves.',
       'Deploying a wave early earns bonus credits.',
-      'Cloaked units are revealed when they move close to your structures.',
-      'Inferno Projectors set targets ablaze — burning damage keeps ticking.',
-      'Extractors must be placed next to a Viridium crystal field.',
-      'Hauler APCs release infantry when destroyed.',
       touchUI()
         ? 'Pinch to zoom and twist two fingers to rotate the battlefield. Tap ✕ on the hint bar to cancel a placement.'
         : 'Right-click cancels placement. Hold Shift to place several structures.',
     ];
+    const map = mapId && MAPS.find((m) => m.id === mapId);
+    const era = !map ? [] : map.arsenal === 'maritime'
+      ? [
+          'Storm Pylons and Pulse Lasers shut down entirely when power is low.',
+          'Submarines dive between attacks. Underwater, only Torpedo Batteries can hit them.',
+          'Torpedoes run beneath hovercraft. Cover the lanes with Coilguns and Rail Batteries too.',
+          'Tidal Generators must be built on the shoreline, next to water.',
+          'Assault Barges release two hovercraft when they sink.',
+          'Storm Pylon lightning chains further across water.',
+        ]
+      : [
+          'Arc Coils and Lance Spires shut down entirely when power is low.',
+          'Cloaked units are revealed when they move close to your structures.',
+          'Inferno Projectors set targets ablaze. Burning damage keeps ticking.',
+          'Extractors must be placed next to a Viridium crystal field.',
+          'Hauler APCs release infantry when destroyed.',
+        ];
+    const tips = [...common, ...era, ...era];
     el.querySelector('.load-tip').textContent = 'TIP: ' + tips[Math.floor(Math.random() * tips.length)];
     return {
       set: (p, text) => {
@@ -324,7 +338,7 @@ export class Menus {
         <section><h3>VETERANCY</h3><p>Towers earn ranks through kills: <b>Veteran</b> (+15% damage) and <b>Elite</b> (+30% damage, self-repair). Set each tower's targeting priority in its panel.</p></section>
         <section><h3>KNOW YOUR ENEMY</h3><p><b>Menders</b> repair nearby units. <b>Aegis projectors</b> shield everything in their bubble until it bursts (fire ignores shields). <b>Mortar crawlers</b> stop to shell your towers from long range. Cloaked tanks appear only near your structures. In Act II: <b>Choir Jammers</b> slow nearby towers, <b>Viper Sappers</b> explode against your defences, <b>Mole Borers</b> tunnel out of reach, <b>Locust Carriers</b> launch drones and <b>Brood Crawlers</b> split into Broodlings.</p></section>
         <section class="wide"><h3>ACT III · TIDEBREAK</h3><p>Twenty years later, at sea. Ships sail the marked sea lanes, hovercraft and Mudcrab walkers come ashore, and <b>submarines dive</b>: underwater they can only be hit by the <b>Torpedo Battery</b>, which you must build on the shoreline. Torpedoes run beneath hovercraft, so cover the lanes with Coilguns and Rail Batteries too. <b>Tidal Generators</b> earn income next to water, <b>Fusion Reactors</b> supply power, and <b>Storm Pylons</b> chain lightning further across water.</p></section>
-        <section><h3>RESEARCH &amp; OVERDRIVE</h3><p>The <b>TECH</b> tab sells research that lasts for the current operation: tougher plating, longer range, faster loaders and more. Later operations offer more projects. From Operation Static Veil onward, a specialised tower can take a fourth upgrade, the <b>Mk IV Overdrive</b> (+30% damage, +15% fire rate, +10% range).</p></section>
+        <section><h3>RESEARCH &amp; OVERDRIVE</h3><p>The <b>TECH</b> tab sells six research projects that last for the current operation: Armour Plating, Targeting Optics, Rapid Loaders, Improved Munitions, Field Engineers and Veteran Crews. The first operations offer some of them; from Operation 4 onward all six are available. From Operation Static Veil onward, a specialised tower can take a fourth upgrade, the <b>Mk IV Overdrive</b> (+30% damage, +15% fire rate, +10% range).</p></section>
         <section><h3>SUPPORT POWERS</h3><p><b>Airstrike</b> carpet-bombs a line. <b>Armoured Support</b> drops three Guardian tanks onto a road to push back the attack. Build an <b>Orbital Uplink</b> to unlock the <b>Orbital Strike</b>.</p></section>
         <section><h3>CONTROLS</h3><p>${controls}</p></section>
       </div>

@@ -279,7 +279,7 @@ class App {
     this.enterFullscreen();
     this.menus.clear();
     this.hud.unmount();
-    const ld = existingLoader || this.menus.loading();
+    const ld = existingLoader || this.menus.loading(mapId);
     this.mode = 'loading';
     this.disposeGame();
     const def = getMap(mapId);
@@ -304,7 +304,9 @@ class App {
       g.introFlyover();
       setTimeout(() => g.say('welcome'), 600);
       const deployTip = touchUI() ? 'Tap DEPLOY to send the first wave early for bonus credits.' : 'Press SPACE to deploy the first wave early.';
-      setTimeout(() => this.game === g && g.notify(`Build defences along the roads. ${deployTip}`, 'info'), 2600);
+      const kinds = new Set(g.level.routes.map((r) => r.kind));
+      const where = kinds.has('sea') ? (kinds.has('land') ? 'the roads and sea lanes' : 'the sea lanes') : 'the roads';
+      setTimeout(() => this.game === g && g.notify(`Build defences along ${where}. ${deployTip}`, 'info'), 2600);
     };
     // the campaign story plays as an incoming transmission before the operation starts
     // (not again on a restart of the same operation, in endless mode, or from a test URL)
