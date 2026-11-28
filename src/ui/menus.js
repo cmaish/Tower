@@ -200,6 +200,52 @@ export class Menus {
     });
   }
 
+  // ------------------------------------------------------------------ in-game briefing
+  /** The operation's story as an incoming transmission; the game waits until BEGIN. */
+  briefing(def, onBegin) {
+    this.root.querySelectorAll('.modal.briefing').forEach((e) => e.remove());
+    const notes = def.rules?.notes || [];
+    const el = h(`<div class="modal briefing"><div class="panel dlg brief-dlg">
+      <div class="bd-signal"><i></i>INCOMING TRANSMISSION</div>
+      <div class="bd-title"><span class="br-op">${def.op}</span><span class="bd-name">${def.name.toUpperCase()}</span></div>
+      ${def.speaker ? `<div class="br-from">FROM: <b>${def.speaker}</b></div>` : ''}
+      <div class="br-text bd-text" title="Tap to show the whole message"></div>
+      ${notes.length ? `<div class="br-rules">${notes.map(([kind, text]) => `<span class="br-rule ${kind}">${kind === 'minus' ? '✕' : kind === 'plus' ? '+' : 'ℹ'} ${text}</span>`).join('')}</div>` : ''}
+      <div class="dlg-actions"><button class="mbtn primary bd-begin"><span>BEGIN OPERATION</span></button></div>
+    </div></div>`);
+    this.root.appendChild(el);
+    this.app.audio.play('radar_online', { volume: 0.5 });
+    const txt = el.querySelector('.bd-text');
+    const full = def.briefing;
+    const t0 = performance.now();
+    clearInterval(this.briefT);
+    this.briefT = setInterval(() => {
+      const i = Math.ceil((performance.now() - t0) / 9);
+      txt.textContent = full.slice(0, i);
+      txt.scrollTop = txt.scrollHeight;
+      if (i >= full.length) clearInterval(this.briefT);
+    }, 16);
+    txt.addEventListener('click', () => {
+      clearInterval(this.briefT);
+      txt.textContent = full;
+    });
+    this.briefDone = () => {
+      clearInterval(this.briefT);
+      el.remove();
+      this.briefDone = null;
+      onBegin();
+    };
+    el.querySelector('.bd-begin').addEventListener('click', () => {
+      this.click();
+      this.closeBriefing();
+    });
+    return el;
+  }
+
+  closeBriefing() {
+    this.briefDone?.();
+  }
+
   // ------------------------------------------------------------------ settings
   settings(onClose) {
     const s = this.app.settings;

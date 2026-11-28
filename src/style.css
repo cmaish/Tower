@@ -482,7 +482,27 @@ body.in-game .fps { left: auto; right: calc(var(--sb-w) + 8px); }
   .br-from { font-size: 10px; }
   .br-rule { font-size: 10px; padding: 1px 6px; flex: none; }
   .br-rules { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .res-debrief { font-size: 11px; line-height: 1.4; }
+  .res-debrief { font-size: 11px; line-height: 1.4; max-height: 24vh; max-height: 24dvh; overflow-y: auto; }
+  .results .menu.row { gap: 5px; }
+  .results .menu.row .mbtn { padding: 6px 12px; }
+  .results .menu.row .mbtn span { font-size: 13px; }
+}
+
+/* in-game briefing: an incoming transmission before the operation starts */
+.modal.briefing { background: rgba(2, 4, 3, 0.62); }
+.brief-dlg { width: min(760px, 94vw); gap: 12px; }
+.bd-signal { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.25em; color: var(--green); }
+.bd-signal i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); animation: blink 0.9s infinite; }
+.bd-title { display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid #2e3633; padding-bottom: 8px; }
+.bd-name { font-family: var(--title); font-weight: 800; font-size: clamp(22px, 3vw, 34px); letter-spacing: 0.06em; color: #eef3e6; }
+.bd-text { min-height: 0; max-height: 42vh; max-height: 42dvh; flex: none; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .bd-signal i { animation: none; } }
+@media (max-height: 500px) {
+  .brief-dlg { gap: 6px; }
+  .bd-signal { font-size: 10px; }
+  .bd-name { font-size: 18px; }
+  .bd-title { padding-bottom: 4px; }
+  .bd-text { max-height: calc(100dvh - 190px); font-size: 12px; line-height: 1.45; }
 }
 
 /* ------------------------------------------------------------------ touch devices */

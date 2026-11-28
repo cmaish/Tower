@@ -153,7 +153,7 @@ class App {
     this.input = new Input(this.canvas, null, this.inputHandler());
     this.input.edgeScroll = this.settings.edgeScroll;
     if (this.params.get('map')) {
-      await this.startMission(this.params.get('map'), this.params.get('diff') || 'veteran', false, ld);
+      await this.startMission(this.params.get('map'), this.params.get('diff') || 'veteran', false, ld, { brief: !!this.params.get('brief') });
     } else {
       await this.loadAttract((p, t) => ld.set(0.55 + p * 0.45, t));
       ld.done();
@@ -275,7 +275,7 @@ class App {
     }
   }
 
-  async startMission(mapId, diff, endless = false, existingLoader = null) {
+  async startMission(mapId, diff, endless = false, existingLoader = null, { brief = true } = {}) {
     this.enterFullscreen();
     this.menus.clear();
     this.hud.unmount();
@@ -295,14 +295,30 @@ class App {
     this.mode = 'game';
     document.body.classList.remove('in-menu');
     document.body.classList.add('in-game');
-    // intro: fly along the enemy approach route to the command centre
-    g.introFlyover();
     this.audio.music.setTheme?.(g.level.theme.audio || def.theme);
     this.audio.music.play('battle');
     g.startAmbience();
-    setTimeout(() => g.say('welcome'), 600);
-    const deployTip = touchUI() ? 'Tap DEPLOY to send the first wave early for bonus credits.' : 'Press SPACE to deploy the first wave early.';
-    setTimeout(() => g.notify(`Build defences along the roads. ${deployTip}`, 'info'), 2600);
+    // intro: fly along the enemy approach route to the command centre
+    const begin = () => {
+      if (this.game !== g) return;
+      g.introFlyover();
+      setTimeout(() => g.say('welcome'), 600);
+      const deployTip = touchUI() ? 'Tap DEPLOY to send the first wave early for bonus credits.' : 'Press SPACE to deploy the first wave early.';
+      setTimeout(() => this.game === g && g.notify(`Build defences along the roads. ${deployTip}`, 'info'), 2600);
+    };
+    // the campaign story plays as an incoming transmission before the operation starts
+    // (not again on a restart of the same operation, in endless mode, or from a test URL)
+    const showBrief = brief && !endless && !!def.briefing && this.lastBriefed !== mapId;
+    this.lastBriefed = mapId;
+    if (!showBrief) return begin();
+    g.paused = true;
+    this.briefingOpen = true;
+    this.menus.briefing(def, () => {
+      this.briefingOpen = false;
+      if (this.game !== g) return;
+      this.togglePause(false);
+      begin();
+    });
   }
 
   restart() {
@@ -325,6 +341,8 @@ class App {
   async quitToTitle() {
     this.menus.clear();
     this.hud.unmount();
+    this.lastBriefed = null;
+    this.briefingOpen = false;
     const ld = this.menus.loading();
     await this.loadAttract((p, t) => ld.set(p, t));
     ld.done();
@@ -346,6 +364,7 @@ class App {
   togglePause(force, showMenu = true) {
     const g = this.game;
     if (!g || this.mode !== 'game') return;
+    if (this.briefingOpen) return; // the briefing already holds the game
     const want = force ?? !g.paused;
     // Esc both exits fullscreen and reaches us as a key press; don't let it undo the pause.
     if (!want && performance.now() - (this.fsExitAt || 0) < 500) return;
@@ -399,6 +418,13 @@ class App {
   onKey(e) {
     const g = this.game;
     if (this.mode !== 'game' || !g) return;
+    if (this.briefingOpen) {
+      if (['Enter', 'NumpadEnter', 'Space', 'Escape'].includes(e.code)) {
+        e.preventDefault();
+        this.menus.closeBriefing();
+      }
+      return;
+    }
     if (g.skipIntro()) return;
     if (e.code === 'Escape') {
       if (g.placing || g.mode) g.cancelModes();
@@ -467,10 +493,17 @@ class App {
     this.last = now;
     const g = this.game;
     if (g && g.phase !== 'loading') {
-      if (this.mode === 'game' || this.mode === 'title') {
-        this.input.update(dt);
-        g.update(dt);
-        if (this.mode === 'game') this.hud.update(dt);
+      // a fault in the simulation or HUD must never stop the frame from rendering,
+      // or the game looks frozen; log it once and carry on
+      try {
+        if (this.mode === 'game' || this.mode === 'title') {
+          this.input.update(dt);
+          g.update(dt);
+          if (this.mode === 'game') this.hud.update(dt);
+        }
+      } catch (e) {
+        if (!this.loopErr || this.loopErr !== e.message) console.error('[loop]', e);
+        this.loopErr = e.message;
       }
       this.renderer.render(dt, now / 1000);
     }

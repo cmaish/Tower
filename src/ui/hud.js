@@ -50,6 +50,17 @@ export class HUD {
     this.game = game;
     this.cameos = cameos;
     this.shownCredits = game.credits;
+    // per-level state must not leak from the previous operation: a stale selection threw every
+    // frame (freezing the renderer) and a stale radar image showed the last map's terrain
+    this.selB = null;
+    this.radarBase = null;
+    this.floats = [];
+    this.msgs = [];
+    this.lastWaveIdx = undefined;
+    this.lastSpawning = undefined;
+    this.cameoEls = [];
+    this.techEls = [];
+    clearTimeout(this.tipT);
     const el = document.createElement('div');
     el.id = 'hud';
     el.innerHTML = `
@@ -205,6 +216,8 @@ export class HUD {
     this.el?.remove();
     this.el = null;
     this.game = null;
+    this.selB = null;
+    this.radarBase = null;
   }
 
   resize() {
