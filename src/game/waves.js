@@ -33,7 +33,13 @@ export function routeOk(type, kind) {
 export function generateWaves(def, kinds) {
   if (typeof kinds === 'number') kinds = new Array(kinds).fill('land');
   const nRoutes = kinds.length;
-  const routesFor = (t) => kinds.map((k, i) => (routeOk(t, k) ? i : -1)).filter((i) => i >= 0);
+  // Landing craft (hovercraft, wading walkers) come ashore by road when the map has one; otherwise they keep to the lanes.
+  const hasLand = kinds.some((k) => k !== 'sea');
+  const routesFor = (t) => {
+    const d = ENEMIES[t];
+    const lander = (d.hover || d.wades) && !d.air && !d.boss && hasLand;
+    return kinds.map((k, i) => (routeOk(t, k) && !(lander && k === 'sea') ? i : -1)).filter((i) => i >= 0);
+  };
   const total = def.waves;
   const rng = new RNG(def.seed * 7 + 3);
   const waves = [];

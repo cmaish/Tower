@@ -193,7 +193,7 @@ export class Enemy {
         break;
       case 'maelstrom':
         g.notify(phase === 1 ? 'The Maelstrom is pulsing an EMP and deploying hovercraft!' : 'Maelstrom critical: EMP storm!', 'warn');
-        this.empBlast(7, 3);
+        this.empBlast(6.5, 2.5);
         this.launch('hovercraft', 3);
         if (phase === 2) {
           this.enraged = true;
@@ -232,8 +232,8 @@ export class Enemy {
     if (this.pulseT !== undefined) {
       this.pulseT -= dt;
       if (this.pulseT <= 0) {
-        this.pulseT = this.type === 'maelstrom' ? 10 : this.enraged ? 8 : 11;
-        this.empBlast(this.type === 'maelstrom' ? 7 : 8, 3, this.type === 'maelstrom' ? [1.5, 2.6, 6] : [1, 4, 1.6]);
+        this.pulseT = this.type === 'maelstrom' ? 11 : this.enraged ? 8 : 11;
+        this.empBlast(this.type === 'maelstrom' ? 6.5 : 8, this.type === 'maelstrom' ? 2 : 3, this.type === 'maelstrom' ? [1.5, 2.6, 6] : [1, 4, 1.6]);
       }
     }
     if (this.broadsideT !== undefined && !this.submerged) {

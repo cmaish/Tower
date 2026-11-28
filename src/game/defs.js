@@ -15,6 +15,7 @@ export const WARHEADS = {
   rail: { inf: 0.6, light: 1.1, heavy: 1.35, air: 0 },
   emp: { inf: 1.1, light: 1.0, heavy: 0.9, air: 0 },
   torpedo: { inf: 0, light: 1.15, heavy: 1.35, air: 0 },
+  flechette: { inf: 1.0, light: 1.0, heavy: 0.4, air: 0.9 }, // tungsten darts: punch through light hulls
 };
 
 export const ARMOR_LABEL = { inf: 'Infantry', light: 'Light vehicle', heavy: 'Heavy armour', air: 'Aircraft' };
@@ -242,7 +243,7 @@ export const BUILDINGS = {
     size: 1,
     power: 6,
     hp: 460,
-    warhead: 'bullet',
+    warhead: 'flechette',
     air: true,
     ground: true,
     turn: 7.5,
@@ -268,9 +269,9 @@ export const BUILDINGS = {
     navalOnly: true,
     antiSub: true,
     turn: 3,
-    desc: 'Launches homing torpedoes at anything on or under the water, including submerged submarines. Build it on the shoreline.',
+    desc: 'Launches homing torpedoes at ships on or under the water, including submerged submarines. Build it on the shoreline.',
     strong: 'Ships, submarines',
-    weak: 'Cannot hit land units or aircraft',
+    weak: 'Cannot hit hovercraft, land units or aircraft',
     tiers: [
       { cost: 550, dmg: 95, rof: 0.6, range: 12, mode: 'torpedo' },
       { cost: 450, dmg: 130, rof: 0.7, range: 13, mode: 'torpedo', label: 'Wake-homing seekers' },
@@ -525,16 +526,16 @@ export const ENEMIES = {
   matriarch: { name: 'Brood Matriarch', armor: 'heavy', hp: 12000, speed: 0.85, bounty: 1800, leak: 15, boss: true, spawns: { type: 'broodling', every: 5, n: 3 }, regen: 0.003, threat: 140 },
   herald: { name: 'The Herald', armor: 'heavy', hp: 34000, speed: 0.62, bounty: 4000, leak: 40, boss: true, shield: { radius: 5.2, hp: 0.35, regen: 10 }, weapon: { kind: 'cannon', range: 9, dmg: 90, rof: 0.55 }, threat: 220 },
   // --- Tidebreak: the Black Tide navy (only on maps that list them in `roster`)
-  skiff: { name: 'Razor Skiff', armor: 'light', hp: 190, speed: 4.6, bounty: 30, leak: 2, naval: true, weapon: { kind: 'mg', range: 5.5, dmg: 1.6, rof: 3 }, threat: 2.3 },
-  gunboat: { name: 'Gunboat', armor: 'heavy', hp: 680, speed: 2.4, bounty: 70, leak: 3, naval: true, weapon: { kind: 'cannon', range: 7, dmg: 22, rof: 0.5 }, threat: 7 },
-  hovercraft: { name: 'Surge Hovercraft', armor: 'light', hp: 360, speed: 3.8, bounty: 45, leak: 2, hover: true, weapon: { kind: 'rocket', range: 6, dmg: 10, rof: 0.6 }, threat: 4 },
-  crab: { name: 'Mudcrab Walker', armor: 'heavy', hp: 950, speed: 1.9, bounty: 90, leak: 3, wades: true, weapon: { kind: 'cannon', range: 6.5, dmg: 24, rof: 0.45 }, threat: 9 },
-  submarine: { name: 'Riptide Submarine', armor: 'heavy', hp: 820, speed: 2.2, bounty: 95, leak: 3, naval: true, sub: { up: 4, down: 6, speedMul: 1.2 }, weapon: { kind: 'rocket', range: 8, dmg: 20, rof: 0.5 }, threat: 9 },
-  barge: { name: 'Assault Barge', armor: 'light', hp: 540, speed: 2.5, bounty: 50, leak: 3, naval: true, cargo: { type: 'hovercraft', n: 2 }, weapon: { kind: 'mg', range: 5, dmg: 1.5, rof: 2.5 }, threat: 6 },
-  frigate: { name: 'Corsair Frigate', armor: 'heavy', hp: 1500, speed: 1.6, bounty: 140, leak: 5, naval: true, siege: true, weapon: { kind: 'mortar', range: 13, dmg: 36, rof: 0.33 }, threat: 15 },
+  skiff: { name: 'Razor Skiff', armor: 'light', hp: 190, speed: 4.6, bounty: 35, leak: 1, naval: true, weapon: { kind: 'mg', range: 5.5, dmg: 1.6, rof: 3 }, threat: 2.3 },
+  gunboat: { name: 'Gunboat', armor: 'heavy', hp: 680, speed: 2.4, bounty: 80, leak: 3, naval: true, weapon: { kind: 'cannon', range: 7, dmg: 22, rof: 0.5 }, threat: 7 },
+  hovercraft: { name: 'Surge Hovercraft', armor: 'light', hp: 260, speed: 3.6, bounty: 45, leak: 1, hover: true, weapon: { kind: 'rocket', range: 6, dmg: 10, rof: 0.6 }, threat: 4 },
+  crab: { name: 'Mudcrab Walker', armor: 'heavy', hp: 850, speed: 1.75, bounty: 105, leak: 2, wades: true, weapon: { kind: 'cannon', range: 6.5, dmg: 24, rof: 0.45 }, threat: 9 },
+  submarine: { name: 'Riptide Submarine', armor: 'heavy', hp: 820, speed: 2.2, bounty: 110, leak: 3, naval: true, sub: { up: 4, down: 6, speedMul: 1.2 }, weapon: { kind: 'rocket', range: 8, dmg: 20, rof: 0.5 }, threat: 9 },
+  barge: { name: 'Assault Barge', armor: 'light', hp: 540, speed: 2.5, bounty: 60, leak: 3, naval: true, cargo: { type: 'hovercraft', n: 2 }, weapon: { kind: 'mg', range: 5, dmg: 1.5, rof: 2.5 }, threat: 9.5 },
+  frigate: { name: 'Corsair Frigate', armor: 'heavy', hp: 1500, speed: 1.6, bounty: 160, leak: 5, naval: true, siege: true, weapon: { kind: 'mortar', range: 13, dmg: 36, rof: 0.33 }, threat: 15 },
   // --- Tidebreak bosses
   tidebreaker: { name: 'Tidebreaker Battleship', armor: 'heavy', hp: 20000, speed: 0.75, bounty: 2000, leak: 15, boss: true, naval: true, weapon: { kind: 'cannon', range: 10, dmg: 70, rof: 0.6 }, threat: 140 },
-  maelstrom: { name: 'Maelstrom Hover Fortress', armor: 'heavy', hp: 17000, speed: 0.85, bounty: 2000, leak: 15, boss: true, hover: true, shield: { radius: 4.6, hp: 0.3, regen: 9 }, weapon: { kind: 'rocket', range: 8, dmg: 30, rof: 1.2 }, threat: 140 },
+  maelstrom: { name: 'Maelstrom Hover Fortress', armor: 'heavy', hp: 13000, speed: 0.85, bounty: 2000, leak: 15, boss: true, hover: true, shield: { radius: 4.6, hp: 0.25, regen: 8 }, weapon: { kind: 'rocket', range: 8, dmg: 30, rof: 1.2 }, threat: 140 },
   leviathan: { name: 'The Leviathan', armor: 'heavy', hp: 30000, speed: 0.6, bounty: 4000, leak: 40, boss: true, naval: true, sub: { up: 9, down: 5, speedMul: 1 }, weapon: { kind: 'mortar', range: 13, dmg: 60, rof: 0.5 }, threat: 220 },
 };
 

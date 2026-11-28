@@ -351,7 +351,7 @@ export class Game {
       barge: 'TIP: Assault Barges carry two hovercraft. Sink them early or face the cargo too.',
       frigate: 'TIP: Corsair Frigates stop to shell your towers from 13 metres. Out-range them with Plasma Mortars or Harpoons, or hit them with torpedoes.',
       crab: 'TIP: Mudcrab Walkers wade through the shallows and walk up the beaches. Rail Batteries crack their shells.',
-      hovercraft: 'TIP: Hovercraft cross water and land alike. Coilguns and Storm Pylons make short work of them.',
+      hovercraft: 'TIP: Hovercraft ride over the water, so torpedoes pass beneath them. Coilguns, Rail Batteries and Storm Pylons make short work of them.',
     };
     for (const [type, tip] of Object.entries(UNIT_TIPS)) if (has(type)) this.hint('unit_' + type, tip);
     if (has('mender') && !this.sawMender) {
