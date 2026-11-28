@@ -171,7 +171,7 @@ export function createWater(level, terrain, detailTex) {
     roughness: th.lava ? 0.75 : th.frozen ? 0.28 : th.waterRough ?? 0.05,
     metalness: 0,
     transparent: true,
-    envMapIntensity: th.lava ? 0.3 : th.frozen ? 0.9 : 1.4,
+    envMapIntensity: th.lava ? 0.3 : th.waterEnv ?? (th.frozen ? 0.9 : 1.4),
   });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U);
