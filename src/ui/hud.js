@@ -393,6 +393,7 @@ export class HUD {
     const def = b.def;
     const tiers = b.maxTier + 1;
     const next = b.nextUpgrade;
+    this.selSig = this.upgradeSig(b);
     const choose = b.choosingSpec;
     const targeting = b.isDefense
       ? `<div class="sp-target"><span>TARGET</span>${TARGET_MODES.map(([k, l]) => `<button class="btn tm ${b.targetMode === k ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}</div>`
@@ -406,7 +407,7 @@ export class HUD {
         ${targeting}
         ${choose ? `<div class="sp-choose">${def.specs.map((sp) => `<button class="btn spec" data-k="${sp.key}" title="${sp.blurb}"><span class="sc-l">${sp.label.toUpperCase()}</span><span class="sc-b">${sp.blurb}</span><b>$${sp.cost}</b></button>`).join('')}</div>` : ''}
         <div class="sp-actions">
-          ${choose ? '' : `<button class="btn act up" ${next ? '' : 'disabled'}>${ICON.up}<span>${next ? `${next.label || 'UPGRADE'} <b>$${next.cost}</b>` : 'MAX LEVEL'}</span></button>`}
+          ${choose ? '' : `<button class="btn act up" ${next ? '' : 'disabled'}>${ICON.up}<span>${next ? `${next.label || 'UPGRADE'} <b>$${next.cost}</b>` : b.state === 'building' ? 'DEPLOYING…' : 'MAX LEVEL'}</span></button>`}
           <button class="btn act rep">${ICON.wrench}<span>REPAIR</span></button>
           <button class="btn act sell">${ICON.sell}<span>SELL <b class="sell-v">$${b.sellValue}</b></span></button>
         </div>
@@ -425,6 +426,11 @@ export class HUD {
       })
     );
     this.updateSelection(true);
+  }
+
+  upgradeSig(b) {
+    const n = b.nextUpgrade;
+    return `${b.state}|${b.tier}|${b.choosingSpec ? 'c' : ''}|${n ? n.label + n.cost : ''}`;
   }
 
   updateSelection(force) {
@@ -454,7 +460,9 @@ export class HUD {
       if (b.canUpgrade) up.classList.toggle('poor', this.game.credits < b.upgradeCost);
       up.disabled = !b.canUpgrade;
     }
-    if (!!p.querySelector('.sp-choose') !== b.choosingSpec) return this.renderSelection(b);
+    // the upgrade button's label depends on build state and tier (DEPLOYING -> next upgrade -> spec
+    // choice -> MAX LEVEL); redraw the panel whenever that changes, not only on reselect
+    if (this.upgradeSig(b) !== this.selSig) return this.renderSelection(b);
     p.querySelectorAll('.spec').forEach((el) => el.classList.toggle('poor', this.game.credits < b.specCost(el.dataset.k)));
     p.querySelector('.rep').classList.toggle('on', b.repairing);
     p.querySelector('.rep').disabled = b.hp >= b.maxHp && !b.repairing;
