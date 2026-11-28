@@ -102,8 +102,8 @@ the line.
   carved sea lanes: Razor Skiffs, Gunboats, Surge Hovercraft, Mudcrab
   Walkers that wade ashore, diving Riptide Submarines, Assault Barges that
   release hovercraft, and Corsair Frigates. Its bosses are the Tidebreaker
-  Battleship, the Maelstrom Hover Fortress and the Leviathan. Act III is
-  open from the title screen.
+  Battleship, the Maelstrom Hover Fortress and the Leviathan. Act III
+  unlocks after Thornfire Spire.
 - Research: a TECH tab sells per-operation projects (plating, optics,
   loaders, armour-piercing rounds, EMP hardening, nanite repair and more).
   Later operations offer more projects.

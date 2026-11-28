@@ -660,5 +660,3 @@ img { -webkit-touch-callout: none; -webkit-user-drag: none; }
 .ms-card.th-reef::before { background: linear-gradient(90deg, transparent 40%, #b8604a); }
 .ms-card.th-squall::before { background: linear-gradient(90deg, transparent 40%, #4a5a6a); }
 .ms-card.th-abyss::before { background: linear-gradient(90deg, transparent 40%, #5a3a8a); }
-.mbtn.tide { box-shadow: inset 3px 0 0 #39d7ff, 0 4px 14px rgba(0, 0, 0, 0.4); }
-.mbtn.tide span { color: #9fe8ff; }

@@ -911,7 +911,6 @@ export const MAPS = [
     op: "OPERATION BREAKWATER",
     theme: "coast",
     difficulty: 2,
-    campaignStart: true,
     w: 36,
     h: 22,
     startCredits: 4200,

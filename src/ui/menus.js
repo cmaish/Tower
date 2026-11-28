@@ -71,7 +71,6 @@ export class Menus {
         <div class="logo"><div class="logo-main">IRON<br>PERIMETER</div><div class="logo-sub">VIRIDIUM FRONT</div></div>
         <div class="menu">
           <button class="mbtn primary" data-a="campaign"><span>CAMPAIGN</span><small>Defend the Viridium front</small></button>
-          <button class="mbtn tide" data-a="tidebreak"><span>ACT III · TIDEBREAK</span><small>Twenty years later, at sea</small></button>
           <button class="mbtn" data-a="help"><span>FIELD MANUAL</span><small>How to play</small></button>
           <button class="mbtn" data-a="settings"><span>SETTINGS</span><small>Graphics, audio, controls</small></button>
           ${this.app.installPrompt ? '<button class="mbtn" data-a="install"><span>INSTALL</span><small>Play offline as an app</small></button>' : ''}
@@ -86,7 +85,6 @@ export class Menus {
         this.click();
         const a = b.dataset.a;
         if (a === 'campaign') this.missions();
-        if (a === 'tidebreak') this.missions(MAPS.find((m) => m.campaignStart)?.id);
         if (a === 'help') this.help();
         if (a === 'settings') this.settings();
         if (a === 'install') this.app.install();
@@ -95,13 +93,12 @@ export class Menus {
   }
 
   // ------------------------------------------------------------------ missions
-  missions(selectId) {
+  missions() {
     this.clear();
     const prog = this.app.progress;
-    // a campaign's first operation is always open; later ones unlock in order
-    const isLocked = (m, i) => i > 0 && !m.campaignStart && !prog[MAPS[i - 1].id]?.won && !this.app.settings.unlockAll;
-    // default selection: the requested operation, else the first unfinished one in the latest campaign started
-    let sel = (selectId && MAPS.find((m) => m.id === selectId)) || MAPS.find((m, i) => !prog[m.id]?.won && !isLocked(m, i)) || MAPS[0];
+    // operations unlock in order
+    const isLocked = (m, i) => i > 0 && !prog[MAPS[i - 1].id]?.won && !this.app.settings.unlockAll;
+    let sel = MAPS.find((m, i) => !prog[m.id]?.won && (i === 0 || prog[MAPS[i - 1].id]?.won)) || MAPS[0];
     let diff = this.app.settings.difficulty || 'veteran';
     const el = h(`<div class="screen missions">
       <div class="ms-head"><button class="btn back">‹ BACK</button><div class="ms-title">SELECT OPERATION</div></div>
