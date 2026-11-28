@@ -722,6 +722,10 @@ function lancePrism(mat) {
 
 const VARIANT_B = { vulcan: vulcanFlak, cannon: cannonRail, sam: samSwarm, flame: flameNapalm, howitzer: howitzerCluster, arc: arcEmp, lance: lancePrism };
 
+// Tidebreak (maritime) towers. Placeholders map to the original hardware until their own models land.
+Object.assign(TOWER_BUILDERS, { coil: buildVulcan, torpedo: buildCannon, harpoon: buildSam, plasma: buildHowitzer, tesla: buildArc, pulse: buildLance, rail: buildCannon });
+Object.assign(VARIANT_B, { coil: vulcanFlak, torpedo: cannonRail, harpoon: samSwarm, plasma: howitzerCluster, tesla: arcEmp, pulse: lancePrism, rail: cannonRail });
+
 export function buildTowerModel(type, tier, variant) {
   const mat = createModelMaterial();
   const rig = tier >= 3 && variant === 'b' ? VARIANT_B[type](mat) : TOWER_BUILDERS[type](tier, mat);

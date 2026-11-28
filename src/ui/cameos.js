@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildTowerModel } from '../models/towers.js';
-import { buildPowerPlant, buildExtractor, buildUplink } from '../models/structures.js';
-import { buildUnitModel } from '../models/units.js';
+import { buildPowerPlant, buildExtractor, buildUplink, STRUCTURE_BUILDERS } from '../models/structures.js';
+import { buildUnitModel, UNIT_BUILDERS } from '../models/units.js';
 import { createModelMaterial } from '../core/materials.js';
 import { Mesher, PAL } from '../core/modeling.js';
 import { InfantryRenderer } from '../game/infantry.js';
@@ -90,16 +90,19 @@ export async function renderCameos() {
   };
 
   const sm = createModelMaterial();
-  const defs = ['vulcan', 'cannon', 'sam', 'flame', 'howitzer', 'arc', 'lance'];
+  // Perimeter Command towers, then the Tidebreak maritime arsenal
+  const defs = ['vulcan', 'cannon', 'sam', 'flame', 'howitzer', 'arc', 'lance', 'coil', 'torpedo', 'harpoon', 'plasma', 'tesla', 'pulse', 'rail'];
   for (const t of defs) {
     const rig = buildTowerModel(t, 2);
     if (rig.yaw) rig.yaw.rotation.y = -0.5;
-    out[t] = shoot(rig.root, t === 'lance' || t === 'arc' ? 0.95 : 0.85, bgPlayer);
+    out[t] = shoot(rig.root, t === 'lance' || t === 'arc' || t === 'tesla' ? 0.95 : 0.85, bgPlayer);
     await new Promise((res) => setTimeout(res, 0));
   }
   out.power = shoot(buildPowerPlant(2, sm).root, 0.75, bgPower);
   out.extractor = shoot(buildExtractor(2, sm).root, 0.9, bgPower);
   out.uplink = shoot(buildUplink(1, sm).root, 0.75, bgPower);
+  out.reactor = shoot(STRUCTURE_BUILDERS.reactor(2, sm).root, 0.75, bgPower);
+  out.tidal = shoot(STRUCTURE_BUILDERS.tidal(2, sm).root, 0.9, bgPower);
   // support power icons
   {
     const m = new Mesher();
@@ -131,8 +134,9 @@ export async function renderCameos() {
     rig.root.rotation.y = -0.6;
     out.reinf = shoot(rig.root, 0.8, makeBg(W, H, ['#33402e', '#0b100c']));
   }
-  const enemies = ['buggy', 'apc', 'tank', 'juggernaut', 'phantom', 'skimmer', 'strider', 'gunship', 'hornet', 'behemoth', 'mender', 'aegis', 'mortar', 'sapper', 'jammer', 'burrower', 'carrier', 'brood', 'broodling', 'colossus', 'dreadnought', 'matriarch', 'herald'];
+  const enemies = ['skiff', 'gunboat', 'hovercraft', 'crab', 'submarine', 'barge', 'frigate', 'tidebreaker', 'maelstrom', 'leviathan', 'buggy', 'apc', 'tank', 'juggernaut', 'phantom', 'skimmer', 'strider', 'gunship', 'hornet', 'behemoth', 'mender', 'aegis', 'mortar', 'sapper', 'jammer', 'burrower', 'carrier', 'brood', 'broodling', 'colossus', 'dreadnought', 'matriarch', 'herald'];
   for (const t of enemies) {
+    if (!UNIT_BUILDERS[t]) continue; // model not built yet
     const rig = buildUnitModel(t);
     rig.root.rotation.y = -0.6;
     if (rig.air) ground.visible = false;

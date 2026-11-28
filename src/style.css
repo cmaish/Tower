@@ -349,7 +349,7 @@ body.in-game .fps { left: auto; right: calc(var(--sb-w) + 8px); }
 .set-grid input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--green); }
 .help { width: min(860px, 94vw); }
 .help-body { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; font-size: 15px; line-height: 1.4; color: #c4cdbf; }
-.help-body section:nth-child(5), .help-body section:nth-child(6), .help-body section:last-child { grid-column: 1 / -1; }
+.help-body section:nth-child(5), .help-body section:nth-child(6), .help-body section:last-child, .help-body section.wide { grid-column: 1 / -1; }
 .help-body h3 { margin: 0 0 4px; font-family: var(--title); font-size: 14px; letter-spacing: 0.25em; color: var(--green); }
 .help-body p { margin: 0; }
 .help-body kbd { font-family: var(--mono); font-size: 12px; border: 1px solid #4a544f; border-bottom-width: 2px; padding: 0 5px; border-radius: 3px; background: #121615; color: #eee; }
@@ -654,3 +654,11 @@ img { -webkit-touch-callout: none; -webkit-user-drag: none; }
   .rotate-hint span { color: var(--dim); font-size: 15px; }
   @keyframes rot { 0%, 20% { transform: rotate(0); } 50%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
 }
+
+/* Tidebreak campaign cards and title entry */
+.ms-card.th-coast::before { background: linear-gradient(90deg, transparent 40%, #2a8a9a); }
+.ms-card.th-reef::before { background: linear-gradient(90deg, transparent 40%, #b8604a); }
+.ms-card.th-squall::before { background: linear-gradient(90deg, transparent 40%, #4a5a6a); }
+.ms-card.th-abyss::before { background: linear-gradient(90deg, transparent 40%, #5a3a8a); }
+.mbtn.tide { box-shadow: inset 3px 0 0 #39d7ff, 0 4px 14px rgba(0, 0, 0, 0.4); }
+.mbtn.tide span { color: #9fe8ff; }

@@ -434,7 +434,7 @@ class App {
     }
     if (e.code === 'KeyP' || e.code === 'Pause') return this.togglePause();
     if (g.paused) return;
-    const all = [...DEFENSES, ...SUPPORT];
+    const all = [...g.arsenal.defense, ...g.arsenal.support];
     const hk = all.find((t) => BUILDINGS[t].hotkey === e.key);
     if (hk) {
       this.hud.tab = BUILDINGS[hk].cat === 'defense' ? 'defense' : 'support';

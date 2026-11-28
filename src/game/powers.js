@@ -36,7 +36,7 @@ export class Powers {
   }
 
   get hasUplink() {
-    return this.game.buildings.some((b) => b.type === 'uplink' && b.state === 'active');
+    return this.game.buildings.some((b) => b.def.role === 'uplink' && b.state === 'active');
   }
 
   update(dt) {
@@ -58,7 +58,7 @@ export class Powers {
       }
     }
     // orbital charge (needs uplink + power)
-    const up = g.buildings.find((b) => b.type === 'uplink' && b.state === 'active');
+    const up = g.buildings.find((b) => b.def.role === 'uplink' && b.state === 'active');
     if (up) {
       this.orbital.time = up.stats.charge;
       if (!this.orbital.ready && !g.lowPower) {
@@ -182,6 +182,7 @@ export class Powers {
     const L = this.game.level;
     let best = null;
     L.routes.forEach((r, ri) => {
+      if (r.kind === 'sea') return; // tanks need a road
       for (let k = 0; k < r.points.length; k += 2) {
         const q = r.points[k];
         const d = Math.hypot(q.x - p.x, q.z - p.z);

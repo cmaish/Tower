@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BUILDINGS, RANKS, totalCost, REPAIR_COST, REPAIR_RATE, WARHEADS } from './defs.js';
 import { buildTowerModel } from '../models/towers.js';
-import { buildPowerPlant, buildExtractor, buildUplink } from '../models/structures.js';
+import { STRUCTURE_BUILDERS } from '../models/structures.js';
 import { createModelMaterial } from '../core/materials.js';
 import { TILE } from '../world/level.js';
 import { angleDiff, approachAngle, clamp, damp, rand } from '../core/util.js';
@@ -102,7 +102,7 @@ export class Building {
     const s = this.stats;
     if (!s.range) return 0;
     let r = s.range * (this.highGround ? 1.15 : 1) * (this.game.tech?.has('optics') ? 1.1 : 1) * (this.overdriven ? OVERDRIVE.range : 1) * (this.game.rules?.rangeMul || 1);
-    if (this.type === 'arc' && this.game.storm > 0.5) r *= 1.25;
+    if (this.mode === 'arc' && this.game.storm > 0.5) r *= 1.25;
     return r;
   }
   get maxTier() {
@@ -161,9 +161,7 @@ export class Building {
       this.mat = this.rig.material;
     } else {
       this.mat = this.mat || createModelMaterial();
-      if (t === 'power') this.rig = buildPowerPlant(tier, this.mat);
-      else if (t === 'extractor') this.rig = buildExtractor(tier, this.mat);
-      else if (t === 'uplink') this.rig = buildUplink(tier, this.mat);
+      this.rig = STRUCTURE_BUILDERS[t](tier, this.mat);
     }
     this.rig.root.position.copy(this.pos);
     this.rig.root.traverse((o) => {
@@ -293,16 +291,20 @@ export class Building {
     if (hpf < 0.5 && Math.random() < dt * (hpf < 0.25 ? 9 : 4) * g.fx.q) g.fx.smokePuff(_v.set(this.pos.x + rand(-0.4, 0.4), this.pos.y + this.topY * 0.6, this.pos.z + rand(-0.4, 0.4)), 0.7, [0.12, 0.12, 0.12, 0.55], 2.2);
     if (hpf < 0.25 && Math.random() < dt * 8 * g.fx.q) g.fx.fire(_v.set(this.pos.x + rand(-0.5, 0.5), this.pos.y + this.topY * 0.4, this.pos.z + rand(-0.5, 0.5)), 0.8);
 
-    if (this.type === 'arc' && !this.sound) this.sound = g.audio.loop('tesla_hum', { x: this.pos.x, z: this.pos.z, volume: 0.35 });
+    if ((this.mode === 'arc' || this.mode === 'emp') && !this.sound) this.sound = g.audio.loop('tesla_hum', { x: this.pos.x, z: this.pos.z, volume: 0.35 });
     if (this.sound) this.sound.setVolume(this.powered ? 0.35 : 0.05);
-    switch (this.type) {
+    switch (this.def.role) {
       case 'power':
         if (this.rig.fan) this.rig.fan.rotation.y += dt * 8;
-        for (const s of this.rig.smoke) if (Math.random() < dt * 3 * g.fx.q) g.fx.smokePuff(_v.copy(s).applyMatrix4(this.rig.root.matrixWorld), 0.8, [0.55, 0.55, 0.55, 0.3], 3.5, _d.set(0.3, 1.2, 0.1));
+        if (this.rig.spin) this.rig.spin.rotation.y += dt * 1.5;
+        for (const s of this.rig.smoke || []) if (Math.random() < dt * 3 * g.fx.q) g.fx.smokePuff(_v.copy(s).applyMatrix4(this.rig.root.matrixWorld), 0.8, [0.55, 0.55, 0.55, 0.3], 3.5, _d.set(0.3, 1.2, 0.1));
         return;
-      case 'extractor':
-        this.rig.drill.rotation.y += dt * (lowPow ? 2 : 6);
-        this.rig.drill.position.y = this.pos.y * 0 + 0.2 + Math.sin(g.time * 3) * 0.05;
+      case 'income':
+        if (this.rig.drill) {
+          this.rig.drill.rotation.y += dt * (lowPow ? 2 : 6);
+          this.rig.drill.position.y = this.pos.y * 0 + 0.2 + Math.sin(g.time * 3) * 0.05;
+        }
+        if (this.rig.rotor) this.rig.rotor.rotation.z += dt * (lowPow ? 1.2 : 3.5);
         this.incomeT += dt * (lowPow ? 0.5 : 1);
         if (this.incomeT >= this.stats.interval) {
           this.incomeT = 0;
@@ -311,8 +313,8 @@ export class Building {
         }
         return;
       case 'uplink':
-        this.rig.dish.rotation.y += dt * 0.15;
-        this.rig.emitterMat.emissiveIntensity = 1 + Math.sin(g.time * 4) * 0.5 + g.orbitalCharge * 2;
+        if (this.rig.dish) this.rig.dish.rotation.y += dt * 0.15;
+        if (this.rig.emitterMat) this.rig.emitterMat.emissiveIntensity = 1 + Math.sin(g.time * 4) * 0.5 + g.orbitalCharge * 2;
         return;
     }
     this.updateTower(dt);
@@ -326,8 +328,9 @@ export class Building {
     const preferAir = this.stats.preferAir;
     let best = null, bestScore = -Infinity;
     for (const e of g.enemies) {
-      if (!e.targetable) continue;
+      if (!this.canSee(e)) continue;
       if (e.air ? !def.air : !def.ground) continue;
+      if (def.navalOnly && !e.def.naval) continue;
       const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z;
       const d2 = dx * dx + dz * dz;
       if (d2 > R2 || d2 < minR * minR) continue;
@@ -350,8 +353,14 @@ export class Building {
     return best;
   }
 
+  /** Submerged submarines can only be seen by anti-submarine towers. */
+  canSee(e) {
+    if (e.submerged && e.def.sub) return e.alive && !!this.def.antiSub;
+    return e.targetable;
+  }
+
   targetValid(e) {
-    if (!e || !e.targetable) return false;
+    if (!e || !this.canSee(e)) return false;
     const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z;
     const d2 = dx * dx + dz * dz;
     const minR = this.minRange;
@@ -399,7 +408,7 @@ export class Building {
     if (rig.yaw) {
       const want = Math.atan2(aim.x - this.pos.x, aim.z - this.pos.z);
       rig.yaw.rotation.y = approachAngle(rig.yaw.rotation.y, want, this.def.turn * dt);
-      aligned = Math.abs(angleDiff(rig.yaw.rotation.y, want)) < (this.type === 'vulcan' ? 0.25 : 0.12);
+      aligned = Math.abs(angleDiff(rig.yaw.rotation.y, want)) < (this.mode === 'vulcan' ? 0.25 : 0.12);
       if (rig.pitch && !rig.fixedPitch && !rig.lob) {
         const muzzleY = this.pos.y + (rig.yaw.position.y + rig.pitch.position.y);
         const dist = Math.hypot(aim.x - this.pos.x, aim.z - this.pos.z);
@@ -482,6 +491,16 @@ export class Building {
       case 'howitzer':
         if (fire()) g.weapons.fireArtillery(this, t);
         break;
+      case 'torpedo':
+        if (fire()) {
+          // twin tubes send a second torpedo at another ship in range when there is one
+          const n = this.stats.salvo || 1;
+          for (let k = 0; k < n; k++) {
+            const tk = k === 0 ? t : g.enemies.find((e) => e !== t && e.def.naval && this.canSee(e) && Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) < this.range) || t;
+            g.weapons.after(k * 0.18, () => this.alive && g.weapons.fireTorpedo(this, tk, k));
+          }
+        }
+        break;
       case 'cluster':
         if (fire()) g.weapons.fireCluster(this, t);
         break;
@@ -524,7 +543,7 @@ export class Building {
   /** Damage dealt by this tower applies veterancy & low-power penalties. */
   dmgMul(e) {
     const tech = this.game.tech;
-    let m = RANKS[this.rank].dmg * (this.type === 'arc' && this.game.storm > 0.5 ? 1.3 : 1);
+    let m = RANKS[this.rank].dmg * (this.mode === 'arc' && this.game.storm > 0.5 ? 1.3 : 1);
     if (this.overdriven) m *= OVERDRIVE.dmg;
     if (e && tech) {
       if (e.armor === 'heavy' && tech.has('penetrators')) m *= 1.25;

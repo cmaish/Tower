@@ -242,7 +242,7 @@ export class HUD {
     this.el.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
     box.classList.toggle('tech', this.tab === 'tech');
     if (this.tab === 'tech') return this.buildTech(box);
-    const list = this.tab === 'defense' ? DEFENSES : SUPPORT;
+    const list = this.tab === 'defense' ? this.game.arsenal.defense : this.game.arsenal.support;
     for (const type of list) {
       const def = BUILDINGS[type];
       const b = document.createElement('button');

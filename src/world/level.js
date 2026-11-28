@@ -70,6 +70,9 @@ export class Level {
     fill(d.plateaus, null, 1);
     fill(d.mountains, T.MOUNTAIN, 2);
     fill(d.water, T.WATER, 0);
+    // islands: dry land raised out of open water (with their own plateaus)
+    fill(d.islands, T.GRASS, 0);
+    if (d.islands) for (const [x, y, w, h] of d.plateaus || []) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (this.inside(i, j) && this.type[this.idx(i, j)] !== T.WATER) this.elev[this.idx(i, j)] = 1;
     fill(d.crystals, T.CRYSTAL);
     fill(d.trees, T.TREE);
     for (const [i, j] of d.ruins || []) if (this.inside(i, j)) this.type[this.idx(i, j)] = T.RUIN;
@@ -88,6 +91,28 @@ export class Level {
           this.type[id] = wasWater ? T.BRIDGE : T.ROAD;
           this.elev[id] = 0;
           this.roadTiles.add(id);
+        }
+      }
+    }
+    // sea lanes (override): channels of open water that ships sail along
+    this.laneTiles = new Set();
+    const laneR = d.laneWidth ?? 1;
+    for (const lane of d.lanes || []) {
+      for (let k = 0; k < lane.length - 1; k++) {
+        const [x0, y0] = lane[k], [x1, y1] = lane[k + 1];
+        const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+        for (let s = 0; s <= steps; s++) {
+          const ci = Math.round(x0 + ((x1 - x0) * s) / steps);
+          const cj = Math.round(y0 + ((y1 - y0) * s) / steps);
+          for (let dj = -laneR; dj <= laneR; dj++)
+            for (let di = -laneR; di <= laneR; di++) {
+              const i = ci + di, j = cj + dj;
+              if (!this.inside(i, j)) continue;
+              const id = this.idx(i, j);
+              this.type[id] = this.roadTiles.has(id) ? T.BRIDGE : T.WATER;
+              this.elev[id] = 0;
+              this.laneTiles.add(id);
+            }
         }
       }
     }
@@ -117,6 +142,12 @@ export class Level {
   isHighGround(i, j) {
     return this.inside(i, j) && this.elev[this.idx(i, j)] === 1;
   }
+  /** Tiles adjacent (8-neighbourhood) to open water (bridges do not count). */
+  nearWater(i, j, w = 1, h = 1) {
+    for (let y = j - 1; y <= j + h; y++)
+      for (let x = i - 1; x <= i + w; x++) if (this.getType(x, y) === T.WATER) return true;
+    return false;
+  }
   /** Tiles adjacent (8-neighbourhood) to a crystal field. */
   nearCrystal(i, j, w = 1, h = 1) {
     for (let y = j - 1; y <= j + h; y++)
@@ -128,7 +159,14 @@ export class Level {
   // Enemy routes
   // -------------------------------------------------------------------------
   buildRoutes() {
-    const roads = this.def.roads;
+    const land = this.chainRoutes(this.def.roads || []).map((t) => Object.assign(this.makePath(t), { kind: 'land' }));
+    const sea = this.chainRoutes(this.def.lanes || []).map((t) => Object.assign(this.makePath(t), { kind: 'sea' }));
+    this.routes = [...land, ...sea];
+    this.buildAirRoutes();
+  }
+
+  /** Follow each off-map polyline through junctions with others in the same network to the HQ. */
+  chainRoutes(roads) {
     const onSegment = (p, a, b) =>
       (a[0] === b[0] && p[0] === a[0] && p[1] >= Math.min(a[1], b[1]) && p[1] <= Math.max(a[1], b[1])) ||
       (a[1] === b[1] && p[1] === a[1] && p[0] >= Math.min(a[0], b[0]) && p[0] <= Math.max(a[0], b[0]));
@@ -159,7 +197,10 @@ export class Level {
       }
       routes.push(pts);
     }
-    this.routes = routes.map((tiles) => this.makePath(tiles));
+    return routes;
+  }
+
+  buildAirRoutes() {
     // Air lanes: a heavily smoothed version of each ground route. Aircraft cut
     // corners and fly over open ground, but still pass near road-side defences.
     this.airRoutes = this.routes.map((p) => {
@@ -306,7 +347,7 @@ export class Level {
     this.roadDist = new Float32Array(NX * NZ).fill(99);
     this.roadLat = new Float32Array(NX * NZ);
     const segs = [];
-    for (const r of this.routes) for (let k = 0; k < r.points.length - 1; k += 1) segs.push([r.points[k], r.points[k + 1]]);
+    for (const r of this.routes) if (r.kind !== 'sea') for (let k = 0; k < r.points.length - 1; k += 1) segs.push([r.points[k], r.points[k + 1]]);
     // spatial bucket for speed
     const B = 4, bx = Math.ceil((NX * this.hfStep) / B), bz = Math.ceil((NZ * this.hfStep) / B);
     const buckets = new Map();

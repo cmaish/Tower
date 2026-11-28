@@ -14,6 +14,7 @@ export const WARHEADS = {
   flak: { inf: 0.5, light: 0.45, heavy: 0.15, air: 1.5 },
   rail: { inf: 0.6, light: 1.1, heavy: 1.35, air: 0 },
   emp: { inf: 1.1, light: 1.0, heavy: 0.9, air: 0 },
+  torpedo: { inf: 0, light: 1.15, heavy: 1.35, air: 0 },
 };
 
 export const ARMOR_LABEL = { inf: 'Infantry', light: 'Light vehicle', heavy: 'Heavy armour', air: 'Aircraft' };
@@ -190,6 +191,7 @@ export const BUILDINGS = {
     size: 2,
     power: -100,
     hp: 900,
+    role: 'power',
     desc: 'Generates power for your defences. Arc Coils and Lance Spires shut down without it.',
     tiers: [
       { cost: 400, output: 100 },
@@ -206,6 +208,7 @@ export const BUILDINGS = {
     power: 15,
     hp: 450,
     nearCrystal: true,
+    role: 'income',
     desc: 'Drills Viridium from an adjacent crystal field, generating a steady credit income.',
     tiers: [
       { cost: 750, income: 28, interval: 5 },
@@ -222,10 +225,193 @@ export const BUILDINGS = {
     power: 80,
     hp: 1200,
     unique: true,
+    role: 'uplink',
     desc: 'Links to the orbital strike platform. Unlocks the Orbital Strike support power.',
     tiers: [
       { cost: 2500, charge: 150 },
       { cost: 1500, charge: 110, label: 'Priority channel' },
+    ],
+  },
+  // ---------------------------------------------------------------- Tidebreak arsenal (twenty years on)
+  // Each tier names the weapon behaviour (`mode`) it uses, so the new hardware shares proven fire control.
+  coil: {
+    name: 'Coilgun Turret',
+    short: 'COILGUN',
+    cat: 'defense',
+    hotkey: '1',
+    size: 1,
+    power: 6,
+    hp: 460,
+    warhead: 'bullet',
+    air: true,
+    ground: true,
+    turn: 7.5,
+    desc: 'Magnetic accelerator firing tungsten flechettes at a furious rate. Engages boats, troops and aircraft.',
+    strong: 'Light craft, aircraft',
+    weak: 'Heavy hulls',
+    tiers: [
+      { cost: 320, dmg: 8, rof: 10, range: 8.5, mode: 'vulcan' },
+      { cost: 340, dmg: 11, rof: 12, range: 9, mode: 'vulcan', label: 'Capacitor banks' },
+    ],
+  },
+  torpedo: {
+    name: 'Torpedo Battery',
+    short: 'TORPEDO',
+    cat: 'defense',
+    hotkey: '2',
+    size: 1,
+    power: 12,
+    hp: 650,
+    warhead: 'torpedo',
+    air: false,
+    ground: true,
+    navalOnly: true,
+    antiSub: true,
+    turn: 3,
+    desc: 'Launches homing torpedoes at anything on or under the water, including submerged submarines. Build it on the shoreline.',
+    strong: 'Ships, submarines',
+    weak: 'Cannot hit land units or aircraft',
+    tiers: [
+      { cost: 550, dmg: 95, rof: 0.6, range: 12, mode: 'torpedo' },
+      { cost: 450, dmg: 130, rof: 0.7, range: 13, mode: 'torpedo', label: 'Wake-homing seekers' },
+    ],
+  },
+  harpoon: {
+    name: 'Harpoon Launcher',
+    short: 'HARPOON',
+    cat: 'defense',
+    hotkey: '3',
+    size: 1,
+    power: 15,
+    hp: 480,
+    warhead: 'missile',
+    air: true,
+    ground: true,
+    groundMul: 0.7,
+    turn: 4.5,
+    salvo: 2,
+    desc: 'Sea-skimming missile cells. Lethal against aircraft and hard against ships.',
+    strong: 'Aircraft, heavy hulls',
+    weak: 'Swarms of light craft',
+    tiers: [
+      { cost: 650, dmg: 44, rof: 0.75, range: 14, salvo: 2, mode: 'sam' },
+      { cost: 500, dmg: 50, rof: 0.85, range: 15, salvo: 3, mode: 'sam', label: 'Quad cells' },
+    ],
+  },
+  plasma: {
+    name: 'Plasma Mortar',
+    short: 'PLASMA',
+    cat: 'defense',
+    hotkey: '4',
+    size: 1,
+    power: 20,
+    hp: 560,
+    warhead: 'he',
+    air: false,
+    ground: true,
+    turn: 1.8,
+    splash: 2.6,
+    minRange: 5,
+    desc: 'Lobs magnetically contained plasma over long range. Devastating against packed formations.',
+    strong: 'Groups, everything at long range',
+    weak: 'Close range, cannot hit aircraft',
+    tiers: [
+      { cost: 950, dmg: 115, rof: 0.35, range: 20, mode: 'howitzer' },
+      { cost: 700, dmg: 155, rof: 0.42, range: 22, mode: 'howitzer', label: 'Magnetic bottle' },
+    ],
+  },
+  tesla: {
+    name: 'Storm Pylon',
+    short: 'PYLON',
+    cat: 'defense',
+    hotkey: '5',
+    size: 1,
+    power: 40,
+    hp: 520,
+    warhead: 'electric',
+    air: false,
+    ground: true,
+    needsPower: true,
+    desc: 'Arcs lightning between targets. Seawater carries the discharge: chains reach further across water. Requires full power.',
+    strong: 'Groups, boats in the water',
+    weak: 'Aircraft, power hungry',
+    tiers: [
+      { cost: 1050, dmg: 120, rof: 0.7, range: 7.5, chain: 3, mode: 'arc' },
+      { cost: 700, dmg: 160, rof: 0.75, range: 8, chain: 4, mode: 'arc', label: 'Seawater ground' },
+    ],
+  },
+  pulse: {
+    name: 'Pulse Laser',
+    short: 'PULSE',
+    cat: 'defense',
+    hotkey: '6',
+    size: 1,
+    power: 55,
+    hp: 760,
+    warhead: 'laser',
+    air: false,
+    ground: true,
+    needsPower: true,
+    desc: 'Free-electron laser that burns through every hull in its path. Requires full power.',
+    strong: 'Heavy hulls, lines of ships',
+    weak: 'Slow charge, power hungry',
+    tiers: [
+      { cost: 1500, dmg: 340, rof: 0.35, range: 14, mode: 'lance' },
+      { cost: 1050, dmg: 500, rof: 0.38, range: 15, mode: 'lance', label: 'Free-electron core' },
+    ],
+  },
+  rail: {
+    name: 'Rail Battery',
+    short: 'RAIL',
+    cat: 'defense',
+    hotkey: '7',
+    size: 1,
+    power: 14,
+    hp: 720,
+    warhead: 'ap',
+    air: false,
+    ground: true,
+    turn: 2.8,
+    splash: 0.8,
+    desc: 'Twin electromagnetic rails firing armour-piercing slugs. The backbone of the coastal line.',
+    strong: 'Gunboats, walkers, hovercraft',
+    weak: 'Small swarms, cannot hit aircraft',
+    tiers: [
+      { cost: 600, dmg: 75, rof: 0.8, range: 10.5, mode: 'cannon' },
+      { cost: 480, dmg: 80, rof: 1.2, range: 11, mode: 'cannon', label: 'Twin rails' },
+    ],
+  },
+  reactor: {
+    name: 'Fusion Reactor',
+    short: 'REACTOR',
+    cat: 'support',
+    hotkey: '8',
+    size: 2,
+    power: -120,
+    hp: 950,
+    role: 'power',
+    desc: 'Compact fusion plant powering your defences. Storm Pylons and Pulse Lasers shut down without it.',
+    tiers: [
+      { cost: 450, output: 120 },
+      { cost: 400, output: 200, label: 'Tokamak ring' },
+      { cost: 650, output: 300, label: 'Zero-point core' },
+    ],
+  },
+  tidal: {
+    name: 'Tidal Generator',
+    short: 'TIDAL',
+    cat: 'support',
+    hotkey: '9',
+    size: 1,
+    power: 10,
+    hp: 480,
+    nearWater: true,
+    role: 'income',
+    desc: 'Underwater turbines that sell power to the grid. Must be built on the shoreline, next to water.',
+    tiers: [
+      { cost: 700, income: 26, interval: 5 },
+      { cost: 550, income: 44, interval: 5, label: 'Twin rotors' },
+      { cost: 850, income: 66, interval: 5, label: 'Deep-current array' },
     ],
   },
 };
@@ -265,12 +451,49 @@ export const SPECS = {
     { key: 'a', label: 'Twin Lens', cost: 1900, dmg: 800, rof: 0.4, range: 16.5, blurb: 'Overcharged lance. Pierces entire columns.' },
     { key: 'b', label: 'Prism Splitter', mode: 'prism', cost: 1700, dmg: 560, rof: 0.42, range: 15.5, split: 3, splitMul: 0.65, blurb: 'Beam refracts through the target into three secondary beams.' },
   ],
+  coil: [
+    { key: 'a', label: 'Gatling Coil', mode: 'vulcan', cost: 680, dmg: 13, rof: 17, range: 9.5, blurb: 'Four rotating rails. Overwhelming fire against everything.' },
+    { key: 'b', label: 'Airburst Coil', mode: 'flak', cost: 720, dmg: 36, rof: 3.2, range: 13, splash: 2.4, preferAir: true, warhead: 'flak', blurb: 'Proximity-fused shells that shred drone swarms; weak against ships.' },
+  ],
+  torpedo: [
+    { key: 'a', label: 'Twin Tubes', mode: 'torpedo', cost: 900, dmg: 150, rof: 1.0, range: 14, salvo: 2, blurb: 'Two torpedoes per launch, each seeking its own target.' },
+    { key: 'b', label: 'Supercavitator', mode: 'torpedo', cost: 1100, dmg: 330, rof: 0.4, range: 17, fast: true, blurb: 'Rocket torpedo in a gas bubble: enormous damage at long range.' },
+  ],
+  harpoon: [
+    { key: 'a', label: 'Sea Skimmer', mode: 'sam', cost: 950, dmg: 62, rof: 0.9, range: 16, salvo: 4, blurb: 'Heavy four-missile salvos at wave-top height.' },
+    { key: 'b', label: 'Swarm Cells', mode: 'swarm', cost: 1050, dmg: 25, rof: 0.75, range: 15, salvo: 8, blurb: 'Eight micro-missiles per salvo, each hunting a different target.' },
+  ],
+  plasma: [
+    { key: 'a', label: 'Twin Plasma', mode: 'howitzer', cost: 1300, dmg: 175, rof: 0.6, range: 24, blurb: 'Two containment barrels, double the bombardment.' },
+    { key: 'b', label: 'Scatter Plasma', mode: 'cluster', cost: 1250, dmg: 75, rof: 0.45, range: 23, bomblets: 7, spread: 3.4, blurb: 'Shells burst overhead into a rain of plasma droplets.' },
+  ],
+  tesla: [
+    { key: 'a', label: 'Tempest Pylon', mode: 'arc', cost: 1300, dmg: 230, rof: 0.85, range: 9, chain: 6, blurb: 'Chains through six targets.' },
+    { key: 'b', label: 'Pulse Pylon', mode: 'emp', cost: 1200, dmg: 95, rof: 0.5, range: 8.5, stun: 1.8, warhead: 'emp', blurb: 'Electromagnetic pulse that stalls every engine in range.' },
+  ],
+  pulse: [
+    { key: 'a', label: 'Twin Emitters', mode: 'lance', cost: 1900, dmg: 780, rof: 0.4, range: 16.5, blurb: 'Overcharged beam. Pierces entire convoys.' },
+    { key: 'b', label: 'Refractor', mode: 'prism', cost: 1700, dmg: 540, rof: 0.42, range: 15.5, split: 3, splitMul: 0.65, blurb: 'The beam splits through its target into three more.' },
+  ],
+  rail: [
+    { key: 'a', label: 'Heavy Rails', mode: 'cannon', cost: 900, dmg: 140, rof: 1.3, range: 12, blurb: 'Heavier slugs, faster cycling. Reliable hull breaker.' },
+    { key: 'b', label: 'Spinal Railgun', mode: 'rail', cost: 1250, dmg: 230, rof: 0.38, range: 15, warhead: 'rail', blurb: 'A hypersonic slug that punches through every hull in a line.' },
+  ],
 };
 for (const t of DEFENSES) {
   BUILDINGS[t].specs = SPECS[t];
   BUILDINGS[t].tiers = BUILDINGS[t].tiers.slice(0, 2);
 }
 export const SUPPORT = ['power', 'extractor', 'uplink'];
+
+/** Tidebreak campaign arsenal (Perimeter Maritime Command). */
+export const TIDE_DEFENSES = ['coil', 'torpedo', 'harpoon', 'plasma', 'tesla', 'pulse', 'rail'];
+export const TIDE_SUPPORT = ['reactor', 'tidal', 'uplink'];
+for (const t of TIDE_DEFENSES) BUILDINGS[t].specs = SPECS[t];
+export const ARSENALS = {
+  perimeter: { defense: DEFENSES, support: SUPPORT },
+  maritime: { defense: TIDE_DEFENSES, support: TIDE_SUPPORT },
+};
 
 // Enemy roster. speed in world units/sec. weapon targets player structures.
 export const ENEMIES = {
@@ -301,6 +524,18 @@ export const ENEMIES = {
   dreadnought: { name: 'Dreadnought Airship', armor: 'air', hp: 11000, speed: 0.85, bounty: 1800, leak: 15, boss: true, air: true, altitude: 8.6, weapon: { kind: 'bomb', range: 4.5, dmg: 80, rof: 0.5 }, threat: 140 },
   matriarch: { name: 'Brood Matriarch', armor: 'heavy', hp: 12000, speed: 0.85, bounty: 1800, leak: 15, boss: true, spawns: { type: 'broodling', every: 5, n: 3 }, regen: 0.003, threat: 140 },
   herald: { name: 'The Herald', armor: 'heavy', hp: 34000, speed: 0.62, bounty: 4000, leak: 40, boss: true, shield: { radius: 5.2, hp: 0.35, regen: 10 }, weapon: { kind: 'cannon', range: 9, dmg: 90, rof: 0.55 }, threat: 220 },
+  // --- Tidebreak: the Black Tide navy (only on maps that list them in `roster`)
+  skiff: { name: 'Razor Skiff', armor: 'light', hp: 190, speed: 4.6, bounty: 30, leak: 2, naval: true, weapon: { kind: 'mg', range: 5.5, dmg: 1.6, rof: 3 }, threat: 2.3 },
+  gunboat: { name: 'Gunboat', armor: 'heavy', hp: 680, speed: 2.4, bounty: 70, leak: 3, naval: true, weapon: { kind: 'cannon', range: 7, dmg: 22, rof: 0.5 }, threat: 7 },
+  hovercraft: { name: 'Surge Hovercraft', armor: 'light', hp: 360, speed: 3.8, bounty: 45, leak: 2, hover: true, weapon: { kind: 'rocket', range: 6, dmg: 10, rof: 0.6 }, threat: 4 },
+  crab: { name: 'Mudcrab Walker', armor: 'heavy', hp: 950, speed: 1.9, bounty: 90, leak: 3, wades: true, weapon: { kind: 'cannon', range: 6.5, dmg: 24, rof: 0.45 }, threat: 9 },
+  submarine: { name: 'Riptide Submarine', armor: 'heavy', hp: 820, speed: 2.2, bounty: 95, leak: 3, naval: true, sub: { up: 4, down: 6, speedMul: 1.2 }, weapon: { kind: 'rocket', range: 8, dmg: 20, rof: 0.5 }, threat: 9 },
+  barge: { name: 'Assault Barge', armor: 'light', hp: 540, speed: 2.5, bounty: 50, leak: 3, naval: true, cargo: { type: 'hovercraft', n: 2 }, weapon: { kind: 'mg', range: 5, dmg: 1.5, rof: 2.5 }, threat: 6 },
+  frigate: { name: 'Corsair Frigate', armor: 'heavy', hp: 1500, speed: 1.6, bounty: 140, leak: 5, naval: true, siege: true, weapon: { kind: 'mortar', range: 13, dmg: 36, rof: 0.33 }, threat: 15 },
+  // --- Tidebreak bosses
+  tidebreaker: { name: 'Tidebreaker Battleship', armor: 'heavy', hp: 20000, speed: 0.75, bounty: 2000, leak: 15, boss: true, naval: true, weapon: { kind: 'cannon', range: 10, dmg: 70, rof: 0.6 }, threat: 140 },
+  maelstrom: { name: 'Maelstrom Hover Fortress', armor: 'heavy', hp: 17000, speed: 0.85, bounty: 2000, leak: 15, boss: true, hover: true, shield: { radius: 4.6, hp: 0.3, regen: 9 }, weapon: { kind: 'rocket', range: 8, dmg: 30, rof: 1.2 }, threat: 140 },
+  leviathan: { name: 'The Leviathan', armor: 'heavy', hp: 30000, speed: 0.6, bounty: 4000, leak: 40, boss: true, naval: true, sub: { up: 9, down: 5, speedMul: 1 }, weapon: { kind: 'mortar', range: 13, dmg: 60, rof: 0.5 }, threat: 220 },
 };
 
 // Unlock wave for each enemy type (by default)

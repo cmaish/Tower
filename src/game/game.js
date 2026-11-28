@@ -6,7 +6,7 @@ import { Environment, createWater } from '../world/environment.js';
 import { Props } from '../world/props.js';
 import { buildHQ } from '../models/structures.js';
 import { buildTowerModel } from '../models/towers.js';
-import { buildPowerPlant, buildExtractor, buildUplink } from '../models/structures.js';
+import { STRUCTURE_BUILDERS } from '../models/structures.js';
 import { createHologramMaterial, globalUniforms } from '../core/materials.js';
 import { RTSCamera } from '../core/camera.js';
 import { Effects } from '../fx/effects.js';
@@ -17,7 +17,7 @@ import { Enemy } from './enemy.js';
 import { Building } from './building.js';
 import { Weapons } from './weapons.js';
 import { Powers } from './powers.js';
-import { BUILDINGS, DIFFICULTY, ENEMIES, totalCost } from './defs.js';
+import { BUILDINGS, DIFFICULTY, ENEMIES, ARSENALS, totalCost } from './defs.js';
 import { generateWaves, hpScale, summarize } from './waves.js';
 import { TechState, OVERDRIVE_OP } from './tech.js';
 import { clamp, damp, rand, touchUI, haptic } from '../core/util.js';
@@ -43,6 +43,8 @@ export class Game {
     this.messages = [];
     this.stats = { kills: 0, built: 0, lost: 0, earned: 0, spent: 0, leaked: 0, start: 0 };
     this.rules = mapDef.rules || {};
+    // which army you command: the Perimeter Command roster or the Tidebreak maritime one
+    this.arsenal = ARSENALS[mapDef.arsenal || 'perimeter'];
     this.tech = new TechState(this);
     // Mk IV Overdrive kits arrive with Act II
     this.overdrive = (mapDef.n || 1) >= OVERDRIVE_OP;
@@ -51,6 +53,17 @@ export class Game {
   /** Map rules can take structures off the table (with an in-world reason). */
   isLocked(type) {
     return !!this.rules.lock?.[type];
+  }
+  /** True when a buildable structure in this operation's arsenal fills the role (power, income, uplink). */
+  hasRole(role) {
+    return [...this.arsenal.defense, ...this.arsenal.support].some((t) => BUILDINGS[t].role === role && !this.isLocked(t));
+  }
+  /** Name of the arsenal's power building and its power-hungry towers, for hints. */
+  get powerNames() {
+    const all = [...this.arsenal.defense, ...this.arsenal.support];
+    const plant = all.find((t) => BUILDINGS[t].role === 'power');
+    const hungry = this.arsenal.defense.filter((t) => BUILDINGS[t].needsPower).map((t) => BUILDINGS[t].name + 's');
+    return { plant: BUILDINGS[plant].name + 's', key: BUILDINGS[plant].hotkey, hungry: hungry.join(' / ') };
   }
   powerLocked(key) {
     return !!this.rules.lockPowers?.[key];
@@ -116,7 +129,7 @@ export class Game {
     this.buildings = [];
     this.enemies = [];
     this.friendlies = [];
-    this.waves = generateWaves(this.def, L.routes.length);
+    this.waves = generateWaves(this.def, L.routes.map((r) => r.kind));
     this.routeMarkers = new RouteMarkers(this);
     if (L.theme.lamps) this.headlights = new Headlights(this);
     this.totalWaves = this.waves.length;
@@ -323,6 +336,9 @@ export class Game {
       dreadnought: 'TIP: The Dreadnought is an airship: only Vulcans, Hydra SAMs and Flak can reach it. It bombs whatever it flies over and launches drone wings.',
       matriarch: 'TIP: The Brood Matriarch regenerates when left alone and burrows to heal. Keep constant pressure on it and use splash damage on the brood.',
       herald: 'TIP: The Herald is shielded until its bubble breaks (fire ignores the shield). Later it pulses an EMP that disables towers near it. Hit it with everything.',
+      tidebreaker: 'TIP: The Tidebreaker shells every structure in reach with broadsides and launches skiffs as it takes damage. Rail Batteries, Pulse Lasers and torpedoes break its armour.',
+      maelstrom: 'TIP: The Maelstrom rides on an air cushion over water and land. Its shield bubble protects nearby craft until it breaks, and it pulses an EMP that knocks towers offline.',
+      leviathan: 'TIP: The Leviathan dives regularly. While it is under the surface only Torpedo Batteries can reach it, so ring its channel with them.',
     };
     for (const [type, tip] of Object.entries(BOSS_TIPS)) if (has(type)) this.hint('boss_' + type, tip);
     const UNIT_TIPS = {
@@ -331,6 +347,11 @@ export class Game {
       burrower: 'TIP: Mole Borers tunnel under the road where nothing can hit them. Fast-firing towers catch them when they surface.',
       carrier: 'TIP: Locust Carriers launch Hornet drones every few seconds. Bring them down quickly with Hydra SAMs or Flak.',
       brood: 'TIP: Brood Crawlers split into three Broodlings when they die. Splash weapons clean up the swarm.',
+      submarine: 'TIP: Submarines dive between attacks. Underwater they can only be hit by Torpedo Batteries.',
+      barge: 'TIP: Assault Barges carry two hovercraft. Sink them early or face the cargo too.',
+      frigate: 'TIP: Corsair Frigates stop to shell your towers from 13 metres. Out-range them with Plasma Mortars or Harpoons, or hit them with torpedoes.',
+      crab: 'TIP: Mudcrab Walkers wade through the shallows and walk up the beaches. Rail Batteries crack their shells.',
+      hovercraft: 'TIP: Hovercraft cross water and land alike. Coilguns and Storm Pylons make short work of them.',
     };
     for (const [type, tip] of Object.entries(UNIT_TIPS)) if (has(type)) this.hint('unit_' + type, tip);
     if (has('mender') && !this.sawMender) {
@@ -390,7 +411,7 @@ export class Game {
         if (this.countdown <= 0) this.startWave();
       } else if (this.endless) {
         // generate more waves
-        const more = generateWaves({ ...this.def, waves: this.waves.length + 5, seed: this.def.seed + this.waves.length }, this.level.routes.length);
+        const more = generateWaves({ ...this.def, waves: this.waves.length + 5, seed: this.def.seed + this.waves.length }, this.level.routes.map((r) => r.kind));
         this.waves.push(...more.slice(this.waves.length));
         this.countdown = 16;
       } else if (!this.enemies.some((e) => e.alive)) {
@@ -404,7 +425,7 @@ export class Game {
     let supply = 0, demand = 0;
     for (const b of this.buildings) {
       if (b.state !== 'active' && !(b.state === 'building' && b.tier > 0)) continue;
-      if (b.type === 'power') supply += b.stats.output * (this.tech.has('reactors') ? 1.35 : 1);
+      if (b.def.role === 'power') supply += b.stats.output * (this.tech.has('reactors') ? 1.35 : 1);
       else demand += b.def.power;
     }
     this.supply = supply;
@@ -413,7 +434,8 @@ export class Game {
     if (low !== this.lowPower) {
       this.lowPower = low;
       if (low) {
-        this.hint('power', `TIP: Build Power Plants (${touchUI() ? 'Support tab' : 'key 8'}) — towers fire at half rate and Arc Coils / Lance Spires shut down while power is low.`);
+        const pn = this.powerNames;
+        this.hint('power', `TIP: Build ${pn.plant} (${touchUI() ? 'Support tab' : 'key ' + pn.key}) — towers fire at half rate and ${pn.hungry} shut down while power is low.`);
         this.say('low_power');
         this.audio.play('power_down', { volume: 0.7 });
       } else if (this.buildings.length) {
@@ -442,6 +464,7 @@ export class Game {
       for (let y = j; y < j + def.size; y++) for (let x = i; x < i + def.size; x++) if (L.elev[L.idx(x, y)] !== e0) return { ok: false, why: 'cant_build' };
     }
     if (def.nearCrystal && !L.nearCrystal(i, j, def.size, def.size)) return { ok: false, why: 'cant_build', reason: 'Must be adjacent to a Viridium field' };
+    if (def.nearWater && !L.nearWater(i, j, def.size, def.size)) return { ok: false, why: 'cant_build', reason: 'Must be built on the shoreline, next to water' };
     if (def.unique && this.buildings.some((b) => b.type === type)) return { ok: false, why: 'cant_build', reason: 'Only one Uplink allowed' };
     if (this.credits < def.tiers[0].cost) return { ok: false, why: 'insufficient' };
     return { ok: true };
@@ -472,9 +495,7 @@ export class Game {
     if (!this.ghosts[type]) {
       let rig;
       if (def.cat === 'defense') rig = buildTowerModel(type, 1);
-      else if (type === 'power') rig = buildPowerPlant(1, this.holo);
-      else if (type === 'extractor') rig = buildExtractor(1, this.holo);
-      else rig = buildUplink(1, this.holo);
+      else rig = STRUCTURE_BUILDERS[type](1, this.holo);
       rig.root.traverse((o) => {
         if (o.isMesh) {
           o.material = this.holo;
@@ -518,7 +539,7 @@ export class Game {
 
   onBuildingComplete(b) {
     this.audio.play('build_complete', { x: b.pos.x, z: b.pos.z });
-    if (b.type === 'extractor' && b.tier === 0) this.say('extractor');
+    if (b.def.role === 'income' && b.tier === 0) this.say('extractor');
     else if (b.specialised) {
       b.specialised = false;
       this.say('specialized');

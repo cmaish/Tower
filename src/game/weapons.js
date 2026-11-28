@@ -5,6 +5,7 @@ import { createModelMaterial } from '../core/materials.js';
 import { Mesher, PAL } from '../core/modeling.js';
 import { ATLAS } from '../core/textures.js';
 import { rand, clamp } from '../core/util.js';
+import { WATER_LEVEL } from '../world/level.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
 
@@ -193,7 +194,8 @@ export class Weapons {
     let cur = t;
     const chain = b.stats.chain;
     while (hitList.length < chain) {
-      let best = null, bd = 3.8;
+      // Storm Pylons: seawater carries the discharge, so chains jump further between ships
+      let best = null, bd = b.type === 'tesla' && cur.pos.y < WATER_LEVEL + 0.3 ? 5.6 : 3.8;
       for (const e of g.enemies) {
         if (!e.targetable || e.air || hitList.includes(e)) continue;
         const d = e.pos.distanceTo(cur.pos);
@@ -483,6 +485,57 @@ export class Weapons {
         }
       }
     }
+  }
+
+  // ------------------------------------------------------------ torpedoes
+  /** Launched off the shore battery, splashes down, then runs along the surface and homes on the target. */
+  fireTorpedo(b, t, k = 0) {
+    const st = b.stats;
+    const mz = b.rig.muzzles[k % b.rig.muzzles.length].getWorldPosition(new THREE.Vector3());
+    const dx = t.pos.x - mz.x, dz = t.pos.z - mz.z, d = Math.hypot(dx, dz) || 1;
+    const lead = Math.min(2.4, d * 0.35);
+    const entry = new THREE.Vector3(mz.x + (dx / d) * lead, WATER_LEVEL, mz.z + (dz / d) * lead);
+    this.fx.muzzle(mz, new THREE.Vector3(dx / d, 0.25, dz / d), 0.6, [0.9, 0.95, 1]);
+    this.fx.smokePuff(mz, 0.6, [0.6, 0.62, 0.65, 0.4], 1.2);
+    this.audio.play('missile_launch', { x: mz.x, z: mz.z, volume: 0.55 });
+    if (b.rig.recoil?.length) b.rig.recoil[k % b.rig.recoil.length].position.z = -0.15;
+    const dmg = st.dmg * b.dmgMul(t);
+    this.lob(mz, entry, 0.32, () => {
+      this.fx.splash(entry, 0.45);
+      this.runTorpedo(entry, t, st.fast ? 15 : 8.5, dmg, b, !!st.fast);
+    }, { small: true });
+  }
+
+  runTorpedo(from, target, speed, dmg, src, fast) {
+    const fx = this.fx;
+    const p = { pos: from.clone(), last: target.pos.clone(), life: 7, alive: true };
+    p.update = (dt) => {
+      if (!p.alive) return false;
+      p.life -= dt;
+      if (target.alive) p.last.copy(target.pos);
+      const dx = p.last.x - p.pos.x, dz = p.last.z - p.pos.z, d = Math.hypot(dx, dz);
+      const step = speed * dt;
+      if (d <= step + 0.45 || p.life <= 0) {
+        const at = p.pos.set(p.last.x, WATER_LEVEL, p.last.z);
+        fx.splash(at, fast ? 1.6 : 1.1);
+        fx.explosion(at.clone().setY(WATER_LEVEL + 0.25), fast ? 1.1 : 0.7, { debris: false, scorch: false });
+        this.audio.play(fast ? 'explosion_large' : 'explosion_medium', { x: at.x, z: at.z, volume: 0.8 });
+        if (target.alive && d < 2) {
+          // the warhead's own multiplier already ran in fireTorpedo; apply armour effectiveness only
+          const eff = WARHEADS.torpedo[target.armor] ?? 1;
+          const dealt = target.damage(dmg * eff, 'torpedo', src);
+          if (src) src.damageDealt += dealt;
+        }
+        return false;
+      }
+      p.pos.x += (dx / d) * step;
+      p.pos.z += (dz / d) * step;
+      // a white wake line on the surface, and a glowing cavity for the supercavitator
+      if (Math.random() < dt * 45 * fx.q) fx.p.emit({ additive: false, pos: _a.set(p.pos.x, WATER_LEVEL + 0.03, p.pos.z), size: 0.18, size1: 0.7, life: 1.3, cell: ATLAS.DUST, stretch: -1, color: [0.95, 0.98, 1, 0.75], color1: [0.9, 0.95, 1, 0] });
+      if (fast && Math.random() < dt * 40 * fx.q) fx.p.emit({ additive: true, pos: _a.set(p.pos.x, WATER_LEVEL + 0.08, p.pos.z), size: 0.35, size1: 0.1, life: 0.15, cell: ATLAS.GLOW, color: [1.5, 2.6, 4, 1], color1: [0.4, 0.8, 2, 0] });
+      return true;
+    };
+    this.list.push(p);
   }
 
   // ------------------------------------------------------------ enemy weapons

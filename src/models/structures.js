@@ -288,3 +288,13 @@ export function buildHQ() {
   );
   return { root, radar, material: mat, topY: 4.3 };
 }
+
+/** Support-structure model builders by building type: (tier, material) -> rig. */
+export const STRUCTURE_BUILDERS = {
+  power: buildPowerPlant,
+  extractor: buildExtractor,
+  uplink: buildUplink,
+  // Tidebreak placeholders until their own models land
+  reactor: buildPowerPlant,
+  tidal: buildExtractor,
+};

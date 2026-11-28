@@ -71,6 +71,7 @@ export class Menus {
         <div class="logo"><div class="logo-main">IRON<br>PERIMETER</div><div class="logo-sub">VIRIDIUM FRONT</div></div>
         <div class="menu">
           <button class="mbtn primary" data-a="campaign"><span>CAMPAIGN</span><small>Defend the Viridium front</small></button>
+          <button class="mbtn tide" data-a="tidebreak"><span>TIDEBREAK</span><small>Twenty years later, at sea</small></button>
           <button class="mbtn" data-a="help"><span>FIELD MANUAL</span><small>How to play</small></button>
           <button class="mbtn" data-a="settings"><span>SETTINGS</span><small>Graphics, audio, controls</small></button>
           ${this.app.installPrompt ? '<button class="mbtn" data-a="install"><span>INSTALL</span><small>Play offline as an app</small></button>' : ''}
@@ -85,6 +86,7 @@ export class Menus {
         this.click();
         const a = b.dataset.a;
         if (a === 'campaign') this.missions();
+        if (a === 'tidebreak') this.missions(MAPS.find((m) => m.campaignStart)?.id);
         if (a === 'help') this.help();
         if (a === 'settings') this.settings();
         if (a === 'install') this.app.install();
@@ -93,10 +95,13 @@ export class Menus {
   }
 
   // ------------------------------------------------------------------ missions
-  missions() {
+  missions(selectId) {
     this.clear();
     const prog = this.app.progress;
-    let sel = MAPS.find((m, i) => !prog[m.id]?.won && (i === 0 || prog[MAPS[i - 1].id]?.won)) || MAPS[0];
+    // a campaign's first operation is always open; later ones unlock in order
+    const isLocked = (m, i) => i > 0 && !m.campaignStart && !prog[MAPS[i - 1].id]?.won && !this.app.settings.unlockAll;
+    // default selection: the requested operation, else the first unfinished one in the latest campaign started
+    let sel = (selectId && MAPS.find((m) => m.id === selectId)) || MAPS.find((m, i) => !prog[m.id]?.won && !isLocked(m, i)) || MAPS[0];
     let diff = this.app.settings.difficulty || 'veteran';
     const el = h(`<div class="screen missions">
       <div class="ms-head"><button class="btn back">‹ BACK</button><div class="ms-title">SELECT OPERATION</div></div>
@@ -126,7 +131,7 @@ export class Menus {
         const act = ACTS.find((a) => a.from === i + 1);
         if (act) list.appendChild(h(`<div class="ms-act">${act.title}</div>`));
         const p = prog[m.id];
-        const locked = i > 0 && !prog[MAPS[i - 1].id]?.won && !this.app.settings.unlockAll;
+        const locked = isLocked(m, i);
         const stars = p?.stars || 0;
         const card = h(`<button class="ms-card ${m === sel ? 'on' : ''} ${locked ? 'locked' : ''} th-${m.theme}">
           <div class="mc-num">${String(i + 1).padStart(2, '0')}</div>
@@ -187,6 +192,7 @@ export class Menus {
     };
     render();
     brief();
+    list.querySelector('.ms-card.on')?.scrollIntoView({ block: 'center' });
     this.bindHover(el);
     el.querySelector('.back').addEventListener('click', () => {
       this.click();
@@ -320,6 +326,7 @@ export class Menus {
         <section><h3>SPECIALISATION</h3><p>Every defence upgrades twice. At the final level you <b>choose a specialisation</b>: Vulcan → Quad Mount or <b>Flak Battery</b>, Bulwark → Twin Heavy or <b>Railgun</b>, Hydra → Twin Pods or <b>Swarm Battery</b>, Inferno → Twin Nozzles or <b>Napalm Mortar</b>, Thumper → Twin Battery or <b>Cluster Shells</b>, Arc Coil → Storm Emitter or <b>EMP Coil</b>, Lance → Twin Lens or <b>Prism Splitter</b>.</p></section>
         <section><h3>VETERANCY</h3><p>Towers earn ranks through kills: <b>Veteran</b> (+15% damage) and <b>Elite</b> (+30% damage, self-repair). Set each tower's targeting priority in its panel.</p></section>
         <section><h3>KNOW YOUR ENEMY</h3><p><b>Menders</b> repair nearby units. <b>Aegis projectors</b> shield everything in their bubble until it bursts (fire ignores shields). <b>Mortar crawlers</b> stop to shell your towers from long range. Cloaked tanks appear only near your structures. In Act II: <b>Choir Jammers</b> slow nearby towers, <b>Viper Sappers</b> explode against your defences, <b>Mole Borers</b> tunnel out of reach, <b>Locust Carriers</b> launch drones and <b>Brood Crawlers</b> split into Broodlings.</p></section>
+        <section class="wide"><h3>TIDEBREAK</h3><p>Twenty years later, at sea. Ships sail the marked sea lanes, hovercraft and Mudcrab walkers come ashore, and <b>submarines dive</b>: underwater they can only be hit by the <b>Torpedo Battery</b>, which you must build on the shoreline. <b>Tidal Generators</b> earn income next to water, <b>Fusion Reactors</b> supply power, and <b>Storm Pylons</b> chain lightning further across water.</p></section>
         <section><h3>RESEARCH &amp; OVERDRIVE</h3><p>The <b>TECH</b> tab sells research that lasts for the current operation: tougher plating, longer range, faster loaders and more. Later operations offer more projects. From Operation Static Veil onward, a specialised tower can take a fourth upgrade, the <b>Mk IV Overdrive</b> (+30% damage, +15% fire rate, +10% range).</p></section>
         <section><h3>SUPPORT POWERS</h3><p><b>Airstrike</b> carpet-bombs a line. <b>Armoured Support</b> drops three Guardian tanks onto a road to push back the attack. Build an <b>Orbital Uplink</b> to unlock the <b>Orbital Strike</b>.</p></section>
         <section><h3>CONTROLS</h3><p>${controls}</p></section>

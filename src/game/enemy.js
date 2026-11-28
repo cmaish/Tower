@@ -4,6 +4,7 @@ import { ENEMIES } from './defs.js';
 import { buildUnitModel } from '../models/units.js';
 import { createCloakMaterial } from '../core/materials.js';
 import { angleDiff, approachAngle, clamp, damp, rand, lerp } from '../core/util.js';
+import { WATER_LEVEL } from '../world/level.js';
 
 const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
 let NEXT_ID = 1;
@@ -18,6 +19,7 @@ export class Enemy {
     this.air = !!d.air;
     this.infantry = !!d.infantry;
     this.boss = !!d.boss;
+    this.naval = !!d.naval;
     this.routeIdx = routeIdx;
     this.path = this.air ? game.level.airRoutes[routeIdx] : game.level.routes[routeIdx];
     this.maxHp = d.hp * (opts.hpMul || 1);
@@ -48,7 +50,7 @@ export class Enemy {
     this.altitude = this.air ? (d.altitude ?? (type === 'hornet' ? 5.2 : 6.4)) + rand(-0.4, 0.4) * (this.boss ? 0 : 1) : 0;
     this.submerged = false;
     this.sink = 0;
-    if (d.burrow) this.burrowT = d.burrow.up * rand(0.4, 1);
+    if (d.burrow || d.sub) this.burrowT = (d.burrow || d.sub).up * rand(0.4, 1);
     if (d.spawns) this.spawnT = d.spawns.every * rand(0.5, 1);
     this.lastHitT = 0;
     this.radius = this.infantry ? 0.35 : 0.9;
@@ -79,6 +81,8 @@ export class Enemy {
       buggy: 'engine_light', skimmer: 'engine_light', apc: 'engine_light', mender: 'engine_light', sapper: 'engine_light',
       tank: 'tracks', juggernaut: 'tracks', aegis: 'tracks', mortar: 'tracks', behemoth: 'tracks', jammer: 'tracks', burrower: 'tracks', herald: 'tracks', matriarch: 'tracks',
       gunship: 'rotor', carrier: 'rotor', dreadnought: 'rotor', hornet: 'drone',
+      skiff: 'engine_light', hovercraft: 'engine_light', gunboat: 'engine_light', barge: 'engine_light', maelstrom: 'engine_light',
+      frigate: 'engine_heavy', tidebreaker: 'engine_heavy', submarine: 'engine_heavy', leviathan: 'engine_heavy', crab: 'tracks',
     }[type];
     if (loopName) this.sound = game.audio.loop(loopName, { x: this.pos.x, z: this.pos.z, volume: this.boss ? 1 : 0.55 });
     else if (this.infantry && (game.marchN = (game.marchN || 0) + 1) % 6 === 1) this.sound = game.audio.loop('march', { x: this.pos.x, z: this.pos.z, volume: 0.5 });
@@ -180,6 +184,33 @@ export class Enemy {
           this.launch('sapper', 4);
         }
         break;
+      case 'tidebreaker':
+        g.notify(phase === 1 ? 'The Tidebreaker is firing broadsides and launching skiffs!' : 'Tidebreaker critical: continuous broadsides!', 'warn');
+        this.broadside();
+        this.launch('skiff', phase === 1 ? 3 : 4);
+        this.broadsideT = phase === 1 ? 14 : 9;
+        if (phase === 2) this.enraged = true;
+        break;
+      case 'maelstrom':
+        g.notify(phase === 1 ? 'The Maelstrom is pulsing an EMP and deploying hovercraft!' : 'Maelstrom critical: EMP storm!', 'warn');
+        this.empBlast(7, 3);
+        this.launch('hovercraft', 3);
+        if (phase === 2) {
+          this.enraged = true;
+          this.pulseT = 4;
+        }
+        break;
+      case 'leviathan':
+        if (phase === 1) {
+          g.notify('The Leviathan is launching its submarine pack. Only torpedoes reach it when it dives!', 'warn');
+          this.launch('submarine', 2);
+        } else {
+          g.notify('Leviathan critical: it is emptying its missile silos!', 'warn');
+          this.enraged = true;
+          this.broadsideT = 5;
+          this.launch('skiff', 4);
+        }
+        break;
       default: {
         g.notify(phase === 1 ? 'The Behemoth is launching drone squadrons!' : 'Behemoth critical: it is overloading its main guns!', 'warn');
         this.launch('hornet', phase === 1 ? 3 : 4);
@@ -201,8 +232,15 @@ export class Enemy {
     if (this.pulseT !== undefined) {
       this.pulseT -= dt;
       if (this.pulseT <= 0) {
-        this.pulseT = this.enraged ? 8 : 11;
-        this.empBlast(8, 3, [1, 4, 1.6]);
+        this.pulseT = this.type === 'maelstrom' ? 10 : this.enraged ? 8 : 11;
+        this.empBlast(this.type === 'maelstrom' ? 7 : 8, 3, this.type === 'maelstrom' ? [1.5, 2.6, 6] : [1, 4, 1.6]);
+      }
+    }
+    if (this.broadsideT !== undefined && !this.submerged) {
+      this.broadsideT -= dt;
+      if (this.broadsideT <= 0) {
+        this.broadsideT = this.enraged ? 9 : 14;
+        this.broadside();
       }
     }
     // the Matriarch knits itself back together when left alone
@@ -265,9 +303,14 @@ export class Enemy {
     _p.z += _d.x * this.lane;
     if (this.air) {
       _p.y = Math.max(L.terrainHeight(_p.x, _p.z), 0) + this.altitude + Math.sin(this.walk * 0.7) * 0.15;
+    } else if (this.naval) {
+      // ships ride the swell
+      _p.y = WATER_LEVEL + Math.sin(this.walk * 0.9 + this.id) * 0.05;
     } else {
       _p.y = L.groundHeight(_p.x, _p.z);
       if (this.def.hover) _p.y = Math.max(_p.y, -0.7) + 0.32 + Math.sin(this.walk * 2) * 0.05;
+      // amphibious walkers wade through the shallows
+      else if (this.def.wades && L.terrainHeight(_p.x, _p.z) < WATER_LEVEL) _p.y = WATER_LEVEL - 0.45;
     }
     if (dt > 0) this.vel.copy(_p).sub(this.pos).divideScalar(dt);
     this.pos.copy(_p);
@@ -276,7 +319,7 @@ export class Enemy {
   }
 
   damage(amount, warhead, source) {
-    if (!this.alive || this.submerged) return 0;
+    if (!this.alive || (this.submerged && !(warhead === 'torpedo' && this.def.sub))) return 0;
     this.lastHitT = this.game.time;
     const pr = this.protector;
     if (pr && pr.shieldUp && warhead !== 'fire' && warhead !== 'orbital') {
@@ -351,6 +394,7 @@ export class Enemy {
         g.spawnEnemy('conscript', this.routeIdx, { dist: Math.max(0, this.dist - 0.4 - i * 0.35), lane: rand(-0.6, 0.6), hpMul: g.waveHpMul * 0.8, noElite: true });
       }
     }
+    if (this.def.cargo && !this.selfDestruct) for (let i = 0; i < this.def.cargo.n; i++) this.spawnChild(this.def.cargo.type, i);
     // brood crawlers burst into broodlings; the Matriarch's death releases a last wave
     const sp = this.def.splits || (this.type === 'matriarch' ? { type: 'brood', n: 4 } : null);
     if (sp && !this.selfDestruct) {
@@ -398,11 +442,12 @@ export class Enemy {
     if (this.def.siege && this.sieging) spd = 0;
     spd *= this.speedBoost || 1;
     const d = this.def;
-    // Mole Borers alternate between the surface and tunnelling (untargetable, faster)
-    if (d.burrow && this.stunT <= 0) {
+    // Mole Borers tunnel and submarines dive: untargetable (bar torpedoes for subs) and a little faster
+    const dive = d.burrow || d.sub;
+    if (dive && this.stunT <= 0) {
       this.burrowT -= dt;
-      if (this.burrowT <= 0) this.setSubmerged(!this.submerged, this.submerged ? d.burrow.up : d.burrow.down);
-      if (this.submerged) spd *= d.burrow.speedMul;
+      if (this.burrowT <= 0) this.setSubmerged(!this.submerged, this.submerged ? dive.up : dive.down * (this.enraged ? 0.6 : 1));
+      if (this.submerged) spd *= dive.speedMul ?? 1;
     }
     if (this.matriarchDive) {
       this.burrowT -= dt;
@@ -465,11 +510,45 @@ export class Enemy {
     }
   }
 
+  /** Foam wake behind anything moving on the water (fainter for a sub running under the surface). */
+  wake(dt) {
+    const g = this.game;
+    if (this.stunT > 0 || this.sieging) return;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const rate = (this.speed > 3 ? 18 : 10) * g.fx.q * (this.boss ? 2 : 1) * (this.submerged ? 0.4 : 1);
+    if (Math.random() < dt * rate) {
+      const back = this.radius * 0.9;
+      const side = rand(-0.5, 0.5) * this.radius;
+      g.fx.p.emit({ additive: false, pos: _v.set(this.pos.x - fx * back - fz * side, WATER_LEVEL + 0.03, this.pos.z - fz * back + fx * side), vel: _n.set(-fx * 0.3, 0, -fz * 0.3), size: this.radius * 0.5, size1: this.radius * (this.boss ? 2.2 : 1.6), life: rand(1.2, 2.2), cell: 6, stretch: -1, color: [0.9, 0.95, 1, this.submerged ? 0.25 : 0.55], color1: [0.85, 0.92, 1, 0], drag: 1.5 });
+    }
+    // bow spray
+    if (!this.submerged && Math.random() < dt * rate * 0.5) g.fx.p.emit({ additive: false, pos: _v.set(this.pos.x + fx * this.radius * 0.9, WATER_LEVEL + 0.1, this.pos.z + fz * this.radius * 0.9), vel: _n.set(rand(-1, 1) + fx, rand(0.6, 1.4), rand(-1, 1) + fz), size: 0.25, size1: 0.6, life: 0.5, cell: 6, color: [0.95, 0.97, 1, 0.6], color1: [0.9, 0.95, 1, 0], gravity: 3 });
+  }
+
+  /** Tidebreaker broadside: shells every structure in reach. */
+  broadside() {
+    const g = this.game;
+    const targets = g.buildings.filter((b) => b.alive && Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z) < 14).slice(0, 6);
+    targets.forEach((b, k) => g.weapons.after(k * 0.25, () => this.alive && g.enemyFire(this, b, { kind: 'mortar', range: 14, dmg: 45, rof: 1 })));
+    g.shake(0.3);
+    g.audio.play('mortar_fire', { x: this.pos.x, z: this.pos.z, volume: 1 });
+  }
+
   setSubmerged(on, timer) {
     const g = this.game;
     this.submerged = on;
     this.burrowT = timer;
     if (on) this.target = null;
+    if (this.naval) {
+      // a boil of white water as the boat dives or breaks the surface
+      for (let k = 0; k < (this.boss ? 16 : 7); k++) g.fx.p.emit({ additive: false, pos: _v.copy(this.pos).add(_n.set(rand(-1, 1) * this.radius, 0.05, rand(-1, 1) * this.radius)), vel: _n.set(rand(-0.6, 0.6), rand(0.6, 2), rand(-0.6, 0.6)), size: rand(0.4, 0.9), size1: rand(1.4, 2.4), life: rand(0.8, 1.4), cell: 6, color: [0.92, 0.96, 1, 0.75], color1: [0.85, 0.92, 1, 0], gravity: 2 });
+      g.audio.play('impact_small', { x: this.pos.x, z: this.pos.z, volume: 0.5 });
+      if (on && !this.boss && !g.sawSub) {
+        g.sawSub = true;
+        g.notify('Submarines are diving. Only Torpedo Batteries can hit them underwater.', 'warn');
+      }
+      return;
+    }
     for (let k = 0; k < (this.boss ? 10 : 5); k++) g.fx.dust(_v.copy(this.pos).add(_n.set(rand(-1, 1) * this.radius, 0.2, rand(-1, 1) * this.radius)), this.boss ? 2 : 1.2);
     g.fx.debrisBurst?.(this.pos, this.boss ? 10 : 5);
     g.audio.play(on ? 'build_place' : 'explosion_small', { x: this.pos.x, z: this.pos.z, volume: 0.6 });
@@ -581,13 +660,16 @@ export class Enemy {
     r.root.position.copy(this.pos);
     r.root.rotation.y = this.yaw;
     // tunnelling: sink below the terrain and leave a churned dust trail
-    this.sink = damp(this.sink, this.submerged ? r.height + 0.5 : 0, 5, dt);
+    this.sink = damp(this.sink, this.submerged ? (this.naval ? r.height * 0.9 + 0.2 : r.height + 0.5) : 0, this.naval ? 2.5 : 5, dt);
     if (this.sink > 0.01) {
       r.root.position.y -= this.sink;
-      if (this.submerged && Math.random() < dt * (this.boss ? 30 : 14) * g.fx.q) g.fx.dust(_v.copy(this.pos).add(_n.set(rand(-0.5, 0.5) * this.radius, 0.1, rand(-0.5, 0.5) * this.radius)), this.boss ? 1.6 : 0.9, [0.45, 0.38, 0.3, 0.6]);
+      if (this.submerged && !this.naval && Math.random() < dt * (this.boss ? 30 : 14) * g.fx.q) g.fx.dust(_v.copy(this.pos).add(_n.set(rand(-0.5, 0.5) * this.radius, 0.1, rand(-0.5, 0.5) * this.radius)), this.boss ? 1.6 : 0.9, [0.45, 0.38, 0.3, 0.6]);
     }
     // rig-specific animation
     const t = g.time;
+    if (r.rotors && !this.air) for (const ro of r.rotors) ro.rotation.y += dt * 26;
+    if (r.stacks && Math.random() < dt * 6 * g.fx.q) for (const st of r.stacks) g.fx.smokePuff(st.getWorldPosition(_v), 0.6, [0.12, 0.12, 0.13, 0.5], 2.6, _n.set(0.2, 1.4, 0.1));
+    if (this.naval || this.def.hover || (this.def.wades && this.pos.y < WATER_LEVEL)) this.wake(dt);
     if (r.dish) r.dish.rotation.y += dt * 1.6;
     if (r.drill) r.drill.rotation.z += dt * (this.submerged ? 26 : 9);
     if (r.core) r.core.rotation.y += dt * (this.enraged ? 2.4 : 0.7);
@@ -616,6 +698,13 @@ export class Enemy {
       if (this.type === 'hornet' && Math.random() < dt * 20 * g.fx.q) {
         g.fx.p.emit({ additive: true, pos: _v.copy(this.pos).addScaledVector(_d.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), -0.5), size: 0.25, size1: 0.05, life: 0.25, cell: 0, color: [4, 1.6, 0.4, 1], color1: [1, 0.2, 0, 0] });
       }
+      return;
+    }
+    // ships pitch and roll on the swell instead of following the terrain
+    if (this.naval) {
+      r.body.rotation.x = Math.sin(this.walk * 0.9 + this.id) * (this.boss ? 0.015 : 0.04);
+      r.body.rotation.z = Math.sin(this.walk * 0.7 + this.id * 2) * (this.boss ? 0.02 : 0.05);
+      for (const rc of r.recoil) rc.position.z = damp(rc.position.z, 0, 10, dt);
       return;
     }
     // terrain tilt
@@ -647,7 +736,7 @@ export class Enemy {
     }
     for (const rc of r.recoil) rc.position.z = damp(rc.position.z, 0, 10, dt);
     // tread / tyre marks
-    if (!this.def.hover && !r.walker) {
+    if (!this.def.hover && !r.walker && !r.crawlLegs && this.pos.y > WATER_LEVEL) {
       this.trackD = (this.trackD || 0) + this.speed * dt * (this.stunT > 0 || this.sieging ? 0 : 1);
       if (this.trackD > 0.55) {
         this.trackD = 0;
@@ -655,10 +744,10 @@ export class Enemy {
       }
     }
     // dust from tracks
-    if (!this.def.hover && Math.random() < dt * (this.speed > 3 ? 10 : 4) * g.fx.q * (this.boss ? 3 : 1)) {
+    if (!this.def.hover && this.pos.y > WATER_LEVEL && Math.random() < dt * (this.speed > 3 ? 10 : 4) * g.fx.q * (this.boss ? 3 : 1)) {
       g.fx.dust(_v.copy(this.pos).addScaledVector(_d.set(fx, 0, fz), -this.radius * 0.8).setY(this.pos.y + 0.15), this.boss ? 1.6 : 0.7);
     }
-    if (this.def.hover && Math.random() < dt * 8 * g.fx.q) {
+    if (this.def.hover && this.pos.y > WATER_LEVEL + 0.4 && Math.random() < dt * 8 * g.fx.q) {
       g.fx.dust(_v.copy(this.pos).setY(this.pos.y - 0.2), 0.8, [0.6, 0.6, 0.6, 0.3]);
     }
     // damage smoke
@@ -718,6 +807,19 @@ export class Enemy {
         r.turret.position.y = 0;
         this.turretFly = null;
       }
+    }
+    if (this.naval) {
+      // the wreck lists, burns briefly and slips under
+      r.root.position.y = this.pos.y - this.deathT * (this.boss ? 0.35 : 0.55);
+      r.body.rotation.z = damp(r.body.rotation.z, 0.5, 0.8, dt);
+      r.body.rotation.x = damp(r.body.rotation.x, -0.25, 0.8, dt);
+      if (this.deathT < 3) g.fx.burning(_v.copy(this.pos).setY(WATER_LEVEL + r.height * 0.4), this.boss ? 2 : 0.8, dt);
+      if (Math.random() < dt * 10 * g.fx.q) g.fx.p.emit({ additive: false, pos: _v.copy(this.pos).add(_n.set(rand(-1, 1) * this.radius, 0, rand(-1, 1) * this.radius)).setY(WATER_LEVEL + 0.05), vel: _n.set(0, rand(0.4, 1), 0), size: 0.2, size1: 0.7, life: 0.8, cell: 6, color: [0.9, 0.95, 1, 0.6], color1: [0.9, 0.95, 1, 0] });
+      if (this.deathT > (this.boss ? 8 : 5)) {
+        this.removeMe = true;
+        this.dispose();
+      }
+      return;
     }
     if (this.deathT < 7) g.fx.burning(_v.copy(this.pos).setY(this.pos.y + r.height * 0.6), this.boss ? 2 : 1 - this.deathT / 8, dt);
     if (this.deathT > 7) r.root.position.y = this.pos.y - (this.deathT - 7) * 0.5;

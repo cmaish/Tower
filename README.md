@@ -93,6 +93,17 @@ the line.
   support. In the Drowned Delta you command a volunteer militia with no heavy
   weapons but veteran crews and better salvage. At Thornfire, airstrikes are
   grounded.
+- **Tidebreak**, a second four-operation campaign set twenty years later and
+  fought at sea. You command Perimeter Maritime Command with a new arsenal:
+  Coilgun Turrets, Torpedo Batteries (the only weapon that can hit a
+  submerged submarine), Harpoon Launchers, Plasma Mortars, Storm Pylons whose
+  lightning chains further across water, Pulse Lasers and Rail Batteries, plus
+  Fusion Reactors and shoreline Tidal Generators. The Black Tide navy sails up
+  carved sea lanes: Razor Skiffs, Gunboats, Surge Hovercraft, Mudcrab
+  Walkers that wade ashore, diving Riptide Submarines, Assault Barges that
+  release hovercraft, and Corsair Frigates. Its bosses are the Tidebreaker
+  Battleship, the Maelstrom Hover Fortress and the Leviathan. Tidebreak is
+  open from the title screen.
 - Research: a TECH tab sells per-operation projects (plating, optics,
   loaders, armour-piercing rounds, EMP hardening, nanite repair and more).
   Later operations offer more projects.

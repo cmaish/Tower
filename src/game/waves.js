@@ -5,6 +5,8 @@ import { ENEMIES, UNLOCK } from './defs.js';
 const SPACING = {
   conscript: 0.55, rocketeer: 0.7, buggy: 0.9, apc: 1.6, skimmer: 1.1, tank: 1.8, phantom: 1.6, strider: 2.0, juggernaut: 3.2, hornet: 0.6, gunship: 1.6, mender: 2.4, aegis: 2.6, mortar: 2.6,
   sapper: 0.8, jammer: 2.8, burrower: 2.0, carrier: 3.2, brood: 1.0, broodling: 0.4,
+  skiff: 0.9, gunboat: 1.9, hovercraft: 1.2, crab: 2.0, submarine: 2.4, barge: 2.6, frigate: 3.4,
+  tidebreaker: 0, maelstrom: 0, leviathan: 0,
   behemoth: 0, colossus: 0, dreadnought: 0, matriarch: 0, herald: 0,
 };
 
@@ -21,7 +23,17 @@ export function hpScale(w) {
   return 1 + 0.032 * (w - 1) + 0.0011 * (w - 1) * (w - 1);
 }
 
-export function generateWaves(def, nRoutes) {
+/** Route kinds a unit type can travel: ships need sea lanes, ground units roads, the rest either. */
+export function routeOk(type, kind) {
+  const d = ENEMIES[type];
+  if (d.air || d.hover || d.wades) return true;
+  return d.naval ? kind === 'sea' : kind !== 'sea';
+}
+
+export function generateWaves(def, kinds) {
+  if (typeof kinds === 'number') kinds = new Array(kinds).fill('land');
+  const nRoutes = kinds.length;
+  const routesFor = (t) => kinds.map((k, i) => (routeOk(t, k) ? i : -1)).filter((i) => i >= 0);
   const total = def.waves;
   const rng = new RNG(def.seed * 7 + 3);
   const waves = [];
@@ -29,8 +41,9 @@ export function generateWaves(def, nRoutes) {
     const final = w === total;
     let budget = waveBudget(w) * (final ? 1.5 : 1) * (nRoutes >= 3 ? 0.78 : 1) * (def.budgetMul || 1);
     // per-map roster: Act II maps add new units, unlockMul brings everything in sooner
-    const table = { ...UNLOCK, ...(def.roster || {}) };
+    const table = def.rosterOnly ? { ...def.roster } : { ...UNLOCK, ...(def.roster || {}) };
     for (const t of def.exclude || []) delete table[t];
+    for (const t of Object.keys(table)) if (!routesFor(t).length) delete table[t]; // nowhere to travel on this map
     const at = (t) => Math.max(1, Math.round(table[t] * (def.unlockMul || 1)));
     const regular = Object.keys(table).filter((t) => !ENEMIES[t].boss);
     const unlocked = regular.filter((t) => at(t) <= w);
@@ -39,7 +52,8 @@ export function generateWaves(def, nRoutes) {
     const tags = [];
     const add = (type, count, route, delay = 0) => {
       if (count <= 0) return;
-      groups.push({ type, count, route: route % nRoutes, delay, spacing: SPACING[type] });
+      const ok = routesFor(type);
+      groups.push({ type, count, route: ok[route % ok.length], delay, spacing: SPACING[type] });
     };
     // Boss waves
     const boss = bossFor(def, w, total);
@@ -54,9 +68,9 @@ export function generateWaves(def, nRoutes) {
     else if (w >= 3 && w % 6 === 3) theme = 'rush';
     if (fresh.length) theme = 'fresh';
     let pool;
-    if (theme === 'armor') pool = unlocked.filter((t) => ENEMIES[t].armor === 'heavy' || t === 'apc');
+    if (theme === 'armor') pool = unlocked.filter((t) => ENEMIES[t].armor === 'heavy' || t === 'apc' || t === 'barge');
     else if (theme === 'air') pool = unlocked.filter((t) => ENEMIES[t].air || t === 'buggy' || t === 'conscript');
-    else if (theme === 'rush') pool = unlocked.filter((t) => ['buggy', 'skimmer', 'hornet', 'conscript', 'sapper', 'brood'].includes(t));
+    else if (theme === 'rush') pool = unlocked.filter((t) => ['buggy', 'skimmer', 'hornet', 'conscript', 'sapper', 'brood', 'skiff', 'hovercraft'].includes(t));
     else pool = unlocked.slice();
     if (!pool.length) pool = unlocked.slice();
     if (theme === 'air') tags.push('air');
@@ -86,6 +100,9 @@ export function generateWaves(def, nRoutes) {
       if (t === 'carrier') count = Math.min(count, 1 + Math.floor(w / 12));
       if (t === 'sapper') count = Math.min(count, 3 + Math.floor(w / 3));
       if (t === 'burrower') count = Math.min(count, 2 + Math.floor(w / 6));
+      if (t === 'frigate') count = Math.min(count, 1 + Math.floor(w / 9));
+      if (t === 'submarine') count = Math.min(count, 2 + Math.floor(w / 6));
+      if (t === 'barge') count = Math.min(count, 2 + Math.floor(w / 7));
       if (ENEMIES[t].infantry) count = Math.min(count, 40);
       // split large groups across routes
       const splits = nRoutes > 1 && count >= 6 ? Math.min(nRoutes, rng.int(1, 2)) : 1;

@@ -283,6 +283,7 @@ export class Props {
     this.lampHeads = [];
     const seen = new Set();
     for (const r of L.routes) {
+      if (r.kind === 'sea') continue;
       for (let d = 4; d < r.length - 4; d += 7.5) {
         const p = new THREE.Vector3(), dir = new THREE.Vector3();
         L.samplePath(r, d, p, dir);
@@ -535,6 +536,7 @@ export class Props {
     }
     // outskirts roadside clutter
     for (const r of L.routes) {
+      if (r.kind === 'sea') continue;
       for (let d = 2; d < 26; d += rng.float(3, 6)) {
         const p = new THREE.Vector3(), dir = new THREE.Vector3();
         L.samplePath(r, d, p, dir);

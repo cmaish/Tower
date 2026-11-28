@@ -197,7 +197,7 @@ export class RouteMarkers {
         return;
       }
       L.samplePath(r, d, _a, _b);
-      const y = L.groundHeight(_a.x, _a.z) + 0.06;
+      const y = r.kind === 'sea' ? -0.67 : L.groundHeight(_a.x, _a.z) + 0.06; // float chevrons on sea lanes
       const yaw = Math.atan2(_b.x, _b.z);
       _q.setFromAxisAngle(_up, yaw);
       _m.compose(_a.setY(y), _q, _s.set(1, 1, 1));
