@@ -293,7 +293,7 @@ export const ENEMIES = {
   sapper: { name: 'Viper Sapper', armor: 'light', hp: 200, speed: 4.6, bounty: 35, leak: 2, sapper: { trigger: 2.5, radius: 2.8, dmg: 240 }, threat: 3.2 },
   jammer: { name: 'Choir Jammer', armor: 'heavy', hp: 620, speed: 2.0, bounty: 90, leak: 2, jam: { radius: 6.5, rof: 0.45 }, threat: 8 },
   burrower: { name: 'Mole Borer', armor: 'heavy', hp: 880, speed: 1.9, bounty: 85, leak: 3, burrow: { up: 4.5, down: 3.5, speedMul: 1.5 }, threat: 9 },
-  carrier: { name: 'Locust Carrier', armor: 'air', hp: 1500, speed: 1.6, bounty: 160, leak: 5, air: true, altitude: 7.4, spawns: { type: 'hornet', every: 8, n: 2 }, threat: 16 },
+  carrier: { name: 'Locust Carrier', armor: 'air', hp: 1500, speed: 1.6, bounty: 160, leak: 4, air: true, altitude: 7.4, spawns: { type: 'hornet', every: 11, n: 2 }, threat: 16 },
   brood: { name: 'Brood Crawler', armor: 'light', hp: 360, speed: 2.5, bounty: 30, leak: 2, splits: { type: 'broodling', n: 3 }, threat: 3.8 },
   broodling: { name: 'Broodling', armor: 'light', hp: 85, speed: 3.6, bounty: 6, leak: 1, threat: 0.8 },
   // --- Act II bosses
