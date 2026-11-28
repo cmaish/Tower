@@ -959,9 +959,9 @@ function brood(mat, sc = 1) {
         for (const [z, y] of [[0.26, 0.2], [0.0, 0.2], [-0.28, 0.25], [-0.5, 0.19]]) m.cone(0.03, 0.12, { ...BONE, p: [0, HY + y, z], r3: [-0.4, 0, 0], seg: 4 });
         // glowing Viridium sacs along the flanks
         m.sym((s) => {
-          m.sphere(0.085, { ...VIR, e: 1.9, p: [s * 0.24, HY + 0.12, -0.22], seg: 8, segV: 5 });
-          m.sphere(0.07, { ...VIR, e: 1.9, p: [s * 0.19, HY + 0.11, -0.47], seg: 8, segV: 5 });
-          m.sphere(0.05, { ...VIR, e: 1.9, p: [s * 0.15, HY + 0.17, 0.12], seg: 6, segV: 4 });
+          m.sphere(0.085, { ...VIR, e: 1.4, p: [s * 0.24, HY + 0.12, -0.22], seg: 8, segV: 5 });
+          m.sphere(0.07, { ...VIR, e: 1.4, p: [s * 0.19, HY + 0.11, -0.47], seg: 8, segV: 5 });
+          m.sphere(0.05, { ...VIR, e: 1.4, p: [s * 0.15, HY + 0.17, 0.12], seg: 6, segV: 4 });
         });
       }),
       mat
@@ -1319,11 +1319,11 @@ function matriarch(mat) {
   sacs.add(
     mesh(
       geo('matriarch-sacs', (m) => {
-        const S = (x, y, z, r, e = 1.8) => m.sphere(r, { ...VIR, e, p: [x, y - (Y + 0.12), z + 0.95], seg: 10, segV: 7 });
-        for (const z of [-0.35, -0.85, -1.35]) S(0, 1.55, z, 0.25, 2.1);
+        const S = (x, y, z, r, e) => m.sphere(r, { ...VIR, e, p: [x, y - (Y + 0.12), z + 0.95], seg: 10, segV: 7 });
+        for (const z of [-0.3, -0.85, -1.4]) S(0, 1.56, z, 0.23, 1.4);
         m.sym((s) => {
-          for (const z of [-0.12, -0.58, -1.04, -1.5]) S(s * 0.45, 1.49, z, 0.17);
-          for (const z of [-0.4, -1.0]) S(s * 0.8, 1.38, z, 0.13, 1.6);
+          for (const z of [-0.12, -0.62, -1.12]) S(s * 0.52, 1.47, z, 0.15, 1.1);
+          for (const z of [-0.36, -0.88]) m.cone(0.045, 0.26, { ...BONE, p: [s * 0.3, 1.6 - (Y + 0.12), z + 0.95], r3: [-0.3, 0, -s * 0.5], seg: 5 });
         });
       }),
       mat,
@@ -1373,7 +1373,7 @@ function herald(mat) {
         m.box(2.6, 0.06, 0.55, { ...RED, p: [0, 1.48, 2.15] });
         m.sym((s) => {
           m.box(0.1, 0.1, 3.5, { ...RED, p: [s * 1.12, 2.07, -0.12] });
-          for (let i = 0; i < 6; i++) m.box(0.04, 0.22, 0.14, { ...VIR, e: 2.2, p: [s * 1.165, 1.74, -1.6 + i * 0.36], bevel: 0 });
+          for (let i = 0; i < 6; i++) m.box(0.04, 0.22, 0.14, { ...VIR, e: 1.4, p: [s * 1.165, 1.74, -1.6 + i * 0.36], bevel: 0 });
           m.box(0.16, 0.06, 0.06, { ...LIGHT, bevel: 0, p: [s * 0.9, 1.25, 2.6] });
           // rear exhaust stacks
           m.cyl(0.16, 0.19, 0.95, { ...GUN, p: [s * 0.95, 1.95, -2.25], seg: 10 });
@@ -1382,8 +1382,8 @@ function herald(mat) {
           // Viridium conduits feeding the reactor
           for (const dz of [-0.4, 0.4]) {
             const a = [s * 1.28, 1.48, RZ + dz], b = [s * 1.28, 2.15, RZ + dz], c = [s * 0.92, 2.42, RZ + dz * 0.8];
-            rod(m, a, b, 0.065, { ...VIR, e: 2.4 });
-            rod(m, b, c, 0.065, { ...VIR, e: 2.4 });
+            rod(m, a, b, 0.065, { ...VIR, e: 1.7 });
+            rod(m, b, c, 0.065, { ...VIR, e: 1.7 });
             m.sphere(0.09, { ...DSTEEL, p: b, seg: 8, segV: 6 });
           }
         });
@@ -1406,7 +1406,7 @@ function herald(mat) {
           strut(m, P1, P2, 0.16, H2, 0.2);
           m.sphere(0.15, { ...RED, p: P1, seg: 10, segV: 8 });
           m.box(0.06, 0.06, 0.06, { ...LIGHT, bevel: 0, p: [cx * 0.92, 3.45, RZ + cz * 0.92] });
-          rod(m, lerp3(P0, P1, 0.1), lerp3(P0, P1, 0.9), 0.035, { ...VIR, e: 2.2 });
+          rod(m, lerp3(P0, P1, 0.1), lerp3(P0, P1, 0.9), 0.035, { ...VIR, e: 1.6 });
           m.cone(0.05, 0.3, { ...BONE, p: [cx * 0.5, 4.3, RZ + cz * 0.5], r3: [-cz * 0.6, 0, cx * 0.6], seg: 5 });
         }
         // crown + spire tip
@@ -1513,7 +1513,7 @@ function herald(mat) {
         geo('herald-barrel', (m) => {
           m.cyl(0.2, 0.2, 0.6, { ...DSTEEL, p: [0, 0, 0.5], r3: [Math.PI / 2, 0, 0], seg: 12 });
           m.cyl(0.13, 0.155, 1.9, { c: C.gunmetal, m: 0.8, ro: 0.4, p: [0, 0, 1.6], r3: [Math.PI / 2, 0, 0], seg: 12 });
-          for (const z of [1.0, 1.35, 1.7]) m.torus(0.17, 0.035, { ...VIR, e: 2.6, p: [0, 0, z], seg: 14, segT: 5 });
+          for (const z of [1.0, 1.35, 1.7]) m.torus(0.17, 0.035, { ...VIR, e: 2.0, p: [0, 0, z], seg: 14, segT: 5 });
           m.cyl(0.19, 0.19, 0.3, { ...DSTEEL, p: [0, 0, 2.52], r3: [Math.PI / 2, 0, 0], seg: 12 });
           m.cyl(0.1, 0.1, 0.02, { ...BLACK, p: [0, 0, 2.68], r3: [Math.PI / 2, 0, 0], seg: 10 });
         }),
