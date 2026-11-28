@@ -4,7 +4,7 @@ import { BUILDINGS, RANKS, totalCost, REPAIR_COST, REPAIR_RATE, WARHEADS } from 
 import { buildTowerModel } from '../models/towers.js';
 import { STRUCTURE_BUILDERS } from '../models/structures.js';
 import { createModelMaterial } from '../core/materials.js';
-import { TILE } from '../world/level.js';
+import { TILE, T } from '../world/level.js';
 import { angleDiff, approachAngle, clamp, damp, rand } from '../core/util.js';
 import { RAILGUN_DELAY } from '../audio/audio.js';
 import { OVERDRIVE } from './tech.js';
@@ -164,6 +164,17 @@ export class Building {
       this.rig = STRUCTURE_BUILDERS[t](tier, this.mat);
     }
     this.rig.root.position.copy(this.pos);
+    // shoreline structures (the tidal turbine reaches out along +Z) turn to face the most open water
+    if (this.def.nearWater) {
+      const L = g.level;
+      let best = [0, 1], bs = -1;
+      for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        let sc = dx && dz ? -0.5 : 0;
+        for (let k = 1; k <= 2; k++) if (L.getType(this.i + dx * k, this.j + dz * k) === T.WATER) sc += k === 1 ? 2 : 1;
+        if (sc > bs) { bs = sc; best = [dx, dz]; }
+      }
+      this.rig.root.rotation.y = Math.atan2(best[0], best[1]);
+    }
     this.rig.root.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = true;

@@ -225,6 +225,18 @@ export class Weapons {
     this.audio.play('tesla_zap', { x: b.pos.x, z: b.pos.z });
   }
 
+  /**
+   * Shorten a piercing beam where it meets the ground or the sea beyond its target. It never stops short of
+   * the target: a ship sits below the bank behind it, so clipping at the bank's height would miss the ship.
+   */
+  clipBeam(start, end, aim) {
+    const gy = Math.max(this.game.level.terrainHeight(end.x, end.z), WATER_LEVEL);
+    if (end.y >= gy) return end;
+    const len = Math.max(1e-3, start.distanceTo(end));
+    const tt = (start.y - gy) / Math.max(1e-3, start.y - end.y);
+    return end.lerpVectors(start, end.clone(), clamp(tt, Math.min(1, start.distanceTo(aim) / len), 1));
+  }
+
   fireLance(b, t) {
     const g = this.game;
     const start = b.rig.muzzles[0].getWorldPosition(new THREE.Vector3());
@@ -234,12 +246,7 @@ export class Weapons {
     const flat = Math.hypot(dir.x, dir.z);
     const len = Math.min(b.range * 1.05 / Math.max(flat, 0.3), start.distanceTo(aim) + 4);
     const end = start.clone().addScaledVector(dir, len);
-    const gy = g.level.terrainHeight(end.x, end.z);
-    if (end.y < gy) {
-      // clip to ground
-      const tt = (start.y - gy) / Math.max(1e-3, start.y - end.y);
-      end.copy(start).lerp(end, clamp(tt, 0, 1));
-    }
+    this.clipBeam(start, end, aim);
     const col = new THREE.Color(6, 2.6, 0.7);
     this.fx.beam(start, end, col, 0.32, 0.45);
     this.fx.beam(start, end, new THREE.Color(4, 4, 3.5), 0.1, 0.3);
@@ -298,8 +305,7 @@ export class Weapons {
     const flat = Math.hypot(dir.x, dir.z);
     const len = Math.min(b.range * 1.1 / Math.max(flat, 0.3), start.distanceTo(aim) + 8);
     const end = start.clone().addScaledVector(dir, len);
-    const gy = g.level.terrainHeight(end.x, end.z);
-    if (end.y < gy) end.copy(start).lerp(end, clamp((start.y - gy) / Math.max(1e-3, start.y - end.y), 0, 1));
+    this.clipBeam(start, end, aim);
     this.fx.beam(start, end, new THREE.Color(1.2, 2.6, 5), 0.22, 0.35);
     this.fx.beam(start, end, new THREE.Color(3.5, 3.8, 4.2), 0.06, 0.22);
     // corkscrew trail
@@ -499,6 +505,12 @@ export class Weapons {
     this.fx.smokePuff(mz, 0.6, [0.6, 0.62, 0.65, 0.4], 1.2);
     this.audio.play('missile_launch', { x: mz.x, z: mz.z, volume: 0.55 });
     if (b.rig.recoil?.length) b.rig.recoil[k % b.rig.recoil.length].position.z = -0.15;
+    // the torpedo leaves its tube; a fresh one is loaded part-way through the reload
+    const nose = b.rig.torpedoes?.length ? b.rig.torpedoes[k % b.rig.torpedoes.length] : null;
+    if (nose) {
+      nose.visible = false;
+      this.after(Math.min(1.4, 0.6 / Math.max(0.1, st.rof)), () => (nose.visible = true));
+    }
     const dmg = st.dmg * b.dmgMul(t);
     this.lob(mz, entry, 0.32, () => {
       this.fx.splash(entry, 0.45);
