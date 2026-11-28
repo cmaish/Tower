@@ -297,9 +297,9 @@ export const ENEMIES = {
   brood: { name: 'Brood Crawler', armor: 'light', hp: 360, speed: 2.5, bounty: 30, leak: 2, splits: { type: 'broodling', n: 3 }, threat: 3.8 },
   broodling: { name: 'Broodling', armor: 'light', hp: 85, speed: 3.6, bounty: 6, leak: 1, threat: 0.8 },
   // --- Act II bosses
-  colossus: { name: 'Colossus Siege Walker', armor: 'heavy', hp: 21000, speed: 0.8, bounty: 1800, leak: 20, boss: true, weapon: { kind: 'mortar', range: 13, dmg: 55, rof: 0.45 }, threat: 140 },
-  dreadnought: { name: 'Dreadnought Airship', armor: 'air', hp: 14000, speed: 0.9, bounty: 1800, leak: 20, boss: true, air: true, altitude: 8.6, weapon: { kind: 'bomb', range: 4.5, dmg: 80, rof: 0.5 }, threat: 140 },
-  matriarch: { name: 'Brood Matriarch', armor: 'heavy', hp: 19000, speed: 0.85, bounty: 1800, leak: 20, boss: true, spawns: { type: 'broodling', every: 5, n: 3 }, regen: 0.008, threat: 140 },
+  colossus: { name: 'Colossus Siege Walker', armor: 'heavy', hp: 21000, speed: 0.8, bounty: 1800, leak: 15, boss: true, weapon: { kind: 'mortar', range: 13, dmg: 55, rof: 0.45 }, threat: 140 },
+  dreadnought: { name: 'Dreadnought Airship', armor: 'air', hp: 11000, speed: 0.85, bounty: 1800, leak: 15, boss: true, air: true, altitude: 8.6, weapon: { kind: 'bomb', range: 4.5, dmg: 80, rof: 0.5 }, threat: 140 },
+  matriarch: { name: 'Brood Matriarch', armor: 'heavy', hp: 15000, speed: 0.85, bounty: 1800, leak: 15, boss: true, spawns: { type: 'broodling', every: 5, n: 3 }, regen: 0.005, threat: 140 },
   herald: { name: 'The Herald', armor: 'heavy', hp: 38000, speed: 0.62, bounty: 4000, leak: 40, boss: true, shield: { radius: 5.2, hp: 0.35, regen: 10 }, weapon: { kind: 'cannon', range: 9, dmg: 90, rof: 0.55 }, threat: 220 },
 };
 

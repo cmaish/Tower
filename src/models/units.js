@@ -672,9 +672,9 @@ function sapper(mat) {
         const band = (x0, x1, o, r = DR) => m.cyl(r, r, x1 - x0, { seg: 14, ...o, p: [(x0 + x1) / 2, DY, DZ], r3: [0, 0, Math.PI / 2] });
         m.sym((s) => {
           band(s * 0.23, s * 0.27, DSTEEL, DR + 0.015);
-          band(s * 0.15, s * 0.23, { c: C.crimsonBright, m: 0.25, ro: 0.4, e: 0.7 });
+          band(s * 0.15, s * 0.23, { c: C.crimsonBright, m: 0.25, ro: 0.4, e: 1.3 });
           band(s * 0.12, s * 0.15, { ...LIGHT, e: 3.5 }, DR + 0.008);
-          m.cyl(0.1, 0.1, 0.012, { ...LIGHT, p: [s * 0.275, DY, DZ], r3: [0, 0, Math.PI / 2], seg: 10 });
+          m.cyl(0.13, 0.13, 0.012, { ...LIGHT, e: 3.5, p: [s * 0.276, DY, DZ], r3: [0, 0, Math.PI / 2], seg: 10 });
         });
         for (let i = 0; i < 6; i++) band(-0.12 + i * 0.04, -0.08 + i * 0.04, i % 2 ? BLACK : { c: C.hazard, m: 0.1, ro: 0.6 });
         // detonator + whip antenna
@@ -946,7 +946,7 @@ function brood(mat, sc = 1) {
         // head, eyes, mandibles
         m.sphere(0.16, { ...H, p: [0, HY + 0.01, 0.52], s: [1.05, 0.72, 1.1], seg: 10, segV: 6 });
         m.sym((s) => {
-          m.sphere(0.035, { ...VIR, e: 3.5, p: [s * 0.075, HY + 0.07, 0.65], seg: 6, segV: 4 });
+          m.sphere(0.035, { ...VIR, e: 2.4, p: [s * 0.075, HY + 0.07, 0.65], seg: 6, segV: 4 });
           rod(m, [s * 0.06, HY - 0.04, 0.62], [s * 0.1, HY - 0.06, 0.74], 0.03, BONE, 0.022);
           rod(m, [s * 0.1, HY - 0.06, 0.74], [s * 0.03, HY - 0.07, 0.84], 0.022, BONE, 0.008);
         });
@@ -959,9 +959,9 @@ function brood(mat, sc = 1) {
         for (const [z, y] of [[0.26, 0.2], [0.0, 0.2], [-0.28, 0.25], [-0.5, 0.19]]) m.cone(0.03, 0.12, { ...BONE, p: [0, HY + y, z], r3: [-0.4, 0, 0], seg: 4 });
         // glowing Viridium sacs along the flanks
         m.sym((s) => {
-          m.sphere(0.085, { ...VIR, p: [s * 0.24, HY + 0.12, -0.22], seg: 8, segV: 5 });
-          m.sphere(0.07, { ...VIR, p: [s * 0.19, HY + 0.11, -0.47], seg: 8, segV: 5 });
-          m.sphere(0.05, { ...VIR, p: [s * 0.15, HY + 0.17, 0.12], seg: 6, segV: 4 });
+          m.sphere(0.085, { ...VIR, e: 1.9, p: [s * 0.24, HY + 0.12, -0.22], seg: 8, segV: 5 });
+          m.sphere(0.07, { ...VIR, e: 1.9, p: [s * 0.19, HY + 0.11, -0.47], seg: 8, segV: 5 });
+          m.sphere(0.05, { ...VIR, e: 1.9, p: [s * 0.15, HY + 0.17, 0.12], seg: 6, segV: 4 });
         });
       }),
       mat
@@ -1098,25 +1098,25 @@ function colossus(mat) {
       geo('col-mantlet', (m) => {
         m.box(1.05, 0.56, 0.5, { ...H2, p: [0, 0, 0.12] });
         m.box(1.08, 0.08, 0.32, { ...RED, p: [0, 0.29, 0.12] });
-        m.sym((s) => m.cyl(0.21, 0.21, 0.12, { ...DSTEEL, p: [s * 0.3, 0, 0.4], r3: [Math.PI / 2, 0, 0], seg: 12 }));
+        m.sym((s) => m.cyl(0.25, 0.25, 0.12, { ...DSTEEL, p: [s * 0.31, 0, 0.4], r3: [Math.PI / 2, 0, 0], seg: 12 }));
       }),
       mat
     )
   );
   const muzzles = [], recoil = [];
-  for (const x of [-0.3, 0.3]) {
+  for (const x of [-0.31, 0.31]) {
     const g = new THREE.Group();
     g.position.x = x;
     pitch.add(g);
     g.add(
       mesh(
         geo('col-barrel', (m) => {
-          m.cyl(0.17, 0.17, 0.6, { ...DSTEEL, p: [0, 0, 0.62], r3: [Math.PI / 2, 0, 0], seg: 12 });
-          m.cyl(0.1, 0.13, 2.0, { c: C.gunmetal, m: 0.8, ro: 0.4, p: [0, 0, 1.6], r3: [Math.PI / 2, 0, 0], seg: 12 });
-          for (const z of [1.1, 1.5, 1.9]) m.cyl(0.135, 0.135, 0.07, { ...DSTEEL, p: [0, 0, z], r3: [Math.PI / 2, 0, 0], seg: 12 });
-          m.box(0.3, 0.24, 0.36, { ...DSTEEL, p: [0, 0, 2.66], bevel: 0.03 });
-          m.sym((s) => m.box(0.02, 0.17, 0.07, { ...BLACK, p: [s * 0.152, 0, 2.62], bevel: 0 }));
-          m.box(0.31, 0.03, 0.12, { ...RED, p: [0, 0.125, 2.56], bevel: 0 });
+          m.cyl(0.21, 0.21, 0.6, { ...DSTEEL, p: [0, 0, 0.62], r3: [Math.PI / 2, 0, 0], seg: 12 });
+          m.cyl(0.13, 0.16, 2.0, { c: C.gunmetal, m: 0.8, ro: 0.4, p: [0, 0, 1.6], r3: [Math.PI / 2, 0, 0], seg: 12 });
+          for (const z of [1.1, 1.5, 1.9]) m.cyl(0.17, 0.17, 0.07, { ...DSTEEL, p: [0, 0, z], r3: [Math.PI / 2, 0, 0], seg: 12 });
+          m.box(0.36, 0.28, 0.38, { ...DSTEEL, p: [0, 0, 2.66], bevel: 0.03 });
+          m.sym((s) => m.box(0.02, 0.2, 0.08, { ...BLACK, p: [s * 0.182, 0, 2.62], bevel: 0 }));
+          m.box(0.37, 0.03, 0.12, { ...RED, p: [0, 0.145, 2.56], bevel: 0 });
         }),
         mat
       )
@@ -1256,9 +1256,9 @@ function dreadnought(mat) {
 function matriarchLeg(m, s) {
   const o = [0, 0, 0], knee = [s * 0.85, 0.62, 0], foot = [s * 1.6, -1.0, 0];
   m.sphere(0.17, { ...H, seg: 10, segV: 8 });
-  rod(m, o, knee, 0.15, { ...RED, seg: 8 }, 0.11);
-  m.sphere(0.12, { ...BONE, p: knee, seg: 10, segV: 8 });
-  rod(m, knee, foot, 0.1, { ...H, seg: 8 }, 0.035);
+  rod(m, o, knee, 0.19, { ...RED, seg: 8 }, 0.14);
+  m.sphere(0.15, { ...BONE, p: knee, seg: 10, segV: 8 });
+  rod(m, knee, foot, 0.13, { ...H, seg: 8 }, 0.045);
   for (const t of [0.35, 0.7]) {
     const p = lerp3(o, knee, t);
     m.cone(0.045, 0.24, { ...BONE, p: [p[0] - s * 0.04, p[1] + 0.16, p[2]], r3: [0, 0, s * 0.5], seg: 5 });
@@ -1282,7 +1282,7 @@ function matriarch(mat) {
         m.sphere(0.5, { ...H, p: [0, Y - 0.05, 1.72], s: [1.05, 0.7, 1.0], seg: 16, segV: 10 });
         m.sphere(0.42, { ...RED, p: [0, Y + 0.1, 1.6], s: [1.12, 0.55, 1.0], seg: 14, segV: 10 });
         m.sym((s) => {
-          for (const [x, y, z, r] of [[0.16, 0.12, 2.12, 0.065], [0.3, 0.06, 2.0, 0.055], [0.1, 0.24, 2.02, 0.05]]) m.sphere(r, { ...VIR, e: 3.5, p: [s * x, Y + y, z], seg: 8, segV: 6 });
+          for (const [x, y, z, r] of [[0.16, 0.12, 2.12, 0.065], [0.3, 0.06, 2.0, 0.055], [0.1, 0.24, 2.02, 0.05]]) m.sphere(r, { ...VIR, e: 2.4, p: [s * x, Y + y, z], seg: 8, segV: 6 });
           const a = [s * 0.22, Y - 0.18, 2.05], b = [s * 0.52, Y - 0.22, 2.45], c = [s * 0.44, Y - 0.25, 2.85], d = [s * 0.14, Y - 0.27, 3.02];
           rod(m, a, b, 0.11, BONE, 0.09);
           m.sphere(0.09, { ...BONE, p: b, seg: 8, segV: 6 });
@@ -1319,11 +1319,11 @@ function matriarch(mat) {
   sacs.add(
     mesh(
       geo('matriarch-sacs', (m) => {
-        const S = (x, y, z, r, e = 2.8) => m.sphere(r, { ...VIR, e, p: [x, y - (Y + 0.12), z + 0.95], seg: 10, segV: 7 });
-        for (const z of [-0.35, -0.85, -1.35]) S(0, 1.55, z, 0.25, 3.2);
+        const S = (x, y, z, r, e = 1.8) => m.sphere(r, { ...VIR, e, p: [x, y - (Y + 0.12), z + 0.95], seg: 10, segV: 7 });
+        for (const z of [-0.35, -0.85, -1.35]) S(0, 1.55, z, 0.25, 2.1);
         m.sym((s) => {
           for (const z of [-0.12, -0.58, -1.04, -1.5]) S(s * 0.45, 1.49, z, 0.17);
-          for (const z of [-0.4, -1.0]) S(s * 0.8, 1.38, z, 0.13, 2.4);
+          for (const z of [-0.4, -1.0]) S(s * 0.8, 1.38, z, 0.13, 1.6);
         });
       }),
       mat,
@@ -1426,7 +1426,7 @@ function herald(mat) {
   core.add(
     mesh(
       geo('herald-core', (m) => {
-        const G = { c: C.viridium, m: 0, ro: 0.2, e: 3.6 };
+        const G = { c: C.viridium, m: 0, ro: 0.2, e: 2.8 };
         m.cone(0.42, 0.85, { ...G, p: [0, 0.425, 0], seg: 6 });
         m.cone(0.42, 0.55, { ...G, p: [0, -0.275, 0], r3: [Math.PI, 0, 0], seg: 6 });
         for (let i = 0; i < 3; i++) {
@@ -1447,7 +1447,7 @@ function herald(mat) {
       geo('herald-rings', (m) => {
         const ring = (r, tilt, roll, nodes) => {
           m.torus(r, 0.055, { ...DSTEEL, r3: [Math.PI / 2 + tilt, 0, roll], seg: 48, segT: 6 });
-          m.torus(r - 0.07, 0.025, { ...VIR, e: 2.4, r3: [Math.PI / 2 + tilt, 0, roll], seg: 48, segT: 4 });
+          m.torus(r - 0.07, 0.025, { ...VIR, e: 2.0, r3: [Math.PI / 2 + tilt, 0, roll], seg: 48, segT: 4 });
           const e = new THREE.Euler(Math.PI / 2 + tilt, 0, roll);
           for (let i = 0; i < nodes; i++) {
             const t = (i / nodes) * Math.PI * 2;
