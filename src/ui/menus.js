@@ -1,5 +1,5 @@
 // Title, mission select/briefing, settings, pause, help and results screens.
-import { MAPS, THEMES } from '../world/maps.js';
+import { MAPS, THEMES, ACTS } from '../world/maps.js';
 import { DIFFICULTY, BUILDINGS, ENEMIES } from '../game/defs.js';
 import { ICON } from './hud.js';
 import { touchUI, fullscreenSupported } from '../core/util.js';
@@ -106,6 +106,8 @@ export class Menus {
           <div class="br-op"></div>
           <div class="br-name"></div>
           <div class="br-meta"></div>
+          <div class="br-rules"></div>
+          <div class="br-from"></div>
           <div class="br-text"></div>
           <div class="br-intel"></div>
           <div class="br-diff"></div>
@@ -121,11 +123,13 @@ export class Menus {
     const render = () => {
       list.innerHTML = '';
       MAPS.forEach((m, i) => {
+        const act = ACTS.find((a) => a.from === i + 1);
+        if (act) list.appendChild(h(`<div class="ms-act">${act.title}</div>`));
         const p = prog[m.id];
         const locked = i > 0 && !prog[MAPS[i - 1].id]?.won && !this.app.settings.unlockAll;
         const stars = p?.stars || 0;
         const card = h(`<button class="ms-card ${m === sel ? 'on' : ''} ${locked ? 'locked' : ''} th-${m.theme}">
-          <div class="mc-num">0${i + 1}</div>
+          <div class="mc-num">${String(i + 1).padStart(2, '0')}</div>
           <div class="mc-info"><div class="mc-op">${m.op}</div><div class="mc-name">${m.name}</div><div class="mc-sub">${THEMES[m.theme].name} · ${m.waves} waves</div></div>
           <div class="mc-stars">${[0, 1, 2].map((k) => `<i class="${k < stars ? 'on' : ''}">★</i>`).join('')}</div>
           ${locked ? '<div class="mc-lock">LOCKED</div>' : ''}
@@ -146,12 +150,16 @@ export class Menus {
     const brief = () => {
       el.querySelector('.br-op').textContent = sel.op;
       el.querySelector('.br-name').textContent = sel.name.toUpperCase();
-      el.querySelector('.br-meta').innerHTML = `<span>${THEMES[sel.theme].name}</span><span>${sel.waves} WAVES</span><span>$${sel.startCredits} START</span><span>THREAT ${'▮'.repeat(sel.difficulty)}${'▯'.repeat(3 - sel.difficulty)}</span>`;
-      const intel = new Set();
-      if (sel.waves >= 25) intel.add('gunship');
-      if (sel.waves >= 30) intel.add('phantom');
-      intel.add('behemoth');
-      el.querySelector('.br-intel').innerHTML = `<span>INTEL:</span> ${['conscript', 'tank', ...intel].map((t) => `<img src="${this.app.cameos['e_' + t]}" title="${ENEMIES[t].name}">`).join('')}${THEMES[sel.theme].storms ? '<em>⚡ ELECTRICAL STORMS</em>' : ''}`;
+      const threat = Math.max(1, Math.min(5, sel.difficulty));
+      el.querySelector('.br-meta').innerHTML = `<span>${THEMES[sel.theme].name}</span><span>${sel.waves} WAVES</span><span>$${sel.startCredits} START</span><span>THREAT ${'▮'.repeat(threat)}${'▯'.repeat(5 - threat)}</span>`;
+      const notes = sel.rules?.notes || [];
+      const rulesEl = el.querySelector('.br-rules');
+      rulesEl.innerHTML = notes.map(([kind, text]) => `<span class="br-rule ${kind}">${kind === 'minus' ? '✕' : kind === 'plus' ? '+' : 'ℹ'} ${text}</span>`).join('');
+      rulesEl.style.display = notes.length ? '' : 'none';
+      el.querySelector('.br-from').innerHTML = sel.speaker ? `FROM: <b>${sel.speaker}</b>` : '';
+      const intel = sel.intel || ['conscript', 'tank', 'behemoth'];
+      const fresh = new Set(sel.newUnits || []);
+      el.querySelector('.br-intel').innerHTML = `<span>INTEL:</span> ${intel.map((t) => `<img src="${this.app.cameos['e_' + t]}" title="${ENEMIES[t].name}${fresh.has(t) ? ' (new)' : ''}" class="${fresh.has(t) ? 'new' : ''}">`).join('')}${fresh.size ? `<em>NEW: ${[...fresh].map((t) => ENEMIES[t].name).join(', ')}</em>` : ''}${THEMES[sel.theme].storms ? '<em>⚡ ELECTRICAL STORMS</em>' : ''}`;
       const txt = el.querySelector('.br-text');
       clearInterval(this.typeT);
       const full = sel.briefing;
@@ -265,7 +273,8 @@ export class Menus {
         <section><h3>TOWERS</h3><div class="help-towers">${['vulcan', 'cannon', 'sam', 'flame', 'howitzer', 'arc', 'lance'].map((t) => `<div><img src="${this.app.cameos[t]}"><b>${BUILDINGS[t].name}</b><span>${BUILDINGS[t].strong}</span></div>`).join('')}</div></section>
         <section><h3>SPECIALISATION</h3><p>Every defence upgrades twice. At the final level you <b>choose a specialisation</b>: Vulcan → Quad Mount or <b>Flak Battery</b>, Bulwark → Twin Heavy or <b>Railgun</b>, Hydra → Twin Pods or <b>Swarm Battery</b>, Inferno → Twin Nozzles or <b>Napalm Mortar</b>, Thumper → Twin Battery or <b>Cluster Shells</b>, Arc Coil → Storm Emitter or <b>EMP Coil</b>, Lance → Twin Lens or <b>Prism Splitter</b>.</p></section>
         <section><h3>VETERANCY</h3><p>Towers earn ranks through kills: <b>Veteran</b> (+15% damage) and <b>Elite</b> (+30% damage, self-repair). Set each tower's targeting priority in its panel.</p></section>
-        <section><h3>KNOW YOUR ENEMY</h3><p><b>Menders</b> repair nearby units. <b>Aegis projectors</b> shield everything in their bubble until it bursts (fire ignores shields). <b>Mortar crawlers</b> stop to shell your towers from long range. Cloaked tanks appear only near your structures.</p></section>
+        <section><h3>KNOW YOUR ENEMY</h3><p><b>Menders</b> repair nearby units. <b>Aegis projectors</b> shield everything in their bubble until it bursts (fire ignores shields). <b>Mortar crawlers</b> stop to shell your towers from long range. Cloaked tanks appear only near your structures. In Act II: <b>Choir Jammers</b> slow nearby towers, <b>Viper Sappers</b> explode against your defences, <b>Mole Borers</b> tunnel out of reach, <b>Locust Carriers</b> launch drones and <b>Brood Crawlers</b> split into Broodlings.</p></section>
+        <section><h3>RESEARCH &amp; OVERDRIVE</h3><p>The <b>TECH</b> tab sells research that lasts for the current operation: tougher plating, longer range, faster loaders and more. Later operations offer more projects. From Operation Static Veil onward, a specialised tower can take a fourth upgrade, the <b>Mk IV Overdrive</b> (+30% damage, +15% fire rate, +10% range).</p></section>
         <section><h3>SUPPORT POWERS</h3><p><b>Airstrike</b> carpet-bombs a line. <b>Armoured Support</b> drops three Guardian tanks onto a road to push back the attack. Build an <b>Orbital Uplink</b> to unlock the <b>Orbital Strike</b>.</p></section>
         <section><h3>CONTROLS</h3><p>${controls}</p></section>
       </div>
@@ -315,9 +324,10 @@ export class Menus {
     const idx = MAPS.findIndex((m) => m.id === game.def.id);
     const nextMap = MAPS[idx + 1];
     const el = h(`<div class="modal results ${result.win ? 'win' : 'lose'}"><div class="panel dlg">
-      <div class="res-banner">${result.win ? 'SECTOR SECURED' : 'PERIMETER FALLEN'}</div>
+      <div class="res-banner">${result.win ? (game.def.finale ? 'THE FRONT IS QUIET' : 'SECTOR SECURED') : 'PERIMETER FALLEN'}</div>
       <div class="res-sub">${game.def.op} · ${game.def.name} · ${DIFFICULTY[game.diffKey].label.toUpperCase()}</div>
       ${result.win ? `<div class="res-stars">${[0, 1, 2].map((k) => `<i class="${k < result.stars ? 'on' : ''}" style="animation-delay:${0.3 + k * 0.25}s">★</i>`).join('')}</div>` : ''}
+      ${result.win && game.def.debrief ? `<div class="res-debrief">${game.def.debrief}</div>` : ''}
       <div class="res-stats">
         <div><span>WAVES SURVIVED</span><b>${result.win ? game.waveIdx : Math.max(0, game.waveIdx - 1)} / ${game.totalWaves}</b></div>
         <div><span>ENEMIES DESTROYED</span><b>${s.kills}</b></div>

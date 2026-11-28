@@ -45,7 +45,12 @@ export class Enemy {
     this.revealT = 0;
     this.bounty = Math.round(d.bounty * (opts.bountyMul || 1));
     this.elite = !!opts.elite;
-    this.altitude = this.air ? (type === 'hornet' ? 5.2 : 6.4) + rand(-0.4, 0.4) : 0;
+    this.altitude = this.air ? (d.altitude ?? (type === 'hornet' ? 5.2 : 6.4)) + rand(-0.4, 0.4) * (this.boss ? 0 : 1) : 0;
+    this.submerged = false;
+    this.sink = 0;
+    if (d.burrow) this.burrowT = d.burrow.up * rand(0.4, 1);
+    if (d.spawns) this.spawnT = d.spawns.every * rand(0.5, 1);
+    this.lastHitT = 0;
     this.radius = this.infantry ? 0.35 : 0.9;
     if (!this.infantry) {
       this.rig = buildUnitModel(type);
@@ -70,7 +75,11 @@ export class Enemy {
       game.scene.add(this.bubble);
     }
     if (d.heal) this.healT = rand(0, 0.5);
-    const loopName = { buggy: 'engine_light', skimmer: 'engine_light', apc: 'engine_light', mender: 'engine_light', tank: 'tracks', juggernaut: 'tracks', aegis: 'tracks', mortar: 'tracks', behemoth: 'tracks', gunship: 'rotor', hornet: 'drone' }[type];
+    const loopName = {
+      buggy: 'engine_light', skimmer: 'engine_light', apc: 'engine_light', mender: 'engine_light', sapper: 'engine_light',
+      tank: 'tracks', juggernaut: 'tracks', aegis: 'tracks', mortar: 'tracks', behemoth: 'tracks', jammer: 'tracks', burrower: 'tracks', herald: 'tracks', matriarch: 'tracks',
+      gunship: 'rotor', carrier: 'rotor', dreadnought: 'rotor', hornet: 'drone',
+    }[type];
     if (loopName) this.sound = game.audio.loop(loopName, { x: this.pos.x, z: this.pos.z, volume: this.boss ? 1 : 0.55 });
     else if (this.infantry && (game.marchN = (game.marchN || 0) + 1) % 6 === 1) this.sound = game.audio.loop('march', { x: this.pos.x, z: this.pos.z, volume: 0.5 });
     if (d.shield) this.humLoop = game.audio.loop('shield_hum', { x: this.pos.x, z: this.pos.z, volume: 0.5 });
@@ -79,7 +88,54 @@ export class Enemy {
     if (this.rig) this.rig.root.position.copy(this.pos);
   }
 
-  /** Behemoth phases: launches drone squadrons at 66% and 33%, then enrages. */
+  /** Distance along `path` of the point closest to this unit (used to hand children a start point). */
+  nearestDist(path) {
+    let best = 0, bd = Infinity;
+    for (let k = 0; k < path.points.length; k += 2) {
+      const d = Math.hypot(path.points[k].x - this.pos.x, path.points[k].z - this.pos.z);
+      if (d < bd) {
+        bd = d;
+        best = path.dist[k];
+      }
+    }
+    return best;
+  }
+
+  /** Spawn a child unit (drones from carriers, broodlings, escorts) just behind this unit. */
+  spawnChild(type, i = 0) {
+    const g = this.game, child = ENEMIES[type];
+    let dist;
+    if (!!child.air === this.air) dist = this.dist - 0.6 - i * 0.6;
+    else dist = this.nearestDist(child.air ? g.level.airRoutes[this.routeIdx] : g.level.routes[this.routeIdx]) - i * 0.6;
+    return g.spawnEnemy(type, this.routeIdx, { dist: Math.max(0, dist), lane: child.air ? undefined : rand(-0.55, 0.55), noElite: true });
+  }
+
+  launch(type, n) {
+    const g = this.game;
+    for (let i = 0; i < n; i++) this.spawnChild(type, i);
+    const at = this.rig?.bay ? this.rig.bay.getWorldPosition(new THREE.Vector3()) : this.aimPoint.clone();
+    if (ENEMIES[type].air) {
+      g.fx.energyBurst(at, [4, 1.2, 0.5], 1.2);
+      g.audio.play('enemy_rocket', { x: this.pos.x, z: this.pos.z, volume: 0.5 });
+    } else {
+      g.fx.energyBurst(at, [0.8, 3.5, 1.2], 1.4);
+      for (let k = 0; k < 4; k++) g.fx.dust(_v.copy(this.pos).add(_n.set(rand(-1, 1), 0.2, rand(-1, 1))), 1.2);
+      g.audio.play('heal', { x: this.pos.x, z: this.pos.z, volume: 0.6 });
+    }
+  }
+
+  /** Knock out every tower within r for t seconds (Colossus stomp, Herald pulse). */
+  empBlast(r, t, color = [1.5, 2.6, 6]) {
+    const g = this.game;
+    g.fx.shockwave(this.pos, r, [color[0], color[1], color[2], 1], 0.7);
+    g.fx.energyBurst(this.aimPoint, color, 3);
+    g.audio.play('shield_break', { x: this.pos.x, z: this.pos.z, volume: 1 });
+    g.audio.play('power_down', { x: this.pos.x, z: this.pos.z, volume: 0.7 });
+    g.shake(0.45);
+    g.empStructures(this.pos, r, t);
+  }
+
+  /** Boss phases at 66% and 33% health; each boss type reacts differently. */
   bossPhase() {
     const f = this.hp / this.maxHp;
     const phase = f < 0.33 ? 2 : f < 0.66 ? 1 : 0;
@@ -90,22 +146,71 @@ export class Enemy {
     g.fx.shockwave(this.pos, 6, [4, 1.2, 0.6, 1], 0.6);
     g.fx.energyBurst(this.aimPoint, [5, 1.5, 0.6], 2.5);
     g.shake(0.35);
-    g.notify(phase === 1 ? 'The Behemoth is launching drone squadrons!' : 'Behemoth critical: it is overloading its main guns!', 'warn');
-    const n = phase === 1 ? 3 : 4;
-    for (let i = 0; i < n; i++) {
-      const air = g.level.airRoutes[this.routeIdx];
-      // start the drones at the closest point on the air lane
-      let best = 0, bd = Infinity;
-      for (let k = 0; k < air.points.length; k += 2) {
-        const d = Math.hypot(air.points[k].x - this.pos.x, air.points[k].z - this.pos.z);
-        if (d < bd) {
-          bd = d;
-          best = air.dist[k];
+    switch (this.type) {
+      case 'colossus':
+        g.notify(phase === 1 ? 'The Colossus is stomping: its shockwave knocks out nearby towers!' : 'Colossus critical: rapid bombardment!', 'warn');
+        this.empBlast(7, 4);
+        this.stompT = 13;
+        if (phase === 2) this.enraged = true;
+        break;
+      case 'dreadnought':
+        g.notify(phase === 1 ? 'The Dreadnought is launching its drone wing!' : 'Dreadnought critical: it has opened every bomb bay!', 'warn');
+        this.launch('hornet', phase === 1 ? 4 : 6);
+        if (phase === 2) this.enraged = true;
+        break;
+      case 'matriarch':
+        if (phase === 1) {
+          g.notify('The Matriarch has burrowed to heal. Brace for a brood surge!', 'warn');
+          this.setSubmerged(true, 5);
+          this.matriarchDive = true;
+        } else {
+          g.notify('Matriarch enraged: the brood is pouring out!', 'warn');
+          this.enraged = true;
+          this.launch('brood', 2);
         }
+        break;
+      case 'herald':
+        if (phase === 1) {
+          g.notify('The Herald is singing: Choir pulses will knock out towers near it!', 'warn');
+          this.pulseT = 2;
+          this.launch('jammer', 2);
+        } else {
+          g.notify('The Herald is overloading its reactor. Stop it before it reaches the command post!', 'warn');
+          this.enraged = true;
+          this.launch('sapper', 4);
+        }
+        break;
+      default: {
+        g.notify(phase === 1 ? 'The Behemoth is launching drone squadrons!' : 'Behemoth critical: it is overloading its main guns!', 'warn');
+        this.launch('hornet', phase === 1 ? 3 : 4);
+        if (phase === 2) this.enraged = true;
       }
-      g.spawnEnemy('hornet', this.routeIdx, { dist: Math.max(0, best - i * 0.8), noElite: true });
     }
-    if (phase === 2) this.enraged = true;
+  }
+
+  /** Per-frame boss abilities that keep running after a phase change. */
+  updateBoss(dt) {
+    const g = this.game;
+    if (this.stompT !== undefined && this.stunT <= 0) {
+      this.stompT -= dt;
+      if (this.stompT <= 0) {
+        this.stompT = this.enraged ? 9 : 13;
+        this.empBlast(7, this.enraged ? 3 : 4);
+      }
+    }
+    if (this.pulseT !== undefined) {
+      this.pulseT -= dt;
+      if (this.pulseT <= 0) {
+        this.pulseT = this.enraged ? 8 : 11;
+        this.empBlast(8, 3, [1, 4, 1.6]);
+      }
+    }
+    // the Matriarch knits itself back together when left alone
+    if (this.def.regen && this.hp < this.maxHp && (this.submerged || g.time - this.lastHitT > 3)) {
+      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * this.def.regen * dt * (this.submerged ? 2.5 : 1));
+    }
+    if (this.type === 'herald' && this.enraged) this.speedBoost = 1.6;
+    if (this.type === 'matriarch' && this.enraged) this.speedBoost = 1.25;
   }
 
   get shieldUp() {
@@ -134,7 +239,7 @@ export class Enemy {
     return this.path.length - this.dist;
   }
   get targetable() {
-    return this.alive && (!this.cloaked || this.revealT > 0);
+    return this.alive && (!this.cloaked || this.revealT > 0) && !this.submerged;
   }
   get aimPoint() {
     return _w.set(this.pos.x, this.pos.y + (this.infantry ? 0.45 : this.rig ? this.rig.height * 0.5 : 0.5), this.pos.z);
@@ -171,7 +276,8 @@ export class Enemy {
   }
 
   damage(amount, warhead, source) {
-    if (!this.alive) return 0;
+    if (!this.alive || this.submerged) return 0;
+    this.lastHitT = this.game.time;
     const pr = this.protector;
     if (pr && pr.shieldUp && warhead !== 'fire' && warhead !== 'orbital') {
       pr.absorb(amount);
@@ -245,6 +351,27 @@ export class Enemy {
         g.spawnEnemy('conscript', this.routeIdx, { dist: Math.max(0, this.dist - 0.4 - i * 0.35), lane: rand(-0.6, 0.6), hpMul: g.waveHpMul * 0.8, noElite: true });
       }
     }
+    // brood crawlers burst into broodlings; the Matriarch's death releases a last wave
+    const sp = this.def.splits || (this.type === 'matriarch' ? { type: 'brood', n: 4 } : null);
+    if (sp && !this.selfDestruct) {
+      for (let i = 0; i < sp.n; i++) this.spawnChild(sp.type, i - 1);
+      fx.energyBurst(this.aimPoint, [0.8, 3.5, 1.2], 1.2);
+    }
+  }
+
+  /** Viper sappers ram a structure and blow up, damaging everything around them. */
+  detonate() {
+    const g = this.game, s = this.def.sapper;
+    this.selfDestruct = true;
+    this.bounty = 0;
+    const at = _p.copy(this.pos).setY(this.pos.y + 0.5);
+    g.fx.explosion(at, 1.5, { normal: g.level.terrainNormal(this.pos.x, this.pos.z) });
+    g.fx.shockwave(this.pos, s.radius, [4, 1.6, 0.6, 1], 0.4);
+    g.audio.play('explosion_large', { x: this.pos.x, z: this.pos.z });
+    g.shakeAt(this.pos, 0.5);
+    g.damageStructures(this.pos, s.radius, s.dmg * g.diff.enemyDmg * (this.elite ? 1.4 : 1));
+    this.hp = 0;
+    this.die('he', null);
   }
 
   update(dt) {
@@ -269,6 +396,32 @@ export class Enemy {
       if (Math.random() < dt * 10 * g.fx.q) g.fx.sparks(_v.copy(this.pos).add(_n.set(rand(-0.5, 0.5), rand(0.3, 1), rand(-0.5, 0.5))), 2, [1.5, 2.6, 6], 3);
     }
     if (this.def.siege && this.sieging) spd = 0;
+    spd *= this.speedBoost || 1;
+    const d = this.def;
+    // Mole Borers alternate between the surface and tunnelling (untargetable, faster)
+    if (d.burrow && this.stunT <= 0) {
+      this.burrowT -= dt;
+      if (this.burrowT <= 0) this.setSubmerged(!this.submerged, this.submerged ? d.burrow.up : d.burrow.down);
+      if (this.submerged) spd *= d.burrow.speedMul;
+    }
+    if (this.matriarchDive) {
+      this.burrowT -= dt;
+      spd *= 0.4;
+      if (this.burrowT <= 0) {
+        this.matriarchDive = false;
+        this.setSubmerged(false, 0);
+        this.launch('brood', 3);
+      }
+    }
+    // carriers launch drones, the Matriarch births broodlings
+    if (d.spawns && this.stunT <= 0 && !this.submerged && this.dist > 3) {
+      this.spawnT -= dt * (this.enraged ? 1.7 : 1);
+      if (this.spawnT <= 0) {
+        this.spawnT = d.spawns.every;
+        this.launch(d.spawns.type, d.spawns.n);
+      }
+    }
+    if (this.boss) this.updateBoss(dt);
     this.dist += spd * dt;
     this.walk += dt * spd * (this.infantry ? 5.2 : 2.5);
     this.place(dt);
@@ -291,7 +444,14 @@ export class Enemy {
       if (want !== this.cloakVisual) this.setCloakVisual(want);
       if (this.cloakMat) this.cloakMat.uniforms.uReveal.value = damp(this.cloakMat.uniforms.uReveal.value, this.revealT > 0 ? 1 : 0, 8, dt);
     }
-    if (this.stunT <= 0) this.updateWeapon(dt);
+    if (d.sapper && this.stunT <= 0) {
+      this.sapT = (this.sapT || 0) - dt;
+      if (this.sapT <= 0) {
+        this.sapT = 0.12;
+        if (g.findStructureTarget(this.pos, d.sapper.trigger)) return this.detonate();
+      }
+    }
+    if (this.stunT <= 0 && !this.submerged) this.updateWeapon(dt);
     if (this.def.heal) this.updateHeal(dt);
     if (this.def.shield) this.updateShield(dt);
     this.updateVisual(dt);
@@ -303,6 +463,16 @@ export class Enemy {
       this.humLoop.setPosition(this.pos.x, this.pos.z);
       this.humLoop.setVolume(this.shieldUp ? 0.5 : 0);
     }
+  }
+
+  setSubmerged(on, timer) {
+    const g = this.game;
+    this.submerged = on;
+    this.burrowT = timer;
+    if (on) this.target = null;
+    for (let k = 0; k < (this.boss ? 10 : 5); k++) g.fx.dust(_v.copy(this.pos).add(_n.set(rand(-1, 1) * this.radius, 0.2, rand(-1, 1) * this.radius)), this.boss ? 2 : 1.2);
+    g.fx.debrisBurst?.(this.pos, this.boss ? 10 : 5);
+    g.audio.play(on ? 'build_place' : 'explosion_small', { x: this.pos.x, z: this.pos.z, volume: 0.6 });
   }
 
   updateHeal(dt) {
@@ -410,6 +580,23 @@ export class Enemy {
     const r = this.rig;
     r.root.position.copy(this.pos);
     r.root.rotation.y = this.yaw;
+    // tunnelling: sink below the terrain and leave a churned dust trail
+    this.sink = damp(this.sink, this.submerged ? r.height + 0.5 : 0, 5, dt);
+    if (this.sink > 0.01) {
+      r.root.position.y -= this.sink;
+      if (this.submerged && Math.random() < dt * (this.boss ? 30 : 14) * g.fx.q) g.fx.dust(_v.copy(this.pos).add(_n.set(rand(-0.5, 0.5) * this.radius, 0.1, rand(-0.5, 0.5) * this.radius)), this.boss ? 1.6 : 0.9, [0.45, 0.38, 0.3, 0.6]);
+    }
+    // rig-specific animation
+    const t = g.time;
+    if (r.dish) r.dish.rotation.y += dt * 1.6;
+    if (r.drill) r.drill.rotation.z += dt * (this.submerged ? 26 : 9);
+    if (r.core) r.core.rotation.y += dt * (this.enraged ? 2.4 : 0.7);
+    if (r.rings) r.rings.rotation.y -= dt * (this.pulseT !== undefined ? 2.2 : 0.9);
+    if (r.sacs) r.sacs.scale.setScalar(1 + Math.sin(t * (this.enraged ? 7 : 3.5)) * 0.06);
+    if (r.crawlLegs) {
+      const k = this.walk * 2.2;
+      for (const L of r.crawlLegs) L.g.rotation.x = Math.sin(k + L.phase) * 0.45 * (this.stunT > 0 ? 0 : 1);
+    }
     if (this.mat) {
       const u = this.mat.userData.uniforms;
       u.uFlash.value = this.flash * 0.3;
@@ -450,7 +637,11 @@ export class Enemy {
       const step = Math.sign(Math.sin(this.walk * 1.6));
       if (step !== this.lastStep) {
         this.lastStep = step;
-        g.audio.play('mech_step', { x: this.pos.x, z: this.pos.z, volume: 0.55 });
+        g.audio.play('mech_step', { x: this.pos.x, z: this.pos.z, volume: this.boss ? 1 : 0.55 });
+        if (this.boss) {
+          g.shakeAt(this.pos, 0.12);
+          for (let k = 0; k < 3; k++) g.fx.dust(_v.copy(this.pos).add(_n.set(rand(-1.2, 1.2), 0.1, rand(-1.2, 1.2))), 1.6);
+        }
       }
       if (Math.abs(s) > 0.98 && Math.random() < 0.3) g.fx.dust(this.pos, 0.6);
     }

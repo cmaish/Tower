@@ -51,7 +51,7 @@ export class Weapons {
   hit(target, base, warhead, src) {
     if (!target || !target.alive) return;
     const eff = WARHEADS[warhead][target.armor] ?? 1;
-    let dmg = base * eff * (src ? src.dmgMul() : 1);
+    let dmg = base * eff * (src ? src.dmgMul(target) : 1);
     const gm = src ? src.stats.groundMul ?? src.def.groundMul : 0;
     if (gm && !target.air) dmg *= gm;
     const dealt = target.damage(dmg, warhead, src);
@@ -529,6 +529,25 @@ export class Weapons {
           for (const f of g.friendlies) if (f.alive && Math.hypot(f.pos.x - to.x, f.pos.z - to.z) < 1.8) f.takeDamage(dmg);
           g.shakeAt(to, 0.25);
         }, { small: false });
+        break;
+      }
+      case 'bomb': {
+        // the Dreadnought drops a stick of bombs on whatever it is crossing
+        const n = e.enraged ? 3 : 2;
+        for (let k = 0; k < n; k++) {
+          const to = target.pos.clone().add(new THREE.Vector3(rand(-1.2, 1.2), 0, rand(-1.2, 1.2)));
+          to.y = g.level.groundHeight(to.x, to.z);
+          const from = e.muzzlePoint(k, new THREE.Vector3());
+          this.after(k * 0.22, () => {
+            this.lob(from, to, 0.9, () => {
+              this.fx.explosion(to, 1.1, { normal: g.level.terrainNormal(to.x, to.z) });
+              this.audio.play('explosion_medium', { x: to.x, z: to.z });
+              g.damageStructures(to, 1.9, dmg);
+              g.shakeAt(to, 0.3);
+            }, { small: false });
+          });
+        }
+        this.audio.play('bomb_whistle', { x: mz.x, z: mz.z, volume: 0.7 });
         break;
       }
       case 'rocket':

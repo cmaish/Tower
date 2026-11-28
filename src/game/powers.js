@@ -41,16 +41,17 @@ export class Powers {
 
   update(dt) {
     const g = this.game;
-    // airstrike charge
-    if (!this.air.ready) {
-      this.air.charge += dt;
+    const rate = g.tech?.has('logistics') ? 1.3 : 1;
+    // airstrike charge (map rules can ground it entirely)
+    if (!this.air.ready && !g.powerLocked('air')) {
+      this.air.charge += dt * rate;
       if (this.air.charge >= this.air.time) {
         this.air.ready = true;
         g.say('airstrike_ready');
       }
     }
-    if (!this.reinf.ready) {
-      this.reinf.charge += dt;
+    if (!this.reinf.ready && !g.powerLocked('reinf')) {
+      this.reinf.charge += dt * rate;
       if (this.reinf.charge >= this.reinf.time) {
         this.reinf.ready = true;
         g.say('reinforce_ready');
@@ -61,7 +62,7 @@ export class Powers {
     if (up) {
       this.orbital.time = up.stats.charge;
       if (!this.orbital.ready && !g.lowPower) {
-        this.orbital.charge += dt;
+        this.orbital.charge += dt * rate;
         if (this.orbital.charge >= this.orbital.time) {
           this.orbital.ready = true;
           g.say('orbital_ready');

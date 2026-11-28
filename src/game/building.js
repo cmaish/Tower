@@ -7,6 +7,7 @@ import { createModelMaterial } from '../core/materials.js';
 import { TILE } from '../world/level.js';
 import { angleDiff, approachAngle, clamp, damp, rand } from '../core/util.js';
 import { RAILGUN_DELAY } from '../audio/audio.js';
+import { OVERDRIVE } from './tech.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Vector3();
 let NEXT_ID = 1;
@@ -29,13 +30,17 @@ export class Building {
     for (let y = j; y < j + this.size; y++) for (let x = i; x < i + this.size; x++) h = Math.min(h, L.tileHeight[L.idx(x, y)]);
     this.pos.y = h;
     this.highGround = L.isHighGround(i, j);
-    this.maxHp = this.def.hp;
+    this.maxHp = Math.round(this.def.hp * this.hpMul);
     this.hp = this.maxHp;
     this.alive = true;
     this.state = 'building';
     this.buildT = 0;
-    this.kills = 0;
-    this.rank = 0;
+    // Veteran Crews research: new towers arrive already ranked up
+    const vet = this.def.cat === 'defense' && game.tech?.has('crews');
+    this.kills = vet ? RANKS[1].kills : 0;
+    this.rank = vet ? 1 : 0;
+    this.empT = 0;
+    this.jammed = false;
     this.damageDealt = 0;
     this.cooldown = 0.3;
     this.scanT = 0;
@@ -73,15 +78,35 @@ export class Building {
   get isDefense() {
     return this.def.cat === 'defense';
   }
+  get hpMul() {
+    return this.game.tech?.has('plating') ? 1.3 : 1;
+  }
+  refreshMaxHp() {
+    const f = this.hp / this.maxHp;
+    this.maxHp = Math.round(this.def.hp * (1 + Math.min(this.tier, 2) * 0.35 + (this.overdriven ? 0.2 : 0)) * this.hpMul);
+    this.hp = this.maxHp * f;
+  }
+  /** Mk IV Overdrive: a fourth level after specialising (from Act II). */
+  get overdriven() {
+    return this.tier >= 3;
+  }
+  /** Fire-rate multiplier from research, Overdrive and jamming. */
+  get rofFactor() {
+    const g = this.game;
+    let f = g.tech?.has('loaders') ? 1.15 : 1;
+    if (this.overdriven) f *= OVERDRIVE.rof;
+    if (this.jammed) f *= g.tech?.has('shielding') ? 0.72 : 0.45;
+    return f;
+  }
   get range() {
     const s = this.stats;
     if (!s.range) return 0;
-    let r = s.range * (this.highGround ? 1.15 : 1);
+    let r = s.range * (this.highGround ? 1.15 : 1) * (this.game.tech?.has('optics') ? 1.1 : 1) * (this.overdriven ? OVERDRIVE.range : 1) * (this.game.rules?.rangeMul || 1);
     if (this.type === 'arc' && this.game.storm > 0.5) r *= 1.25;
     return r;
   }
   get maxTier() {
-    return this.def.specs ? 2 : this.def.tiers.length - 1;
+    return this.def.specs ? (this.game.overdrive ? 3 : 2) : this.def.tiers.length - 1;
   }
   get canUpgrade() {
     return this.tier < this.maxTier && this.state === 'active';
@@ -89,14 +114,24 @@ export class Building {
   get upgradeCost() {
     if (!this.canUpgrade) return 0;
     if (this.choosingSpec) return Math.min(this.def.specs[0].cost, this.def.specs[1].cost);
+    if (this.tier === 2 && this.def.specs) return this.overdriveCost;
     return this.def.tiers[this.tier + 1].cost;
+  }
+  get overdriveCost() {
+    return Math.round((this.specCost(this.spec) * OVERDRIVE.costMul) / 50) * 50;
+  }
+  /** The next plain upgrade ({label, cost}) for the HUD, or null when a spec choice or nothing is next. */
+  get nextUpgrade() {
+    if (!this.canUpgrade || this.choosingSpec) return null;
+    if (this.tier === 2 && this.def.specs) return { label: 'Mk IV Overdrive', cost: this.overdriveCost };
+    return this.def.tiers[this.tier + 1];
   }
   specCost(key) {
     return this.def.specs[key === 'b' ? 1 : 0].cost;
   }
   get sellValue() {
     const fresh = this.game.time - this.placedAt < 8 && this.tier === 0;
-    return Math.floor(this.invested * (fresh ? 1 : 0.6));
+    return Math.floor(this.invested * (fresh ? 1 : this.game.tech?.has('salvage') ? 0.85 : 0.6));
   }
   get powered() {
     return !this.def.needsPower || !this.game.lowPower;
@@ -112,7 +147,7 @@ export class Building {
     else if (m === 'prism') mult = 1 + s.split * s.splitMul * 0.6;
     else if (m === 'napalm') mult = 1 + (s.poolDps * s.poolTime) / s.dmg * 0.4;
     else if (this.rig?.muzzles?.length > 1 && (m === 'cannon' || m === 'howitzer')) mult = this.rig.muzzles.length;
-    return Math.round(s.dmg * s.rof * mult * RANKS[this.rank].dmg * RANKS[this.rank].rof);
+    return Math.round(s.dmg * s.rof * mult * RANKS[this.rank].dmg * RANKS[this.rank].rof * this.rofFactor * (this.overdriven ? OVERDRIVE.dmg : 1));
   }
 
   buildModel() {
@@ -120,7 +155,7 @@ export class Building {
     if (this.rig) {
       g.scene.remove(this.rig.root);
     }
-    const t = this.type, tier = this.tier + 1;
+    const t = this.type, tier = Math.min(this.tier, 2) + 1;
     if (this.isDefense) {
       this.rig = buildTowerModel(t, tier, this.spec);
       this.mat = this.rig.material;
@@ -159,13 +194,14 @@ export class Building {
   }
 
   upgrade(spec) {
+    if (this.tier === 2 && this.def.specs) this.invested += this.overdriveCost;
     this.tier++;
-    if (this.tier >= 2 && this.def.specs) {
+    if (this.tier === 2 && this.def.specs) {
       this.spec = spec === 'b' ? 'b' : 'a';
       this.invested += this.specCost(this.spec);
-    } else this.invested += this.def.tiers[this.tier].cost;
+    } else if (this.tier < 3) this.invested += this.def.tiers[this.tier].cost;
     const ratio = this.hp / this.maxHp;
-    this.maxHp = Math.round(this.def.hp * (1 + this.tier * 0.35));
+    this.maxHp = Math.round(this.def.hp * (1 + Math.min(this.tier, 2) * 0.35 + (this.overdriven ? 0.2 : 0)) * this.hpMul);
     this.hp = Math.max(this.maxHp * ratio, this.maxHp * 0.5);
     this.state = 'building';
     this.buildT = 0.15;
@@ -221,13 +257,28 @@ export class Building {
     // power flicker
     const lowPow = g.lowPower;
     u.uEmissiveBoost.value = lowPow ? (Math.random() < 0.1 ? 0.15 : 0.55) : 1;
-    // self heal (elite) + repair
+    // self heal (elite, nanites) + repair
     const rk = RANKS[this.rank];
-    if (rk.heal && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * rk.heal * dt);
+    const heal = rk.heal + (g.tech?.has('nanites') ? 0.01 : 0);
+    if (heal && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * heal * dt);
+    // knocked offline by an EMP shockwave: sparks, dark lights, no firing
+    if (this.empT > 0) {
+      this.empT -= dt;
+      u.uEmissiveBoost.value = 0.08;
+      u.uRim.value = Math.max(u.uRim.value, 0.5);
+      u.uRimColor.value.setRGB(0.5, 0.9, 2.2);
+      if (Math.random() < dt * 9 * g.fx.q) g.fx.sparks(_v.set(this.pos.x + rand(-0.5, 0.5), this.pos.y + rand(0.4, this.topY), this.pos.z + rand(-0.5, 0.5)), 2, [1.5, 2.6, 6], 3);
+      if (this.isDefense) return;
+    }
+    if (this.jammed && Math.random() < dt * 3 * g.fx.q) g.fx.sparks(_v.set(this.pos.x + rand(-0.4, 0.4), this.pos.y + this.topY * rand(0.5, 1), this.pos.z + rand(-0.4, 0.4)), 1, [4, 0.8, 0.6], 2);
+    if (this.overdriven && !sel && !hov) {
+      u.uRim.value = 0.32 + Math.sin(g.time * 2.5 + this.id) * 0.08;
+      u.uRimColor.value.setRGB(1.5, 1.0, 0.3);
+    }
     if (this.repairing) {
       if (this.hp >= this.maxHp) this.repairing = false;
       else {
-        const costPerSec = this.invested * REPAIR_COST * REPAIR_RATE;
+        const costPerSec = this.invested * REPAIR_COST * REPAIR_RATE * (g.tech?.has('salvage') ? 0.6 : 1);
         const c = costPerSec * dt;
         if (g.credits >= c) {
           g.spend(c, true);
@@ -255,7 +306,7 @@ export class Building {
         this.incomeT += dt * (lowPow ? 0.5 : 1);
         if (this.incomeT >= this.stats.interval) {
           this.incomeT = 0;
-          g.earn(this.stats.income, _v.copy(this.pos).setY(this.pos.y + 2.2), true);
+          g.earn(Math.round(this.stats.income * (g.tech?.has('refining') ? 1.4 : 1) * (g.rules?.incomeMul || 1)), _v.copy(this.pos).setY(this.pos.y + 2.2), true);
           g.fx.p.emit({ additive: true, pos: _v.copy(this.pos).setY(this.pos.y + 1.2), size: 1.2, size1: 2.4, life: 0.5, cell: 0, color: [0.4, 3, 0.8, 1], color1: [0, 0.5, 0.1, 0] });
         }
         return;
@@ -312,7 +363,7 @@ export class Building {
     const rig = this.rig;
     const powered = this.powered;
     const rk = RANKS[this.rank];
-    const rofMul = (g.lowPower ? 0.5 : 1) * rk.rof;
+    const rofMul = (g.lowPower ? 0.5 : 1) * rk.rof * this.rofFactor;
     this.cooldown -= dt * rofMul;
     this.scanT -= dt;
     if (this.scanT <= 0 || !this.targetValid(this.target)) {
@@ -471,12 +522,20 @@ export class Building {
   }
 
   /** Damage dealt by this tower applies veterancy & low-power penalties. */
-  dmgMul() {
-    return RANKS[this.rank].dmg * (this.type === 'arc' && this.game.storm > 0.5 ? 1.3 : 1);
+  dmgMul(e) {
+    const tech = this.game.tech;
+    let m = RANKS[this.rank].dmg * (this.type === 'arc' && this.game.storm > 0.5 ? 1.3 : 1);
+    if (this.overdriven) m *= OVERDRIVE.dmg;
+    if (e && tech) {
+      if (e.armor === 'heavy' && tech.has('penetrators')) m *= 1.25;
+      if (e.armor === 'air' && tech.has('fuzes')) m *= 1.3;
+    }
+    return m;
   }
 
   /** Sell / repair helpers for the HUD. */
   get tierLabel() {
+    if (this.tier >= 3 && this.def.specs) return this.stats.label + ' Mk IV';
     if (this.tier >= 2 && this.def.specs) return this.stats.label;
     return this.tier === 1 ? this.def.tiers[1].label : '';
   }

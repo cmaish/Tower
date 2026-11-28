@@ -164,13 +164,14 @@ export function createWater(level, terrain, detailTex) {
     uWaterLevel: { value: WATER_LEVEL },
     uFrozen: { value: th.frozen ? 1 : 0 },
     uBump: { value: th.waterBump ?? 0.38 },
+    uLava: { value: th.lava ? 1 : 0 },
   };
   const mat = new THREE.MeshStandardMaterial({
     color: th.water,
-    roughness: th.frozen ? 0.28 : th.waterRough ?? 0.05,
+    roughness: th.lava ? 0.75 : th.frozen ? 0.28 : th.waterRough ?? 0.05,
     metalness: 0,
     transparent: true,
-    envMapIntensity: th.frozen ? 0.9 : 1.4,
+    envMapIntensity: th.lava ? 0.3 : th.frozen ? 0.9 : 1.4,
   });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U);
@@ -181,7 +182,7 @@ export function createWater(level, terrain, detailTex) {
       .replace(
         '#include <common>',
         `#include <common>
-        uniform sampler2D tDetail, tHeight; uniform vec4 uHF; uniform float uTime, uWaterLevel, uFrozen, uBump;
+        uniform sampler2D tDetail, tHeight; uniform vec4 uHF; uniform float uTime, uWaterLevel, uFrozen, uBump, uLava;
         uniform vec3 uShallow, uDeep; varying vec3 vWW;
         vec3 wBump(vec3 surfPos, vec3 surfNorm, float h, float scale) {
           vec3 sx = dFdx(surfPos); vec3 sy = dFdy(surfPos);
@@ -207,6 +208,21 @@ export function createWater(level, terrain, detailTex) {
          float foam = (1.0 - smoothstep(0.0, 0.16 + foamN * 0.12, depth)) * (0.5 + 0.5 * sin(uTime * 1.5 + depth * 40.0 + foamN * 6.0));
          float alpha = clamp(0.35 + depth * 0.9, 0.0, 0.93);
          float roughW = 0.0;
+         vec3 lavaE = vec3(0.0);
+         if (uLava > 0.5) {
+           // slow-moving molten rock: a cooling crust over bright seams, crusted at the banks
+           float fl = texture2D(tDetail, p * 0.07 + vec2(uTime * 0.012, uTime * 0.006)).g;
+           float fl2 = texture2D(tDetail, p * 0.16 - vec2(uTime * 0.02, uTime * 0.008)).r;
+           float n = fl * 0.6 + fl2 * 0.4;
+           float crust = max(smoothstep(0.36, 0.58, n), (1.0 - smoothstep(0.0, 0.4, depth)) * 0.85);
+           vec3 hot = mix(vec3(1.0, 0.28, 0.03), vec3(1.0, 0.72, 0.22), 1.0 - smoothstep(0.0, 0.12, abs(n - 0.4)));
+           wc = mix(hot * 0.3, vec3(0.05, 0.035, 0.03), crust);
+           lavaE = hot * (1.0 - crust) * (1.15 + 0.35 * sin(uTime * 1.3 + n * 12.0));
+           alpha = 1.0;
+           foam = 0.0;
+           waveH = crust * 0.6 + n * 0.25;
+           roughW = 0.25 * crust;
+         }
          if (uFrozen > 0.5) {
            float crack = smoothstep(0.86, 0.97, texture2D(tDetail, p * 0.06).b);
            float frost = texture2D(tDetail, p * 0.2).g;
@@ -218,7 +234,7 @@ export function createWater(level, terrain, detailTex) {
            roughW = frost * 0.25;
          }
          float caus = smoothstep(0.55, 0.9, texture2D(tDetail, p * 0.3 + vec2(uTime * 0.03, uTime * 0.02)).a) * (1.0 - smoothstep(0.1, 0.9, depth));
-         wc += uShallow * caus * 0.6 * (1.0 - uFrozen);
+         wc += uShallow * caus * 0.6 * (1.0 - uFrozen) * (1.0 - uLava);
          wc = mix(wc, vec3(0.85, 0.9, 0.9), foam * 0.8);
          diffuseColor.rgb = wc;
          diffuseColor.a = max(alpha, foam);`
@@ -227,13 +243,14 @@ export function createWater(level, terrain, detailTex) {
         '#include <roughnessmap_fragment>',
         `float roughnessFactor = clamp(roughness + foam * 0.6 + roughW, 0.02, 1.0);`
       )
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += lavaE;')
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          normal = wBump(-vViewPosition, normal, waveH, uFrozen > 0.5 ? 0.4 : uBump);`
       );
   };
-  mat.customProgramCacheKey = () => 'water-v1';
+  mat.customProgramCacheKey = () => 'water-v2';
   const w = level.hfNX * level.hfStep, h = level.hfNZ * level.hfStep;
   const geo = new THREE.PlaneGeometry(w, h, 1, 1);
   geo.rotateX(-Math.PI / 2);

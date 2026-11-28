@@ -297,7 +297,7 @@ class App {
     document.body.classList.add('in-game');
     // intro: fly along the enemy approach route to the command centre
     g.introFlyover();
-    this.audio.music.setTheme?.(def.theme);
+    this.audio.music.setTheme?.(g.level.theme.audio || def.theme);
     this.audio.music.play('battle');
     g.startAmbience();
     setTimeout(() => g.say('welcome'), 600);

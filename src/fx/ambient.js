@@ -10,7 +10,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Matrix4
 export class Weather {
   constructor(game) {
     this.game = game;
-    this.kind = { temperate: 'motes', arctic: 'snow', night: 'fireflies', wasteland: 'spores' }[game.level.def.theme] || 'motes';
+    this.kind = game.level.theme.weather || { temperate: 'motes', arctic: 'snow', night: 'fireflies', wasteland: 'spores' }[game.level.def.theme] || 'motes';
     this.acc = 0;
   }
   update(dt) {
@@ -18,7 +18,7 @@ export class Weather {
     const R = cam.viewRadius * 1.25;
     const cx = cam.target.x, cz = cam.target.z;
     const L = g.level;
-    const rate = { motes: 22, snow: 190, fireflies: 14, spores: 18 }[this.kind] * fx.q * (g.storm > 0.3 ? 0.3 : 1);
+    const rate = { motes: 22, snow: 190, fireflies: 14, spores: 18, embers: 34, dust: 16, rain: 320 }[this.kind] * fx.q * (g.storm > 0.3 ? 0.3 : 1);
     this.acc += dt * rate;
     while (this.acc >= 1) {
       this.acc -= 1;
@@ -36,6 +36,23 @@ export class Weather {
           fx.p.emit({ additive: true, pos: _a.set(x, gy + rand(0.1, 0.6), z), vel: _b.set(rand(-0.2, 0.4), rand(0.25, 0.6), rand(-0.2, 0.2)), size: rand(0.04, 0.08), life: rand(4, 7), cell: ATLAS.SOFTDOT, color: [0.6, 2.6, 0.9, 1], color1: [0.2, 1, 0.3, 0], fadeIn: 0.3 });
           if (Math.random() < 0.08) fx.p.emit({ additive: false, pos: _a.set(x, gy + 0.3, z), vel: _b.set(rand(1.5, 3), 0.1, rand(-0.5, 0.5)), size: 0.6, size1: 2.4, life: 3, cell: ATLAS.DUST, color: [0.6, 0.55, 0.42, 0.25], color1: [0.6, 0.55, 0.42, 0], fadeIn: 0.3, drag: 0.3 });
           break;
+        case 'embers':
+          // sparks lifting off the lava fields and drifting downwind
+          fx.p.emit({ additive: true, pos: _a.set(x, gy + rand(0.1, 1.2), z), vel: _b.set(rand(0.2, 0.8), rand(0.5, 1.4), rand(-0.3, 0.3)), size: rand(0.03, 0.07), life: rand(2, 4), cell: ATLAS.SOFTDOT, color: [4, 1.4, 0.3, 1], color1: [1.2, 0.2, 0.02, 0], fadeIn: 0.15 });
+          if (Math.random() < 0.06) fx.p.emit({ additive: false, pos: _a.set(x, gy + rand(1, 4), z), vel: _b.set(rand(0.4, 1), rand(-0.2, 0.1), rand(-0.3, 0.3)), size: 1.2, size1: 3, life: 5, cell: ATLAS.DUST, color: [0.16, 0.14, 0.13, 0.22], color1: [0.16, 0.14, 0.13, 0], fadeIn: 0.4, drag: 0.2 });
+          break;
+        case 'dust':
+          // wind-blown grit skimming the mesa
+          fx.p.emit({ additive: false, pos: _a.set(x - 3, gy + rand(0.05, 0.5), z), vel: _b.set(rand(2.5, 4.5), rand(0, 0.15), rand(-0.4, 0.4)), size: rand(0.6, 1.2), size1: rand(2, 3.4), life: rand(2.5, 4), cell: ATLAS.DUST, color: [0.78, 0.6, 0.42, 0.22], color1: [0.78, 0.6, 0.42, 0], fadeIn: 0.4, drag: 0.15 });
+          if (Math.random() < 0.3) fx.p.emit({ additive: false, pos: _a.set(x, gy + rand(0.2, 2), z), vel: _b.set(rand(3, 5), rand(-0.1, 0.2), rand(-0.3, 0.3)), size: rand(0.03, 0.05), life: rand(1.5, 3), cell: ATLAS.SOFTDOT, color: [0.9, 0.75, 0.55, 0.7], color1: [0.9, 0.75, 0.55, 0], fadeIn: 0.2 });
+          break;
+        case 'rain': {
+          // driving rain: stretched streaks plus a splash where each one lands
+          const top = gy + rand(7, 12);
+          fx.p.emit({ additive: false, pos: _a.set(x - 1.5, top, z), vel: _b.set(1.8, -16, 0.6), size: 0.035, life: (top - gy) / 16, cell: ATLAS.SOFTDOT, stretch: 0.05, color: [0.75, 0.82, 0.9, 0.55], color1: [0.75, 0.82, 0.9, 0.4], ground: gy + 0.02 });
+          if (Math.random() < 0.12) fx.p.emit({ additive: false, pos: _a.set(x, gy + 0.05, z), vel: _b.set(0, 0.3, 0), size: 0.06, size1: 0.35, life: 0.35, cell: ATLAS.SOFTDOT, stretch: -1, color: [0.8, 0.86, 0.95, 0.4], color1: [0.8, 0.86, 0.95, 0] });
+          break;
+        }
         default:
           fx.p.emit({ additive: true, pos: _a.set(x, gy + rand(0.4, 3), z), vel: _b.set(rand(-0.15, 0.25), rand(0.02, 0.12), rand(-0.15, 0.15)), size: rand(0.03, 0.06), life: rand(4, 7), cell: ATLAS.SOFTDOT, color: [1.6, 1.3, 0.8, 0.7], color1: [1.2, 0.9, 0.5, 0], fadeIn: 0.4 });
       }

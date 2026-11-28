@@ -66,18 +66,38 @@ the line.
   the energy weapons shut down.
 - Veterancy: towers rank up to Veteran and then Elite through kills. Elite
   towers repair themselves.
-- Fifteen enemy types, including APCs that release infantry when destroyed,
-  cloaked stealth tanks, assault walkers, drones and gunships, Mender repair
-  crawlers, Aegis shield projectors, Mortar crawlers that stop to shell your
-  towers from long range, and the Behemoth boss.
+- Twenty-five enemy types, including APCs that release infantry when
+  destroyed, cloaked stealth tanks, assault walkers, drones and gunships,
+  Mender repair crawlers, Aegis shield projectors and Mortar crawlers that
+  shell your towers from long range. Act II adds Choir Jammers that slow
+  nearby towers, Viper Sappers that blow themselves up against your defences,
+  Mole Borers that tunnel out of reach, Locust Carriers that launch drones,
+  and Brood Crawlers that split into Broodlings.
+- Five bosses: the Behemoth Crawler; the Colossus Siege Walker, whose stomp
+  knocks towers offline; the Dreadnought Airship, which only anti-air can hit;
+  the Brood Matriarch, which regenerates, burrows and spawns broods; and the
+  Herald, a shielded mobile reactor that pulses EMP and overloads as it dies.
 - Enemies fire back at your structures. You can repair, sell, upgrade, and set
   each tower's targeting priority (first, last, strongest or closest).
 - Three support powers: a carpet-bombing airstrike, Armoured Support (a
   dropship delivers friendly tanks that fight up the road), and an orbital
   strike that requires the Uplink.
-- Four operations: a temperate valley at dusk, an arctic pass, a lamp-lit
-  depot at night, and a toxic crystal wasteland where electrical storms boost
-  your Arc Coils and call down lightning.
+- An eight-operation campaign in two acts with a continuous story: briefings
+  from named officers, mission debriefs, and an ending. Act I covers a
+  temperate valley at dusk, an arctic pass, a lamp-lit depot at night and a
+  toxic crystal wasteland with electrical storms. Act II covers a volcanic rift
+  with lava rivers, a desert mesa, a monsoon-flooded delta and the crimson
+  Thornfire Spire.
+- Act II operations change the rules. In the Cinder Rift, Choir static jams
+  Arc Coils and Lance Spires. The Red Mesa has no Viridium and no orbital
+  support. In the Drowned Delta you command a volunteer militia with no heavy
+  weapons but veteran crews and better salvage. At Thornfire, airstrikes are
+  grounded.
+- Research: a TECH tab sells per-operation projects (plating, optics,
+  loaders, armour-piercing rounds, EMP hardening, nanite repair and more).
+  Later operations offer more projects.
+- Mk IV Overdrive: from Act II, every specialised tower can take a fourth
+  upgrade.
 - Three difficulties, endless mode, stars for each operation, and saved
   progress.
 - High ground grants +15% range. Calling a wave early pays bonus credits, and

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BUILDINGS, DEFENSES, SUPPORT, ENEMIES, RANKS, ARMOR_LABEL, totalCost } from '../game/defs.js';
 import { formatCredits, clamp, touchUI } from '../core/util.js';
+import { TECH } from '../game/tech.js';
 import { T, TILE } from '../world/level.js';
 
 export const ICON = {
@@ -18,6 +19,14 @@ export const ICON = {
   up: '<svg viewBox="0 0 24 24"><path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor"/></svg>',
   skull: '<svg viewBox="0 0 24 24"><path d="M12 2C7 2 3.5 5.6 3.5 10.2c0 2.8 1.3 4.6 3 5.6V19c0 1 .8 1.8 1.8 1.8h7.4c1 0 1.8-.8 1.8-1.8v-3.2c1.7-1 3-2.8 3-5.6C20.5 5.6 17 2 12 2zm-3.5 11a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm7 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4z" fill="currentColor"/></svg>',
   air: '<svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" fill="currentColor"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8z" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/></svg>',
+  crystal: '<svg viewBox="0 0 24 24"><path d="M12 1l4 7-4 15-4-15zM5 7l3 3-2 9-3-7zM19 7l2 5-3 7-2-9z" fill="currentColor"/></svg>',
+  ammo: '<svg viewBox="0 0 24 24"><path d="M5 9c0-3 1.5-6 2.5-6S10 6 10 9v12H5zM14 9c0-3 1.5-6 2.5-6S19 6 19 9v12h-5z" fill="currentColor"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24"><path d="M4 9l8-5 8 5v4l-8-5-8 5zM4 16l8-5 8 5v4l-8-5-8 5z" fill="currentColor"/></svg>',
+  dart: '<svg viewBox="0 0 24 24"><path d="M3 21l7-2 11-11-5-5L5 14zM14 5l5 5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3 21l3-6 3 3z" fill="currentColor"/></svg>',
+  wave: '<svg viewBox="0 0 24 24"><path d="M2 12c2.5-5 5-5 7 0s4.5 5 7 0 4.5-5 6-2" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M12 2v4M12 18v4" stroke="currentColor" stroke-width="2"/></svg>',
+  plane: '<svg viewBox="0 0 24 24"><path d="M2 13l20-8-6 16-4-6z" fill="currentColor"/></svg>',
+  burst: '<svg viewBox="0 0 24 24"><path d="M12 1l2.2 6.3L20.5 5l-3 6 5.5 2-6 2.4 2.5 6.1-6-3-3.5 5.5-1-6.4L3 18.6l3.4-5.4L1 10l6.4-.9L6 3l5 3.6z" fill="currentColor"/></svg>',
 };
 
 const TARGET_MODES = [
@@ -79,6 +88,7 @@ export class HUD {
             <div class="tabs">
               <button class="tab" data-tab="defense">DEFENCE</button>
               <button class="tab" data-tab="support">SUPPORT</button>
+              <button class="tab" data-tab="tech">TECH</button>
             </div>
             <div class="cameos"></div>
             <div class="powers">
@@ -148,6 +158,7 @@ export class HUD {
     el.querySelectorAll('.power-btn').forEach((b) =>
       b.addEventListener('click', () => {
         const p = b.dataset.p;
+        if (game.powerLocked(p)) return game.setMode(p);
         if (p === 'orbital' && !game.powers.hasUplink) {
           game.notify('Build an Orbital Uplink to unlock the Orbital Strike.', 'warn');
           this.app.audio.play('ui_error');
@@ -213,10 +224,12 @@ export class HUD {
 
   // ------------------------------------------------------------------ cameos
   buildCameos() {
-    const list = this.tab === 'defense' ? DEFENSES : SUPPORT;
     const box = this.$('.cameos');
     box.innerHTML = '';
     this.el.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
+    box.classList.toggle('tech', this.tab === 'tech');
+    if (this.tab === 'tech') return this.buildTech(box);
+    const list = this.tab === 'defense' ? DEFENSES : SUPPORT;
     for (const type of list) {
       const def = BUILDINGS[type];
       const b = document.createElement('button');
@@ -234,9 +247,84 @@ export class HUD {
       });
       b.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && this.showTip(type, b));
       b.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && this.hideTip());
+      if (this.game.isLocked(type)) {
+        b.classList.add('banned');
+        b.dataset.ban = this.game.rules.lock[type].label || 'OFFLINE';
+      }
       box.appendChild(b);
     }
     this.cameoEls = [...box.querySelectorAll('.cameo')];
+    this.techEls = [];
+  }
+
+  /** TECH tab: one-off research projects. Touch needs a second tap to confirm a purchase. */
+  buildTech(box) {
+    const g = this.game;
+    const list = g.tech.available;
+    for (const t of list) {
+      const b = document.createElement('button');
+      b.className = 'techcard';
+      b.dataset.k = t.key;
+      b.innerHTML = `<i class="tc-ic">${ICON[t.icon] || ICON.up}</i><span class="tc-n">${t.name}</span><b class="tc-c">$${t.cost}</b>`;
+      b.addEventListener('click', () => {
+        if (g.tech.has(t.key)) return;
+        if (touchUI() && !b.classList.contains('armed')) {
+          this.techEls.forEach((x) => x.classList.remove('armed'));
+          b.classList.add('armed');
+          this.showTechTip(t, b, true);
+          clearTimeout(this.tipT);
+          this.tipT = setTimeout(() => {
+            b.classList.remove('armed');
+            this.hideTip();
+          }, 4000);
+          this.app.audio.play('ui_click');
+          return;
+        }
+        b.classList.remove('armed');
+        this.hideTip();
+        if (g.tech.buy(t.key)) this.updateTech();
+      });
+      b.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && this.showTechTip(t, b));
+      b.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && this.hideTip());
+      box.appendChild(b);
+    }
+    const more = TECH.filter((t) => t.minOp > (g.def.n || 1)).length;
+    if (more) {
+      const n = document.createElement('div');
+      n.className = 'tech-more';
+      n.textContent = `${more} more project${more > 1 ? 's' : ''} unlock in later operations`;
+      box.appendChild(n);
+    }
+    this.cameoEls = [];
+    this.techEls = [...box.querySelectorAll('.techcard')];
+    this.updateTech();
+  }
+
+  updateTech() {
+    const g = this.game;
+    for (const b of this.techEls || []) {
+      const t = TECH.find((x) => x.key === b.dataset.k);
+      const own = g.tech.has(t.key);
+      b.classList.toggle('owned', own);
+      b.classList.toggle('poor', !own && g.credits < t.cost);
+      const c = b.querySelector('.tc-c');
+      const txt = own ? 'DONE' : b.classList.contains('armed') ? 'BUY?' : `$${t.cost}`;
+      if (c.textContent !== txt) c.textContent = txt;
+    }
+  }
+
+  showTechTip(t, anchor, fromTap = false) {
+    if (!fromTap && touchUI()) return;
+    const tip = this.$('.tooltip');
+    const own = this.game.tech.has(t.key);
+    tip.innerHTML = `<div class="tt-head"><b>${t.name}</b><span>${own ? 'RESEARCHED' : '$' + t.cost}</span></div>
+      <div class="tt-desc">${t.desc}</div>
+      <div class="tt-air">${own ? 'ACTIVE FOR THIS OPERATION' : touchUI() ? 'TAP AGAIN TO RESEARCH' : 'CLICK TO RESEARCH · LASTS THIS OPERATION'}</div>`;
+    tip.classList.remove('hidden');
+    const r = anchor.getBoundingClientRect();
+    const tr = tip.getBoundingClientRect();
+    tip.style.left = Math.max(8, r.left - tr.width - 12) + 'px';
+    tip.style.top = clamp(r.top - 10, 8, innerHeight - tr.height - 8) + 'px';
   }
 
   showTip(type, anchor, fromTap = false) {
@@ -291,7 +379,7 @@ export class HUD {
     this.selB = b;
     const def = b.def;
     const tiers = b.maxTier + 1;
-    const next = b.canUpgrade && !b.choosingSpec ? def.tiers[b.tier + 1] : null;
+    const next = b.nextUpgrade;
     const choose = b.choosingSpec;
     const targeting = b.isDefense
       ? `<div class="sp-target"><span>TARGET</span>${TARGET_MODES.map(([k, l]) => `<button class="btn tm ${b.targetMode === k ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}</div>`
@@ -343,7 +431,9 @@ export class HUD {
     if (s.income) st.push(['INCOME', `$${s.income}/${s.interval}s`]);
     if (s.charge) st.push(['CHARGE', `${Math.round(this.game.orbitalCharge * 100)}%`]);
     if (b.def.needsPower && this.game.lowPower) st.push(['POWER', 'OFFLINE']);
-    const html = st.map(([k, v]) => `<div><span>${k}</span><b class="${v === 'OFFLINE' ? 'warn' : ''}">${v}</b></div>`).join('');
+    if (b.empT > 0) st.push(['EMP', 'OFFLINE']);
+    else if (b.jammed) st.push(['SIGNAL', 'JAMMED']);
+    const html = st.map(([k, v]) => `<div><span>${k}</span><b class="${v === 'OFFLINE' || v === 'JAMMED' ? 'warn' : ''}">${v}</b></div>`).join('');
     const sEl = p.querySelector('.sp-stats');
     if (sEl.innerHTML !== html) sEl.innerHTML = html;
     const up = p.querySelector('.up');
@@ -469,6 +559,7 @@ export class HUD {
     // speed buttons
     this.el.querySelectorAll('.sp').forEach((b) => b.classList.toggle('on', g.paused ? b.dataset.s === '0' : +b.dataset.s === g.speed));
     // cameo affordability
+    if (this.techEls?.length) this.updateTech();
     for (const c of this.cameoEls) {
       const def = BUILDINGS[c.dataset.type];
       c.classList.toggle('poor', g.credits < def.tiers[0].cost);
@@ -479,6 +570,15 @@ export class HUD {
     const pw = g.powers;
     const setP = (key, st, unlocked) => {
       const btn = this.el.querySelector(`.power-btn[data-p="${key}"]`);
+      if (g.powerLocked(key)) {
+        btn.classList.add('locked');
+        btn.classList.remove('ready');
+        const ps = btn.querySelector('.ps');
+        const lbl = g.rules.lockPowers[key].label || 'OFFLINE';
+        if (ps.textContent !== lbl) ps.textContent = lbl;
+        btn.querySelector('.pw-charge').style.height = '100%';
+        return;
+      }
       const f = st.ready ? 1 : st.charge / st.time;
       btn.querySelector('.pw-charge').style.height = `${(1 - f) * 100}%`;
       btn.classList.toggle('ready', st.ready && unlocked);
@@ -593,7 +693,7 @@ export class HUD {
     for (const e of g.enemies) {
       if (!e.alive) continue;
       const hovered = g.hover.enemy === e;
-      if (e.hp >= e.maxHp && !hovered && !e.boss) continue;
+      if (e.submerged || (e.hp >= e.maxHp && !hovered && !e.boss)) continue;
       if (e.cloaked && e.revealT <= 0) continue;
       tmp.copy(e.pos).setY(e.pos.y + (e.infantry ? 1.05 : (e.rig?.height || 1) + 0.45));
       if (!this.project(tmp, P)) continue;

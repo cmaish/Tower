@@ -434,6 +434,57 @@ body.in-game .fps { left: auto; right: calc(var(--sb-w) + 8px); }
   .power-btn .ps { font-size: 9px; }
   .msglog { max-width: calc(100vw - var(--sb-w) - 300px); }
 }
+/* ------------------------------------------------------------------ research + mission rules */
+.tabs .tab { font-size: 12px; letter-spacing: 0.06em; }
+.cameos.tech { grid-template-columns: 1fr; gap: 3px; }
+.techcard {
+  display: flex; align-items: center; gap: 7px; padding: 5px 7px; min-height: 34px; text-align: left;
+  border: 1px solid #050605; background: linear-gradient(180deg, #222826, #151918);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); color: #dfe6d8; transition: filter 0.12s;
+}
+.techcard:hover { filter: brightness(1.2); }
+.techcard .tc-ic { width: 18px; height: 18px; flex: none; color: var(--cyan); display: grid; place-items: center; }
+.techcard .tc-ic svg { width: 18px; height: 18px; }
+.techcard .tc-n { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.03em; line-height: 1.1; }
+.techcard .tc-c { font-family: var(--mono); font-weight: 400; font-size: 12px; color: var(--amber); }
+.techcard.poor .tc-c { color: var(--red); }
+.techcard.armed { box-shadow: inset 0 0 0 2px var(--amber), 0 0 10px rgba(255, 190, 61, 0.35); }
+.techcard.armed .tc-c { color: var(--amber); }
+.techcard.owned { background: linear-gradient(180deg, #1f3a28, #132219); cursor: default; }
+.techcard.owned .tc-ic { color: var(--green); }
+.techcard.owned .tc-c { color: var(--green); }
+.tech-more { font-size: 10px; letter-spacing: 0.08em; color: var(--dim); text-align: center; padding: 6px 4px; }
+.cameo.banned img { filter: grayscale(1) brightness(0.28); }
+.cameo.banned::after {
+  content: attr(data-ban); position: absolute; inset: 0; display: grid; place-items: center;
+  font-weight: 700; font-size: 11px; letter-spacing: 0.14em; color: #ff8a70;
+  background: repeating-linear-gradient(135deg, rgba(255, 74, 54, 0.12) 0 6px, transparent 6px 12px);
+}
+.cameo.banned .c-cost { opacity: 0.35; }
+
+/* briefing: speaker, rules and act headers */
+.br-from { font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; color: var(--dim); }
+.br-from b { color: var(--green); font-weight: 400; }
+.br-rules { display: flex; flex-wrap: wrap; gap: 6px; }
+.br-rule { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 8px; border: 1px solid; border-radius: 2px; }
+.br-rule.minus { color: #ff9a86; border-color: rgba(255, 106, 74, 0.5); background: rgba(80, 14, 8, 0.4); }
+.br-rule.plus { color: #8dffa2; border-color: rgba(109, 255, 142, 0.45); background: rgba(10, 60, 24, 0.4); }
+.br-rule.info { color: #9fdcff; border-color: rgba(89, 216, 255, 0.45); background: rgba(8, 36, 56, 0.4); }
+.ms-act { font-size: 11px; letter-spacing: 0.3em; font-weight: 700; color: var(--dim); padding: 4px 2px 0; }
+.ms-card.th-volcanic::before { background: linear-gradient(90deg, transparent 40%, #a83a14); }
+.ms-card.th-desert::before { background: linear-gradient(90deg, transparent 40%, #b8803a); }
+.ms-card.th-delta::before { background: linear-gradient(90deg, transparent 40%, #3f6a62); }
+.ms-card.th-citadel::before { background: linear-gradient(90deg, transparent 40%, #8a1a2a); }
+.res-debrief { width: 100%; max-width: 560px; font-family: var(--mono); font-size: 13px; line-height: 1.5; color: #c6dcc8; border-left: 2px solid rgba(109, 255, 142, 0.3); padding-left: 12px; white-space: pre-wrap; }
+@media (max-height: 500px) {
+  .techcard { min-height: 30px; padding: 3px 6px; }
+  .techcard .tc-n { font-size: 11px; }
+  .br-from { font-size: 10px; }
+  .br-rule { font-size: 10px; padding: 1px 6px; flex: none; }
+  .br-rules { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .res-debrief { font-size: 11px; line-height: 1.4; }
+}
+
 /* ------------------------------------------------------------------ touch devices */
 img { -webkit-touch-callout: none; -webkit-user-drag: none; }
 @media (hover: none) {

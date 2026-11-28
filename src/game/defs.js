@@ -289,6 +289,18 @@ export const ENEMIES = {
   aegis: { name: 'Aegis Shield Projector', armor: 'heavy', hp: 650, speed: 2.0, bounty: 95, leak: 3, shield: { radius: 3.4, hp: 1.6, regen: 7 }, threat: 9 },
   mortar: { name: 'Hammer Mortar Crawler', armor: 'heavy', hp: 900, speed: 1.7, bounty: 95, leak: 3, siege: true, weapon: { kind: 'mortar', range: 12.5, dmg: 34, rof: 0.32 }, threat: 9 },
   behemoth: { name: 'Behemoth Crawler', armor: 'heavy', hp: 16000, speed: 0.9, bounty: 1500, leak: 20, boss: true, weapon: { kind: 'cannon', range: 8.5, dmg: 70, rof: 0.5 }, threat: 120 },
+  // --- Act II roster (only appears on maps that list it in `roster`)
+  sapper: { name: 'Viper Sapper', armor: 'light', hp: 200, speed: 4.6, bounty: 35, leak: 2, sapper: { trigger: 2.5, radius: 2.8, dmg: 240 }, threat: 3.2 },
+  jammer: { name: 'Choir Jammer', armor: 'heavy', hp: 620, speed: 2.0, bounty: 90, leak: 2, jam: { radius: 6.5, rof: 0.45 }, threat: 8 },
+  burrower: { name: 'Mole Borer', armor: 'heavy', hp: 880, speed: 1.9, bounty: 85, leak: 3, burrow: { up: 4.5, down: 3.5, speedMul: 1.5 }, threat: 9 },
+  carrier: { name: 'Locust Carrier', armor: 'air', hp: 1500, speed: 1.6, bounty: 160, leak: 5, air: true, altitude: 7.4, spawns: { type: 'hornet', every: 8, n: 2 }, threat: 16 },
+  brood: { name: 'Brood Crawler', armor: 'light', hp: 360, speed: 2.5, bounty: 30, leak: 2, splits: { type: 'broodling', n: 3 }, threat: 3.8 },
+  broodling: { name: 'Broodling', armor: 'light', hp: 85, speed: 3.6, bounty: 6, leak: 1, threat: 0.8 },
+  // --- Act II bosses
+  colossus: { name: 'Colossus Siege Walker', armor: 'heavy', hp: 21000, speed: 0.8, bounty: 1800, leak: 20, boss: true, weapon: { kind: 'mortar', range: 13, dmg: 55, rof: 0.45 }, threat: 140 },
+  dreadnought: { name: 'Dreadnought Airship', armor: 'air', hp: 14000, speed: 0.9, bounty: 1800, leak: 20, boss: true, air: true, altitude: 8.6, weapon: { kind: 'bomb', range: 4.5, dmg: 80, rof: 0.5 }, threat: 140 },
+  matriarch: { name: 'Brood Matriarch', armor: 'heavy', hp: 19000, speed: 0.85, bounty: 1800, leak: 20, boss: true, spawns: { type: 'broodling', every: 5, n: 3 }, regen: 0.008, threat: 140 },
+  herald: { name: 'The Herald', armor: 'heavy', hp: 38000, speed: 0.62, bounty: 4000, leak: 40, boss: true, shield: { radius: 5.2, hp: 0.35, regen: 10 }, weapon: { kind: 'cannon', range: 9, dmg: 90, rof: 0.55 }, threat: 220 },
 };
 
 // Unlock wave for each enemy type (by default)

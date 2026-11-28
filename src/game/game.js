@@ -19,6 +19,7 @@ import { Weapons } from './weapons.js';
 import { Powers } from './powers.js';
 import { BUILDINGS, DIFFICULTY, ENEMIES, totalCost } from './defs.js';
 import { generateWaves, hpScale, summarize } from './waves.js';
+import { TechState, OVERDRIVE_OP } from './tech.js';
 import { clamp, damp, rand, touchUI, haptic } from '../core/util.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _ray = new THREE.Ray(), _ndc = new THREE.Vector2();
@@ -41,6 +42,18 @@ export class Game {
     this.powerScale = 1;
     this.messages = [];
     this.stats = { kills: 0, built: 0, lost: 0, earned: 0, spent: 0, leaked: 0, start: 0 };
+    this.rules = mapDef.rules || {};
+    this.tech = new TechState(this);
+    // Mk IV Overdrive kits arrive with Act II
+    this.overdrive = (mapDef.n || 1) >= OVERDRIVE_OP;
+  }
+
+  /** Map rules can take structures off the table (with an in-world reason). */
+  isLocked(type) {
+    return !!this.rules.lock?.[type];
+  }
+  powerLocked(key) {
+    return !!this.rules.lockPowers?.[key];
   }
 
   on(evt, fn) {
@@ -303,8 +316,23 @@ export class Game {
     else if (w.tags.includes('boss')) this.say('boss');
     if (w.tags.includes('air')) this.hint('air', 'TIP: Aircraft cut across open ground. Only Vulcan Nests and Hydra SAM sites can hit them.');
     if (w.tags.includes('stealth')) this.hint('stealth', 'TIP: Cloaked tanks become visible when they pass close to any of your structures.');
-    if (w.tags.includes('boss')) this.hint('boss', 'TIP: Behemoth Crawlers absorb enormous damage. Save your support powers and focus Lance Spires and Bulwark Cannons on them.');
     const has = (t) => w.groups.some((gr) => gr.type === t);
+    const BOSS_TIPS = {
+      behemoth: 'TIP: Behemoth Crawlers absorb enormous damage. Save your support powers and focus Lance Spires and Bulwark Cannons on them.',
+      colossus: 'TIP: The Colossus stomps out an EMP shockwave that knocks nearby towers offline, and shells your defences from long range. Spread your firepower along the road.',
+      dreadnought: 'TIP: The Dreadnought is an airship: only Vulcans, Hydra SAMs and Flak can reach it. It bombs whatever it flies over and launches drone wings.',
+      matriarch: 'TIP: The Brood Matriarch regenerates when left alone and burrows to heal. Keep constant pressure on it and use splash damage on the brood.',
+      herald: 'TIP: The Herald is shielded until its bubble breaks (fire ignores the shield). Later it pulses an EMP that disables towers near it. Hit it with everything.',
+    };
+    for (const [type, tip] of Object.entries(BOSS_TIPS)) if (has(type)) this.hint('boss_' + type, tip);
+    const UNIT_TIPS = {
+      sapper: 'TIP: Viper Sappers ram the first structure they pass and explode. Kill them on approach with Vulcans or Infernos, and keep your towers a tile back from the road where you can.',
+      jammer: 'TIP: Choir Jammers cut the fire rate of every tower within 6 metres. Make them your first target.',
+      burrower: 'TIP: Mole Borers tunnel under the road where nothing can hit them. Fast-firing towers catch them when they surface.',
+      carrier: 'TIP: Locust Carriers launch Hornet drones every few seconds. Bring them down quickly with Hydra SAMs or Flak.',
+      brood: 'TIP: Brood Crawlers split into three Broodlings when they die. Splash weapons clean up the swarm.',
+    };
+    for (const [type, tip] of Object.entries(UNIT_TIPS)) if (has(type)) this.hint('unit_' + type, tip);
     if (has('mender') && !this.sawMender) {
       this.sawMender = true;
       this.say('menders');
@@ -344,7 +372,7 @@ export class Game {
     // veteran Legion units appear from wave 10 onward
     const eliteChance = Math.min(0.28, Math.max(0, (this.waveIdx - 9) * 0.018));
     const elite = !opts.noElite && !ENEMIES[type].boss && Math.random() < eliteChance;
-    const e = new Enemy(this, type, route, { ...opts, hpMul: (opts.hpMul ?? this.waveHpMul) * (elite ? 1.7 : 1), bountyMul: this.diff.bounty * (elite ? 1.6 : 1), elite });
+    const e = new Enemy(this, type, route, { ...opts, hpMul: (opts.hpMul ?? this.waveHpMul) * (elite ? 1.7 : 1), bountyMul: this.diff.bounty * (this.rules.bountyMul || 1) * (elite ? 1.6 : 1), elite });
     this.enemies.push(e);
     return e;
   }
@@ -376,7 +404,7 @@ export class Game {
     let supply = 0, demand = 0;
     for (const b of this.buildings) {
       if (b.state !== 'active' && !(b.state === 'building' && b.tier > 0)) continue;
-      if (b.type === 'power') supply += b.stats.output;
+      if (b.type === 'power') supply += b.stats.output * (this.tech.has('reactors') ? 1.35 : 1);
       else demand += b.def.power;
     }
     this.supply = supply;
@@ -406,6 +434,7 @@ export class Game {
 
   canPlace(type, i, j) {
     const L = this.level, def = BUILDINGS[type];
+    if (this.isLocked(type)) return { ok: false, why: 'cant_build', reason: this.rules.lock[type].reason };
     for (let y = j; y < j + def.size; y++) for (let x = i; x < i + def.size; x++) if (!L.isBuildable(x, y)) return { ok: false, why: 'cant_build' };
     // multi-tile buildings must sit on one elevation
     if (def.size > 1) {
@@ -421,6 +450,11 @@ export class Game {
   startPlacing(type) {
     if (this.phase !== 'battle') return;
     const def = BUILDINGS[type];
+    if (this.isLocked(type)) {
+      this.notify(this.rules.lock[type].reason || `${def.name} is unavailable in this operation.`, 'warn');
+      this.audio.play('ui_error');
+      return;
+    }
     if (def.unique && this.buildings.some((b) => b.type === type)) {
       this.notify('Only one Orbital Uplink can be deployed.', 'warn');
       this.audio.play('ui_error');
@@ -567,6 +601,7 @@ export class Game {
 
   // ------------------------------------------------------------------ combat hooks
   onEnemyKilled(e, src) {
+    if (e.selfDestruct) return;
     this.stats.kills++;
     if (!e.infantry) this.audio.play('kill_confirm', { x: e.pos.x, z: e.pos.z, volume: 0.35 });
     if (e.boss) this.say('boss_down');
@@ -625,6 +660,32 @@ export class Game {
 
   enemyFire(e, target, w) {
     this.weapons.enemyFire(e, target, w);
+  }
+
+  /** Area damage to player structures and friendly tanks (sapper blasts, airship bombs). */
+  damageStructures(pos, r, dmg) {
+    for (const b of this.buildings) {
+      if (!b.alive) continue;
+      const d = Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) - b.size * 0.5;
+      if (d < r) b.takeDamage(dmg * (1 - (Math.max(0, d) / r) * 0.5));
+    }
+    for (const f of this.friendlies) if (f.alive && Math.hypot(f.pos.x - pos.x, f.pos.z - pos.z) < r) f.takeDamage(dmg * 0.6);
+  }
+
+  /** Knock defences within r offline for t seconds. */
+  empStructures(pos, r, t) {
+    let n = 0;
+    for (const b of this.buildings) {
+      if (!b.alive || !b.isDefense) continue;
+      if (Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) < r) {
+        b.empT = Math.max(b.empT || 0, t * (this.tech.has('shielding') ? 0.5 : 1));
+        n++;
+      }
+    }
+    if (n && (!this.empSaid || this.time - this.empSaid > 10)) {
+      this.empSaid = this.time;
+      this.notify(`${n} tower${n > 1 ? 's' : ''} knocked offline by the shockwave.`, 'warn');
+    }
   }
 
   // ------------------------------------------------------------------ end states
@@ -810,6 +871,10 @@ export class Game {
     if (this.phase !== 'battle') return;
     if (this.mode === m) return this.cancelModes();
     this.cancelModes();
+    if (this.powerLocked(m)) {
+      this.notify(this.rules.lockPowers[m].reason || 'That support power is unavailable in this operation.', 'warn');
+      return this.audio.play('ui_error');
+    }
     if (m === 'air' && !this.powers.air.ready) return this.audio.play('ui_error');
     if (m === 'orbital' && !this.powers.orbital.ready) return this.audio.play('ui_error');
     if (m === 'reinf' && !this.powers.reinf.ready) return this.audio.play('ui_error');
@@ -904,6 +969,12 @@ export class Game {
         }
         e.protector = best;
       }
+      const jammers = this.enemies.filter((e) => e.alive && e.def.jam && !e.submerged);
+      for (const b of this.buildings) {
+        let j = false;
+        if (b.isDefense) for (const e of jammers) if (Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) < e.def.jam.radius) j = true;
+        b.jammed = j;
+      }
       const boss = this.enemies.some((e) => e.boss && e.alive);
       if (boss !== this.bossActive) {
         this.bossActive = boss;
@@ -931,7 +1002,7 @@ export class Game {
 
   startAmbience() {
     this.ambLoop?.stop(0.5);
-    this.ambLoop = this.audio.loop('ambience_' + this.def.theme, { volume: 0.55 });
+    this.ambLoop = this.audio.loop('ambience_' + (this.level.theme.audio || this.def.theme), { volume: 0.55 });
   }
 
   dispose() {
