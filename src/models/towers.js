@@ -1830,8 +1830,8 @@ const CR = {
   pearl: 0xbfc2cf,
   ink: 0x2a2b4a, // violet-black damping panels
   inkDark: 0x181a2d,
-  glow: 0xc6b6ff, // pale violet light panels
-  white: 0xf3f0ff, // white-violet lens light
+  glow: 0xa890ff, // pale violet light panels
+  white: 0xe4dcff, // white-violet lens light
   core: 0xb9a8ff, // core emissive
 };
 const LIT = { c: CR.glow, m: 0, ro: 0.25, e: 2 };
@@ -1952,7 +1952,7 @@ function silencerRig(tier, mat, spec) {
             m.torus(0.082, 0.014, { p: [sg * 0.72, 1.98, 0], r3: [0, HALF_PI, 0], ...LIT, seg: 14, segT: 3 });
             m.cyl(0.024, 0.024, 0.1, { p: [sg * 0.5, 1.98, 0], r3: [0, 0, HALF_PI], c: PAL.darkSteel, m: 0.85, ro: 0.35, seg: 6 });
             m.cyl(0.085, 0.085, 0.07, { p: [sg * 0.435, 1.98, 0], r3: [0, 0, HALF_PI], c: CR.porcelain, m: 0.5, ro: 0.35, seg: 12 });
-            m.cyl(0.07, 0.07, 0.012, { p: [sg * 0.396, 1.98, 0], r3: [0, 0, HALF_PI], c: CR.white, m: 0, ro: 0.2, e: 2.6, seg: 12 });
+            m.cyl(0.07, 0.07, 0.012, { p: [sg * 0.396, 1.98, 0], r3: [0, 0, HALF_PI], c: CR.white, m: 0, ro: 0.2, e: 2, seg: 12 });
           });
         }
       }),
@@ -1960,7 +1960,7 @@ function silencerRig(tier, mat, spec) {
     )
   );
   // the field core (the game turns it slowly; the tilted band makes the turn read)
-  const orbMat = new THREE.MeshStandardMaterial({ color: 0xf2efff, emissive: CR.core, emissiveIntensity: 1.6, roughness: 0.2, metalness: 0.1 });
+  const orbMat = new THREE.MeshStandardMaterial({ color: 0xe2dbff, emissive: CR.core, emissiveIntensity: 1.6, roughness: 0.2, metalness: 0.1 });
   const r = fork ? 0.18 : wide ? 0.19 : T >= 2 ? 0.18 : 0.16;
   const orb = new THREE.Group();
   orb.position.y = H;
@@ -2034,8 +2034,9 @@ function requiemRig(tier, mat, spec) {
   const drum = spec === 'a', great = spec === 'b';
   const cx = great ? 0.5 : 0.47; // trunnion cheek centre (x)
   const PY = great ? 0.68 : 0.62; // pitch pivot height above the yaw deck
-  const ch = great ? 0.36 : 0.3, cw = great ? 0.31 : 0.27; // cage half-height, waist radius
-  const zs = great ? 0.28 : 0.24; // barrel socket rear face
+  const ch = great ? 0.38 : 0.32, cw = great ? 0.33 : 0.29; // cage half-height, waist radius
+  const zs = great ? 0.3 : 0.26; // barrel socket rear face
+  const sz = great ? 0.46 : 0.36; // barrel sleeve rear face (clears the turning core at full recoil)
   const root = new THREE.Group();
   root.add(
     mesh(
@@ -2073,11 +2074,11 @@ function requiemRig(tier, mat, spec) {
         m.cyl(0.58, 0.62, 0.12, { p: [0, 0.06, 0], c: CR.porcelain, m: 0.35, ro: 0.5, seg: 16 });
         // armoured trunnion cheeks with lit bearing bosses
         m.sym((sg) => {
-          m.extrudeX([[-0.44, 0.08], [0.38, 0.08], [0.3, 0.42], [0.16, PY + 0.17], [-0.14, PY + 0.19], [-0.32, PY + 0.02], [-0.44, 0.36]], 0.1, { p: [sg * cx, 0, 0], c: CR.porcelain, m: 0.35, ro: 0.5, bevel: 0.02 });
-          m.extrudeX([[-0.36, 0.14], [0.3, 0.14], [0.23, 0.42], [0.1, PY + 0.08], [-0.1, PY + 0.1], [-0.26, PY - 0.02], [-0.36, 0.36]], 0.02, { p: [sg * (cx + 0.06), 0, 0], c: CR.ink, m: 0.5, ro: 0.45, bevel: 0.006 });
+          m.extrudeX([[-0.44, 0.08], [0.38, 0.08], [0.3, 0.42], [0.16, PY + 0.13], [-0.14, PY + 0.14], [-0.32, PY + 0.0], [-0.44, 0.36]], 0.1, { p: [sg * cx, 0, 0], c: CR.porcelain, m: 0.35, ro: 0.5, bevel: 0.02 });
+          m.extrudeX([[-0.36, 0.14], [0.3, 0.14], [0.23, 0.42], [0.1, PY + 0.06], [-0.1, PY + 0.07], [-0.26, PY - 0.04], [-0.36, 0.34]], 0.02, { p: [sg * (cx + 0.06), 0, 0], c: CR.ink, m: 0.5, ro: 0.45, bevel: 0.006 });
           m.cyl(0.11, 0.11, 0.05, { p: [sg * (cx + 0.08), PY, 0], r3: [0, 0, HALF_PI], c: CR.inkDark, m: 0.6, ro: 0.4, seg: 12 });
-          m.torus(0.1, 0.013, { p: [sg * (cx + 0.105), PY, 0], r3: [0, HALF_PI, 0], ...LIT, seg: 12, segT: 3 });
-          lamp(m, 0.012, 0.16, 0.035, [sg * (cx + 0.075), 0.3, 0.14], { c: CR.glow });
+          m.cyl(0.06, 0.07, 0.04, { p: [sg * (cx + 0.12), PY, 0], r3: [0, 0, -sg * HALF_PI], c: CR.porcelain, m: 0.5, ro: 0.35, seg: 10 });
+          lamp(m, 0.012, 0.03, 0.34, [sg * (cx + 0.075), 0.2, -0.04], { c: CR.glow });
           strut(m, [sg * 0.2, 0.36, -0.5], [sg * (cx - 0.03), PY - 0.12, -0.14], 0.02, { ...LIT, e: 1.4, seg: 5 });
         });
         navStrip(m, 0.5, 0.04, 0.02, { p: [0, 0.06, 0.625] });
@@ -2108,7 +2109,7 @@ function requiemRig(tier, mat, spec) {
         m.cyl(0.22, 0.16, 0.08, { p: [0, -ch, 0], c: CR.ink, m: 0.55, ro: 0.4, seg: 12 });
         m.cone(0.07, 0.12, { p: [0, -ch - 0.1, 0], r3: [Math.PI, 0, 0], c: CR.inkDark, m: 0.6, ro: 0.4, seg: 6 });
         // open crown ring with spokes and a lit finial
-        m.torus(0.2, 0.026, { p: [0, ch, 0], r3: [HALF_PI, 0, 0], c: CR.ink, m: 0.6, ro: 0.4, seg: 16, segT: 4 });
+        m.torus(0.2, 0.026, { p: [0, ch, 0], r3: [HALF_PI, 0, 0], c: CR.porcelain, m: 0.5, ro: 0.35, seg: 16, segT: 4 });
         for (let i = 0; i < 3; i++) {
           const a = (i / 3) * TAU + Math.PI;
           m.box(0.028, 0.028, 0.2, { p: [Math.sin(a) * 0.1, ch, Math.cos(a) * 0.1], r3: [0, a, 0], c: CR.ink, m: 0.6, ro: 0.4, bevel: 0 });
@@ -2139,17 +2140,18 @@ function requiemRig(tier, mat, spec) {
     )
   );
   // the Herald core (its own material; the game ramps it while charging and turns it)
-  const orbMat = new THREE.MeshStandardMaterial({ color: 0xebe5ff, emissive: CR.core, emissiveIntensity: 1.4, roughness: 0.12, metalness: 0.1, flatShading: true });
-  const cs = great ? 1.2 : T >= 2 ? 1.08 : 1;
+  const orbMat = new THREE.MeshStandardMaterial({ color: 0xe0d6ff, emissive: CR.core, emissiveIntensity: 1.4, roughness: 0.12, metalness: 0.1, flatShading: true });
+  const cs = great ? 1.35 : T >= 2 ? 1.22 : 1.15;
   const orb = new THREE.Group();
   pitch.add(orb);
   orb.add(glowMesh(sharedGeo('cr-req-crystal', () => crystalGeo(0.13, 0.27, 0.2)), orbMat, [0, 0.02, 0], [cs, cs, cs]));
   if (T >= 2) {
     const sat = sharedGeo('cr-req-shard', () => crystalGeo(0.035, 0.08, 0.06));
+    // three shards held in the waist clamp, between its blocks
     for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * TAU + 0.5;
-      const o = glowMesh(sat, orbMat, [Math.sin(a) * 0.19 * cs, -0.06 + i * 0.05, Math.cos(a) * 0.19 * cs]);
-      o.rotation.set(Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4);
+      const a = (i / 3) * TAU + Math.PI / 3;
+      const o = glowMesh(sat, orbMat, [Math.sin(a) * 0.15 * cs, 0.03, Math.cos(a) * 0.15 * cs]);
+      o.rotation.set(Math.cos(a) * 0.35, 0, -Math.sin(a) * 0.35);
       orb.add(o);
     }
   }
@@ -2187,7 +2189,7 @@ function requiemRig(tier, mat, spec) {
     g.add(
       mesh(
         cached('cr-req-drum-frame', (m) => {
-          m.cyl(0.105, 0.105, 0.24, { p: [0, 0, 0.42], r3: RZ, c: CR.inkDark, m: 0.6, ro: 0.4, seg: 12 });
+          m.cyl(0.105, 0.105, 0.2, { p: [0, 0, sz + 0.1], r3: RZ, c: CR.inkDark, m: 0.6, ro: 0.4, seg: 12 });
           m.cyl(0.2, 0.16, 0.14, { p: [0, 0, 0.57], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 16 });
           m.torus(0.195, 0.014, { p: [0, 0, 0.64], ...LIT, seg: 18, segT: 3 });
           m.cyl(0.035, 0.035, 0.96, { p: [0, 0, 1.12], r3: RZ, c: PAL.darkSteel, m: 0.85, ro: 0.35, seg: 8 });
@@ -2197,7 +2199,7 @@ function requiemRig(tier, mat, spec) {
             const a = HALF_PI + (i / 3) * TAU;
             m.box(0.02, 0.05, 0.02, { p: [Math.cos(a) * 0.085, Math.sin(a) * 0.085, 1.6], r3: [0, 0, a - HALF_PI], c: CR.ink, m: 0.6, ro: 0.4, bevel: 0 });
           }
-          m.cyl(0.06, 0.06, 0.02, { p: [0, 0, 1.615], r3: RZ, c: CR.white, m: 0, ro: 0.15, e: 2.8, seg: 12 });
+          m.cyl(0.06, 0.06, 0.02, { p: [0, 0, 1.615], r3: RZ, c: CR.white, m: 0, ro: 0.15, e: 2.2, seg: 12 });
         }),
         mat
       )
@@ -2212,7 +2214,7 @@ function requiemRig(tier, mat, spec) {
             m.cyl(0.048, 0.055, 0.76, { p: [x, y, 1.06], r3: RZ, c: CR.porcelain, m: 0.4, ro: 0.4, seg: 8 });
             m.torus(0.062, 0.013, { p: [x, y, 1.2], ...LIT, seg: 8, segT: 3 });
             m.cyl(0.062, 0.05, 0.06, { p: [x, y, 1.45], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 8 });
-            m.cyl(0.045, 0.045, 0.012, { p: [x, y, 1.483], r3: RZ, c: CR.white, m: 0, ro: 0.15, e: 2.6, seg: 8 });
+            m.cyl(0.045, 0.045, 0.012, { p: [x, y, 1.483], r3: RZ, c: CR.white, m: 0, ro: 0.15, e: 1.8, seg: 8 });
           }
         }),
         mat
@@ -2225,13 +2227,13 @@ function requiemRig(tier, mat, spec) {
     g.add(
       mesh(
         cached('cr-req-great', (m) => {
-          m.cyl(0.135, 0.135, 0.22, { p: [0, 0, 0.53], r3: RZ, c: CR.inkDark, m: 0.6, ro: 0.4, seg: 14 });
+          m.cyl(0.135, 0.135, 0.22, { p: [0, 0, sz + 0.11], r3: RZ, c: CR.inkDark, m: 0.6, ro: 0.4, seg: 14 });
           m.cyl(0.12, 0.14, zl - 0.6, { p: [0, 0, (zl + 0.6) / 2], r3: RZ, c: CR.porcelain, m: 0.4, ro: 0.4, seg: 14 });
           m.sym((sg) => m.box(0.035, 0.07, zl - 0.7, { p: [sg * 0.15, 0, (zl + 0.66) / 2], c: CR.ink, m: 0.5, ro: 0.45, bevel: 0 }));
           lamp(m, 0.03, 0.02, zl - 0.75, [0, 0.135, (zl + 0.7) / 2], { c: CR.glow, e: 1.6 });
           m.cyl(LR + 0.05, 0.15, LH, { p: [0, 0, zl + LH / 2], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 16 });
           m.torus(LR + 0.05, 0.026, { p: [0, 0, zl + LH], c: CR.porcelain, m: 0.5, ro: 0.35, seg: 20, segT: 3 });
-          m.ico(LR, { p: [0, 0, zl + LH - 0.01], s: [1, 1, 0.32], c: CR.white, m: 0, ro: 0.15, e: 2.8, detail: 1 });
+          m.ico(LR, { p: [0, 0, zl + LH - 0.01], s: [1, 1, 0.32], c: CR.white, m: 0, ro: 0.15, e: 1.2, detail: 1 });
           for (let k = 0; k < 4; k++) {
             const phi = Math.PI / 4 + (k * Math.PI) / 2, rp = LR + 0.08;
             m.box(0.14, 0.025, 0.26, { p: [Math.cos(phi) * rp, Math.sin(phi) * rp, zl + LH - 0.06], r3: [-0.4, 0, phi - HALF_PI], order: 'ZXY', c: CR.porcelain, m: 0.45, ro: 0.4, bevel: 0 });
@@ -2262,7 +2264,7 @@ function requiemRig(tier, mat, spec) {
     g.add(
       mesh(
         cached('cr-req-barrel-' + tier, (m) => {
-          m.cyl(0.105, 0.105, 0.24, { p: [0, 0, 0.42], r3: RZ, c: CR.inkDark, m: 0.6, ro: 0.4, seg: 12 });
+          m.cyl(0.105, 0.105, 0.22, { p: [0, 0, sz + 0.11], r3: RZ, c: CR.inkDark, m: 0.6, ro: 0.4, seg: 12 });
           m.cyl(0.085, 0.1, zl - 0.5, { p: [0, 0, (zl + 0.5) / 2], r3: RZ, c: CR.porcelain, m: 0.4, ro: 0.4, seg: 12 });
           m.box(0.05, 0.04, zl - 0.62, { p: [0, 0.1, (zl + 0.58) / 2], c: CR.ink, m: 0.5, ro: 0.45, bevel: 0 });
           const nc = tier >= 2 ? 4 : 2;
@@ -2275,12 +2277,12 @@ function requiemRig(tier, mat, spec) {
           m.torus(LR + 0.035, 0.02, { p: [0, 0, zl + LH], c: CR.porcelain, m: 0.5, ro: 0.35, seg: 16, segT: 3 });
           if (tier >= 2) {
             // Herald-core lens: a faceted crystal lens flanked by three re-tuned shards
-            m.ico(LR, { p: [0, 0, zl + LH - 0.01], s: [1, 1, 0.34], c: CR.white, m: 0, ro: 0.15, e: 2.6 });
+            m.ico(LR, { p: [0, 0, zl + LH - 0.01], s: [1, 1, 0.34], c: CR.white, m: 0, ro: 0.15, e: 1.4 });
             for (let i = 0; i < 3; i++) {
               const a = HALF_PI + (i / 3) * TAU;
-              m.ico(0.045, { p: [Math.cos(a) * (LR + 0.075), Math.sin(a) * (LR + 0.075), zl + LH - 0.02], s: [0.6, 0.6, 2.4], c: CR.white, m: 0, ro: 0.2, e: 2.2 });
+              m.ico(0.045, { p: [Math.cos(a) * (LR + 0.075), Math.sin(a) * (LR + 0.075), zl + LH - 0.02], s: [0.6, 0.6, 2.4], c: CR.white, m: 0, ro: 0.2, e: 1.8 });
             }
-          } else m.cyl(LR, LR, 0.02, { p: [0, 0, zl + LH + 0.004], r3: RZ, c: CR.white, m: 0, ro: 0.15, e: 2.6, seg: 16 });
+          } else m.cyl(LR, LR, 0.02, { p: [0, 0, zl + LH + 0.004], r3: RZ, c: CR.white, m: 0, ro: 0.15, e: 1.5, seg: 16 });
         }),
         mat
       )
@@ -2292,11 +2294,11 @@ function requiemRig(tier, mat, spec) {
       mesh(
         cached('cr-req-rings-' + tier, (m) => {
           for (const y of tier >= 2 ? [0.2, -0.2] : [0.2]) {
-            m.torus(0.34, 0.018, { p: [0, y, 0], r3: [HALF_PI, 0, 0], ...LIT, seg: 24, segT: 3 });
+            m.torus(0.36, 0.018, { p: [0, y, 0], r3: [HALF_PI, 0, 0], ...LIT, seg: 24, segT: 3 });
             for (let i = 0; i < 3; i++) {
               const a = (i / 3) * TAU + (y < 0 ? Math.PI / 3 : 0), s = Math.sin(a), c = Math.cos(a);
-              m.box(0.05, 0.05, 0.08, { p: [s * 0.34, y, c * 0.34], r3: [0, a, 0], c: CR.ink, m: 0.6, ro: 0.4, bevel: 0 });
-              m.cone(0.018, 0.05, { p: [s * 0.29, y, c * 0.29], r3: [-HALF_PI, a, 0], order: 'YXZ', ...LIT, e: 2.4, seg: 4 });
+              m.box(0.05, 0.05, 0.08, { p: [s * 0.36, y, c * 0.36], r3: [0, a, 0], c: CR.ink, m: 0.6, ro: 0.4, bevel: 0 });
+              m.cone(0.018, 0.05, { p: [s * 0.31, y, c * 0.31], r3: [-HALF_PI, a, 0], order: 'YXZ', ...LIT, e: 2.4, seg: 4 });
             }
           }
         }),

@@ -269,6 +269,8 @@ export class Weapons {
       b.lastRequiemTarget = t;
       mul = 1 + s.crescendo * b.crescendoN;
     }
+    if (b.rig.recoil?.length) b.rig.recoil.forEach((r) => (r.position.z = -(b.rig.recoilDist || 0.15)));
+    this.fx.muzzle(start, end.clone().sub(start).normalize(), 1.2, [0.8, 0.7, 1.2]);
     this.fx.beam(start, end, new THREE.Color(3.2, 2.6, 7), 0.55 + 0.1 * (mul - 1), 0.6);
     this.fx.beam(start, end, new THREE.Color(5, 5, 6.5), 0.16, 0.45);
     this.hit(t, (s.dmg + s.pct * t.maxHp * (t.boss ? 0.5 : 1)) * mul, 'resonance', b);

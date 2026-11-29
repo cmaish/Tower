@@ -386,7 +386,8 @@ export class Building {
       rig.orbMat.emissiveIntensity = damp(rig.orbMat.emissiveIntensity, on ? 1.6 + Math.sin(g.time * 2.2 + this.id) * 0.5 : 0.1, 6, dt);
       rig.orb.rotation.y += dt * 0.6;
     }
-    if (rig.spinRings) rig.spinRings.rotation.y += dt * (on ? 1.4 : 0.1);
+    this.ringKick = Math.max(0, (this.ringKick || 0) - dt * 2);
+    if (rig.spinRings) rig.spinRings.rotation.y += dt * (on ? 1.4 + this.ringKick * 9 : 0.1);
     if (!on) return;
     const R = this.range, R2 = R * R;
     const inField = (e) => e.alive && !e.submerged && (e.pos.x - this.pos.x) ** 2 + (e.pos.z - this.pos.z) ** 2 <= R2;
@@ -412,6 +413,7 @@ export class Building {
           n++;
         }
         if (n) {
+          this.ringKick = 1;
           g.fx.shockwave(this.pos, R, [1.8, 1.4, 3.4, 0.9], 0.45);
           g.audio.play('emp_pulse', { x: this.pos.x, z: this.pos.z, volume: 0.6 });
         }
