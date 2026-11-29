@@ -778,7 +778,7 @@ export function strut(m, a, b, r, o = {}) {
 }
 
 /** Naval foundation: cool concrete pad, navy deck inset, mooring bollards, orange trim, teal edge lights. */
-function navalPad(m, { size = 1.84, h = 0.18, bollards = [[1, 1], [-1, 1], [1, -1], [-1, -1]] } = {}) {
+function navalPad(m, { size = 1.84, h = 0.18, bollards = [[1, 1], [-1, 1], [1, -1], [-1, -1]], light } = {}) {
   const s = size / 2;
   m.extrudeY(oct(s, s * 0.3), h, { c: NAV.pad, m: 0.04, ro: 0.86, bevel: 0.035 });
   m.extrudeY(oct(s * 0.85, s * 0.26), 0.04, { p: [0, h, 0], c: NAV.deck, m: 0.35, ro: 0.65, bevel: 0.012 });
@@ -789,7 +789,7 @@ function navalPad(m, { size = 1.84, h = 0.18, bollards = [[1, 1], [-1, 1], [1, -
   }
   navStrip(m, size * 0.34, 0.05, 0.02, { p: [0, h * 0.5, s + 0.045] });
   navStrip(m, size * 0.34, 0.05, 0.02, { p: [0, h * 0.5, -s - 0.045] });
-  m.sym((sg) => lamp(m, 0.02, 0.035, size * 0.3, [sg * (s + 0.045), h * 0.55, 0]));
+  m.sym((sg) => lamp(m, 0.02, 0.035, size * 0.3, [sg * (s + 0.045), h * 0.55, 0], { c: light }));
 }
 
 const geoShared = new Map();
@@ -1818,6 +1818,507 @@ Object.assign(VARIANT_B, {
   tesla: (mat) => teslaRig(3, mat, 'b'),
   pulse: (mat) => pulseRig(3, mat, 'b'),
   rail: (mat) => railRig(3, mat, 'b'),
+});
+
+// ===========================================================================
+// Counter-resonance hardware (Acts IV and V). Built on the naval chassis once the
+// Choir was understood: porcelain housings, violet-black damping panels and pale
+// violet "silence" light where the fleet used teal. The enemy's Viridium green
+// never appears on these.
+const CR = {
+  porcelain: 0xe6e8ee,
+  pearl: 0xbfc2cf,
+  ink: 0x2a2b4a, // violet-black damping panels
+  inkDark: 0x181a2d,
+  glow: 0xc6b6ff, // pale violet light panels
+  white: 0xf3f0ff, // white-violet lens light
+  core: 0xb9a8ff, // core emissive
+};
+const LIT = { c: CR.glow, m: 0, ro: 0.25, e: 2 };
+const TAU = Math.PI * 2;
+
+/** Horizontal damping ring set around the Y axis: structural ring, inner light ring, radial paddles. */
+function dampRing(m, y, r, n, off = 0) {
+  m.torus(r, 0.02, { p: [0, y, 0], r3: [HALF_PI, 0, 0], c: CR.ink, m: 0.6, ro: 0.4, seg: 24, segT: 4 });
+  m.torus(r - 0.045, 0.011, { p: [0, y, 0], r3: [HALF_PI, 0, 0], ...LIT, seg: 24, segT: 3 });
+  for (let i = 0; i < n; i++) {
+    const a = off + (i / n) * TAU, s = Math.sin(a), c = Math.cos(a);
+    m.box(0.028, 0.17, 0.11, { p: [s * (r + 0.035), y, c * (r + 0.035)], r3: [0, a, 0], c: CR.porcelain, m: 0.5, ro: 0.4, bevel: 0 });
+    lamp(m, 0.034, 0.012, 0.07, [s * (r + 0.04), y + 0.088, c * (r + 0.04)], { r3: [0, a, 0], c: CR.glow });
+  }
+}
+
+/** Herald-core crystal: a hexagonal bipyramid around Y (waist radius r). */
+function crystalGeo(r, up, down) {
+  return new THREE.LatheGeometry([new THREE.Vector2(0, -down), new THREE.Vector2(r, 0), new THREE.Vector2(0, up)], 6);
+}
+
+/** Small glowing indicator knob (a 20-triangle icosahedron). */
+function glowDot(m, r, p, e = 2.4) {
+  m.ico(r, { p, ...LIT, e });
+}
+
+// ---------------------------------------------------------------------------
+/**
+ * Silencer: counter-resonance emitter. No turret; the core projects a field that
+ * slows and weakens everything nearby. Inverted-bell plinth, damping-plate mast,
+ * a crown of tuning tines around the core and a spinning damping-ring set.
+ * Spec A (Dirge Field) adds a broad spinning vane array; spec B (Shatter Pulse)
+ * is a great tuning fork with solenoid strikers poised at its tines.
+ */
+function silencerRig(tier, mat, spec) {
+  const key = spec || tier;
+  const T = spec ? 3 : tier;
+  const wide = spec === 'a', fork = spec === 'b';
+  const H = fork ? 2.22 : wide ? 2.5 : T >= 2 ? 2.32 : 2.02; // core centre
+  const cupY = H - 0.25;
+  const py = 1.62; // Dirge Field vane array height
+  const fr = 0.32, yokeY = 1.62, tTop = 2.72; // Shatter Pulse fork: tine offset, U-bend centre, tine top
+  const root = new THREE.Group();
+  root.add(
+    mesh(
+      cached('cr-sil-' + key, (m) => {
+        navalPad(m, { bollards: wide ? [] : undefined, light: CR.glow });
+        // inverted bell plinth with a damping band
+        m.lathe([[0, 0.2], [0.66, 0.2], [0.67, 0.26], [0.6, 0.32], [0.48, 0.39], [0.4, 0.5], [0.36, 0.66], [0.32, 0.78], [0.24, 0.86], [0.12, 0.9], [0, 0.91]], { c: CR.porcelain, m: 0.3, ro: 0.45, seg: 16 });
+        m.cyl(0.668, 0.676, 0.07, { p: [0, 0.245, 0], c: CR.ink, m: 0.5, ro: 0.45, seg: 16, open: true });
+        m.torus(0.475, 0.014, { p: [0, 0.395, 0], r3: [HALF_PI, 0, 0], ...LIT, seg: 20, segT: 3 });
+        m.cyl(0.365, 0.385, 0.09, { p: [0, 0.62, 0], c: CR.ink, m: 0.5, ro: 0.45, seg: 16, open: true });
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * TAU;
+          lamp(m, 0.1, 0.03, 0.02, [Math.sin(a) * 0.38, 0.62, Math.cos(a) * 0.38], { r3: [0, a, 0], c: CR.glow });
+        }
+        if (T >= 2) {
+          // tuned emitter fins on the diagonals, lit along their leading edge
+          for (let i = 0; i < 4; i++) {
+            const a = Math.PI / 4 + (i / 4) * TAU, s = Math.sin(a), c = Math.cos(a);
+            m.extrudeX([[0.3, 0.5], [0.64, 0.28], [0.72, 0.33], [0.44, 0.95], [0.2, 1.3], [0.09, 1.26], [0.09, 0.9]], 0.04, { r3: [0, a, 0], c: CR.pearl, m: 0.45, ro: 0.4, bevel: 0.008 });
+            strut(m, [s * 0.725, 0.34, c * 0.725], [s * 0.445, 0.96, c * 0.445], 0.013, { ...LIT, seg: 4 });
+            strut(m, [s * 0.445, 0.96, c * 0.445], [s * 0.2, 1.31, c * 0.2], 0.013, { ...LIT, seg: 4 });
+          }
+        }
+        if (!fork) {
+          // damping-plate mast, emitter cup and a crown of tuning tines around the core
+          m.cyl(0.07, 0.1, cupY - 0.86, { p: [0, (cupY + 0.86) / 2, 0], c: CR.ink, m: 0.6, ro: 0.4, seg: 10 });
+          const plates = wide ? [1.08, 1.34, 1.98] : T >= 2 ? [1.08, 1.34, 1.8] : [1.1, 1.42];
+          for (const y of plates) {
+            m.cyl(0.2, 0.2, 0.035, { p: [0, y, 0], c: CR.pearl, m: 0.45, ro: 0.4, seg: 12 });
+            m.cyl(0.205, 0.205, 0.012, { p: [0, y, 0], ...LIT, e: 1.6, seg: 12, open: true });
+          }
+          m.cyl(0.25, 0.11, 0.14, { p: [0, cupY, 0], c: CR.ink, m: 0.55, ro: 0.4, seg: 12 });
+          m.torus(0.245, 0.016, { p: [0, cupY + 0.07, 0], r3: [HALF_PI, 0, 0], ...LIT, seg: 16, segT: 3 });
+          const nt = T >= 2 ? 4 : 3, L = 0.5, tilt = 0.22, r0 = 0.21, y0 = cupY + 0.04;
+          const at = (f) => [r0 + L * f * Math.sin(tilt), y0 + L * f * Math.cos(tilt)];
+          for (let i = 0; i < nt; i++) {
+            const a = (i / nt) * TAU + Math.PI / nt, s = Math.sin(a), c = Math.cos(a);
+            const [rc, yc] = at(0.5), [rw, yw] = at(0.62), [rt, yt] = at(1);
+            m.box(0.06, L, 0.035, { p: [s * rc, yc, c * rc], r3: [tilt, a, 0], order: 'YXZ', c: CR.porcelain, m: 0.5, ro: 0.35, bevel: 0 });
+            m.box(0.085, 0.07, 0.06, { p: [s * rw, yw, c * rw], r3: [tilt, a, 0], order: 'YXZ', c: CR.ink, m: 0.5, ro: 0.4, bevel: 0 });
+            glowDot(m, 0.032, [s * rt, yt + 0.02, c * rt]);
+          }
+          if (wide) {
+            // bearing collar for the vane array + field pickets on the pad corners
+            m.cyl(0.14, 0.14, 0.1, { p: [0, py, 0], c: CR.ink, m: 0.55, ro: 0.4, seg: 14 });
+            m.torus(0.142, 0.012, { p: [0, py + 0.03, 0], r3: [HALF_PI, 0, 0], ...LIT, seg: 16, segT: 3 });
+            for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+              const px = x * 0.64, pz = z * 0.64;
+              m.cyl(0.03, 0.045, 0.36, { p: [px, 0.4, pz], c: CR.ink, m: 0.55, ro: 0.4, seg: 8 });
+              m.cyl(0.06, 0.06, 0.03, { p: [px, 0.26, pz], c: CR.porcelain, m: 0.4, ro: 0.45, seg: 8 });
+              m.cyl(0.045, 0.03, 0.05, { p: [px, 0.56, pz], c: CR.porcelain, m: 0.4, ro: 0.45, seg: 8 });
+              glowDot(m, 0.036, [px, 0.62, pz]);
+            }
+          }
+        } else {
+          // Shatter Pulse: a great tuning fork on a heavy collar
+          m.cyl(0.085, 0.1, 0.52, { p: [0, 1.12, 0], c: CR.ink, m: 0.6, ro: 0.4, seg: 10 });
+          m.cyl(0.17, 0.19, 0.13, { p: [0, 1.0, 0], c: CR.porcelain, m: 0.4, ro: 0.4, seg: 16 });
+          m.torus(0.185, 0.013, { p: [0, 1.0, 0], r3: [HALF_PI, 0, 0], ...LIT, seg: 18, segT: 3 });
+          m.cyl(0.1, 0.12, 0.1, { p: [0, yokeY - fr - 0.03, 0], c: CR.ink, m: 0.55, ro: 0.4, seg: 12 });
+          m.torus(fr, 0.065, { p: [0, yokeY, 0], r3: [0, 0, Math.PI], arc: Math.PI, c: CR.porcelain, m: 0.5, ro: 0.35, seg: 14, segT: 8 });
+          m.sym((sg) => {
+            const x = sg * fr;
+            m.box(0.13, tTop - yokeY, 0.13, { p: [x, (yokeY + tTop) / 2, 0], c: CR.porcelain, m: 0.5, ro: 0.35, bevel: 0.02 });
+            lamp(m, 0.012, 0.6, 0.045, [x + sg * 0.067, 2.02, 0], { c: CR.glow });
+            // adjustable tuning weight and a shattered tip
+            m.box(0.17, 0.14, 0.17, { p: [x, 2.44, 0], c: CR.ink, m: 0.5, ro: 0.4, bevel: 0.02 });
+            lamp(m, 0.012, 0.03, 0.12, [x + sg * 0.087, 2.44, 0], { c: CR.glow });
+            m.cone(0.08, 0.22, { p: [x, tTop + 0.11, 0], r3: [0, Math.PI / 4, 0], c: CR.ink, m: 0.5, ro: 0.4, seg: 4 });
+            glowDot(m, 0.03, [x, tTop + 0.22, 0], 2.6);
+            // solenoid striker on its gantry, head a hair off the tine
+            m.box(0.54, 0.08, 0.1, { p: [sg * 0.44, 1.0, 0], c: CR.ink, m: 0.5, ro: 0.45, bevel: 0 });
+            m.box(0.08, 0.98, 0.1, { p: [sg * 0.67, 1.45, 0], c: CR.pearl, m: 0.45, ro: 0.4, bevel: 0.015 });
+            m.cyl(0.078, 0.078, 0.24, { p: [sg * 0.66, 1.98, 0], r3: [0, 0, HALF_PI], c: CR.ink, m: 0.55, ro: 0.4, seg: 12 });
+            m.torus(0.082, 0.014, { p: [sg * 0.6, 1.98, 0], r3: [0, HALF_PI, 0], ...LIT, seg: 14, segT: 3 });
+            m.torus(0.082, 0.014, { p: [sg * 0.72, 1.98, 0], r3: [0, HALF_PI, 0], ...LIT, seg: 14, segT: 3 });
+            m.cyl(0.024, 0.024, 0.1, { p: [sg * 0.5, 1.98, 0], r3: [0, 0, HALF_PI], c: PAL.darkSteel, m: 0.85, ro: 0.35, seg: 6 });
+            m.cyl(0.085, 0.085, 0.07, { p: [sg * 0.435, 1.98, 0], r3: [0, 0, HALF_PI], c: CR.porcelain, m: 0.5, ro: 0.35, seg: 12 });
+            m.cyl(0.07, 0.07, 0.012, { p: [sg * 0.396, 1.98, 0], r3: [0, 0, HALF_PI], c: CR.white, m: 0, ro: 0.2, e: 2.6, seg: 12 });
+          });
+        }
+      }),
+      mat
+    )
+  );
+  // the field core (the game turns it slowly; the tilted band makes the turn read)
+  const orbMat = new THREE.MeshStandardMaterial({ color: 0xf2efff, emissive: CR.core, emissiveIntensity: 1.6, roughness: 0.2, metalness: 0.1 });
+  const r = fork ? 0.18 : wide ? 0.19 : T >= 2 ? 0.18 : 0.16;
+  const orb = new THREE.Group();
+  orb.position.y = H;
+  root.add(orb);
+  orb.add(glowMesh(sharedGeo('cr-sil-core-' + r, () => new THREE.SphereGeometry(r, 16, 12)), orbMat));
+  orb.add(
+    mesh(
+      cached('cr-sil-band-' + r, (m) => {
+        m.torus(r + 0.03, 0.013, { r3: [HALF_PI + 0.35, 0, 0], c: CR.ink, m: 0.6, ro: 0.4, seg: 20, segT: 3 });
+        m.sym((sg) => m.box(0.03, 0.05, 0.05, { p: [sg * (r + 0.03), 0, 0], c: CR.porcelain, m: 0.5, ro: 0.4, bevel: 0 }));
+      }),
+      mat,
+      false
+    )
+  );
+  // damping rings (the game spins this group about Y)
+  const spinRings = new THREE.Group();
+  root.add(spinRings);
+  spinRings.add(
+    mesh(
+      cached('cr-sil-rings-' + key, (m) => {
+        if (fork) {
+          // two serrated shock rings around the core
+          for (const [y, rr, n, off] of [[H, 0.52, 8, 0], [H + 0.34, 0.46, 6, 0.3]]) {
+            m.torus(rr, 0.02, { p: [0, y, 0], r3: [HALF_PI, 0, 0], c: CR.white, m: 0, ro: 0.25, e: 2.2, seg: 28, segT: 3 });
+            for (let i = 0; i < n; i++) {
+              const a = off + (i / n) * TAU, s = Math.sin(a), c = Math.cos(a);
+              m.box(0.05, 0.05, 0.05, { p: [s * rr, y, c * rr], r3: [0, a, 0], c: CR.ink, m: 0.6, ro: 0.4, bevel: 0 });
+              m.cone(0.032, 0.14, { p: [s * (rr + 0.09), y, c * (rr + 0.09)], r3: [HALF_PI, a, 0], order: 'YXZ', c: CR.porcelain, m: 0.5, ro: 0.35, seg: 4 });
+            }
+          }
+          return;
+        }
+        dampRing(m, H, 0.42, T >= 2 ? 4 : 3);
+        if (T >= 2 && !wide) dampRing(m, 1.56, 0.36, 4, Math.PI / 4);
+        if (wide) {
+          // Dirge Field: a broad louvred vane array, tips tied by a lit rim
+          const droop = 0.1, rr = 0.86, yAt = (x) => py - (x - 0.2) * Math.tan(droop);
+          m.torus(0.2, 0.024, { p: [0, py, 0], r3: [HALF_PI, 0, 0], c: CR.ink, m: 0.6, ro: 0.4, seg: 16, segT: 3 });
+          m.torus(0.3, 0.01, { p: [0, yAt(0.3), 0], r3: [HALF_PI, 0, 0], ...LIT, seg: 24, segT: 3 });
+          m.torus(rr, 0.014, { p: [0, yAt(rr), 0], r3: [HALF_PI, 0, 0], ...LIT, e: 2.2, seg: 40, segT: 3 });
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * TAU, s = Math.sin(a), c = Math.cos(a);
+            m.box(0.15, 0.018, 0.66, { p: [s * 0.53, yAt(0.53), c * 0.53], r3: [droop, a, 0.42], order: 'YXZ', c: CR.porcelain, m: 0.45, ro: 0.4, bevel: 0 });
+            m.box(0.03, 0.14, 0.03, { p: [s * rr, yAt(rr) + 0.06, c * rr], c: CR.ink, m: 0.5, ro: 0.45, bevel: 0 });
+            glowDot(m, 0.03, [s * rr, yAt(rr) + 0.14, c * rr]);
+          }
+        }
+      }),
+      mat,
+      false
+    )
+  );
+  const mz = new THREE.Object3D();
+  mz.position.y = H;
+  root.add(mz);
+  return { root, yaw: null, pitch: null, muzzles: [mz], recoil: [], orb, orbMat, spinRings, topY: fork ? tTop + 0.26 : H + 0.36 };
+}
+
+// ---------------------------------------------------------------------------
+/**
+ * Requiem Cannon: a salvaged Herald core, caged on the trunnion axis and re-tuned
+ * to fire a white-violet beam through a long emitter barrel. Heavy octagonal
+ * plinth, armoured trunnion cheeks, the crystal heart visible through the cage.
+ * Spec A (Overture) carries a revolving four-lens drum that spins up while
+ * charging; spec B (Crescendo) one enormous lens behind stacked capacitor rings.
+ */
+function requiemRig(tier, mat, spec) {
+  const key = spec || tier;
+  const T = spec ? 3 : tier;
+  const drum = spec === 'a', great = spec === 'b';
+  const cx = great ? 0.5 : 0.47; // trunnion cheek centre (x)
+  const PY = great ? 0.68 : 0.62; // pitch pivot height above the yaw deck
+  const ch = great ? 0.36 : 0.3, cw = great ? 0.31 : 0.27; // cage half-height, waist radius
+  const zs = great ? 0.28 : 0.24; // barrel socket rear face
+  const root = new THREE.Group();
+  root.add(
+    mesh(
+      cached('cr-req-base-' + T, (m) => {
+        navalPad(m, { bollards: T >= 2 ? [[1, 1], [-1, 1]] : undefined, light: CR.glow });
+        // heavy octagonal plinth
+        m.lathe([[0, 0.2], [0.8, 0.2], [0.8, 0.27], [0.7, 0.43], [0.62, 0.48], [0, 0.48]], { r3: R8, c: CR.pearl, m: 0.25, ro: 0.6, seg: 8 });
+        m.cyl(0.806, 0.806, 0.06, { p: [0, 0.235, 0], r3: R8, c: CR.ink, m: 0.5, ro: 0.45, seg: 8 });
+        m.torus(0.58, 0.026, { p: [0, 0.485, 0], r3: [HALF_PI, 0, 0], c: PAL.darkSteel, m: 0.9, ro: 0.35, seg: 24, segT: 4 });
+        for (const k of [0, 2, 4, 6]) {
+          const a = (k * Math.PI) / 4;
+          lamp(m, 0.3, 0.026, 0.02, [Math.sin(a) * 0.705, 0.35, Math.cos(a) * 0.705], { r3: [-0.56, a, 0], order: 'YXZ', c: CR.glow });
+        }
+        if (T >= 2) {
+          // capacitor columns on the rear diagonals, cabled into the plinth
+          m.sym((sg) => {
+            const x = sg * 0.64, z = -0.64;
+            m.cyl(0.115, 0.125, 0.46, { p: [x, 0.43, z], c: CR.porcelain, m: 0.35, ro: 0.45, seg: 12 });
+            for (const y of [0.36, 0.52]) m.cyl(0.128, 0.128, 0.03, { p: [x, y, z], ...LIT, seg: 12, open: true });
+            m.cyl(0.07, 0.115, 0.07, { p: [x, 0.69, z], c: CR.ink, m: 0.55, ro: 0.4, seg: 12 });
+            glowDot(m, 0.034, [x, 0.745, z]);
+            strut(m, [x * 0.82, 0.62, z * 0.82], [sg * 0.44, 0.47, -0.44], 0.016, { c: PAL.rubber, m: 0.1, ro: 0.8, seg: 5 });
+          });
+        }
+      }),
+      mat
+    )
+  );
+  const yaw = new THREE.Group();
+  yaw.position.y = 0.5;
+  root.add(yaw);
+  yaw.add(
+    mesh(
+      cached('cr-req-yaw-' + key, (m) => {
+        m.cyl(0.58, 0.62, 0.12, { p: [0, 0.06, 0], c: CR.porcelain, m: 0.35, ro: 0.5, seg: 16 });
+        // armoured trunnion cheeks with lit bearing bosses
+        m.sym((sg) => {
+          m.extrudeX([[-0.44, 0.08], [0.38, 0.08], [0.3, 0.42], [0.16, PY + 0.17], [-0.14, PY + 0.19], [-0.32, PY + 0.02], [-0.44, 0.36]], 0.1, { p: [sg * cx, 0, 0], c: CR.porcelain, m: 0.35, ro: 0.5, bevel: 0.02 });
+          m.extrudeX([[-0.36, 0.14], [0.3, 0.14], [0.23, 0.42], [0.1, PY + 0.08], [-0.1, PY + 0.1], [-0.26, PY - 0.02], [-0.36, 0.36]], 0.02, { p: [sg * (cx + 0.06), 0, 0], c: CR.ink, m: 0.5, ro: 0.45, bevel: 0.006 });
+          m.cyl(0.11, 0.11, 0.05, { p: [sg * (cx + 0.08), PY, 0], r3: [0, 0, HALF_PI], c: CR.inkDark, m: 0.6, ro: 0.4, seg: 12 });
+          m.torus(0.1, 0.013, { p: [sg * (cx + 0.105), PY, 0], r3: [0, HALF_PI, 0], ...LIT, seg: 12, segT: 3 });
+          lamp(m, 0.012, 0.16, 0.035, [sg * (cx + 0.075), 0.3, 0.14], { c: CR.glow });
+          strut(m, [sg * 0.2, 0.36, -0.5], [sg * (cx - 0.03), PY - 0.12, -0.14], 0.02, { ...LIT, e: 1.4, seg: 5 });
+        });
+        navStrip(m, 0.5, 0.04, 0.02, { p: [0, 0.06, 0.625] });
+        // rear power block (Crescendo: a wider capacitor bank)
+        const bw = great ? 0.62 : 0.5;
+        m.box(bw, 0.26, 0.3, { p: [0, 0.25, -0.46], c: CR.ink, m: 0.5, ro: 0.5, bevel: 0.04 });
+        lamp(m, bw * 0.6, 0.03, 0.02, [0, 0.3, -0.615], { c: CR.glow });
+        if (T >= 2) {
+          const xs = great ? [-0.2, 0, 0.2] : [-0.15, 0.15];
+          for (const x of xs) {
+            m.cyl(0.065, 0.07, 0.22, { p: [x, 0.48, -0.52], c: CR.porcelain, m: 0.35, ro: 0.45, seg: 10 });
+            m.cyl(0.072, 0.072, 0.025, { p: [x, 0.52, -0.52], ...LIT, seg: 10, open: true });
+            m.cyl(0.04, 0.065, 0.04, { p: [x, 0.61, -0.52], c: CR.ink, m: 0.55, ro: 0.4, seg: 10 });
+          }
+        }
+      }),
+      mat
+    )
+  );
+  const pitch = new THREE.Group();
+  pitch.position.set(0, PY, 0);
+  yaw.add(pitch);
+  // the cage, centred on the trunnion axis so it turns in place as the barrel pitches
+  pitch.add(
+    mesh(
+      cached('cr-req-cage-' + key, (m) => {
+        m.sym((sg) => m.cyl(0.085, 0.085, cx - 0.22, { p: [(sg * (cx + 0.22)) / 2, 0, 0], r3: [0, 0, HALF_PI], c: CR.ink, m: 0.6, ro: 0.4, seg: 12 }));
+        m.cyl(0.22, 0.16, 0.08, { p: [0, -ch, 0], c: CR.ink, m: 0.55, ro: 0.4, seg: 12 });
+        m.cone(0.07, 0.12, { p: [0, -ch - 0.1, 0], r3: [Math.PI, 0, 0], c: CR.inkDark, m: 0.6, ro: 0.4, seg: 6 });
+        // open crown ring with spokes and a lit finial
+        m.torus(0.2, 0.026, { p: [0, ch, 0], r3: [HALF_PI, 0, 0], c: CR.ink, m: 0.6, ro: 0.4, seg: 16, segT: 4 });
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * TAU + Math.PI;
+          m.box(0.028, 0.028, 0.2, { p: [Math.sin(a) * 0.1, ch, Math.cos(a) * 0.1], r3: [0, a, 0], c: CR.ink, m: 0.6, ro: 0.4, bevel: 0 });
+        }
+        m.cyl(0.045, 0.055, 0.06, { p: [0, ch + 0.01, 0], c: CR.inkDark, m: 0.6, ro: 0.4, seg: 8 });
+        m.cone(0.03, 0.13, { p: [0, ch + 0.1, 0], c: CR.porcelain, m: 0.5, ro: 0.35, seg: 6 });
+        glowDot(m, 0.026, [0, ch + 0.17, 0], 2.6);
+        // six bowed bars (none at the front, where the barrel socket sits)
+        for (let k = 0; k < 6; k++) {
+          const a = Math.PI / 6 + (k * Math.PI) / 3, s = Math.sin(a), c = Math.cos(a);
+          const P0 = [s * 0.19, -ch + 0.02, c * 0.19], P1 = [s * cw, 0, c * cw], P2 = [s * 0.2, ch, c * 0.2];
+          strut(m, P0, P1, 0.02, { c: CR.porcelain, m: 0.55, ro: 0.35, seg: 5 });
+          strut(m, P1, P2, 0.02, { c: CR.porcelain, m: 0.55, ro: 0.35, seg: 5 });
+          m.ico(0.034, { p: P1, c: CR.ink, m: 0.6, ro: 0.4 });
+        }
+        // barrel socket + rear feed
+        const sr = great ? 0.17 : 0.15;
+        m.cyl(sr, sr, 0.2, { p: [0, 0, zs + 0.1], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 14 });
+        m.torus(sr, 0.015, { p: [0, 0, zs + 0.2], ...LIT, seg: 16, segT: 3 });
+        m.box(0.16, 0.18, 0.1, { p: [0, 0, -0.3], c: CR.ink, m: 0.5, ro: 0.45, bevel: 0 });
+        lamp(m, 0.1, 0.02, 0.02, [0, 0.05, -0.355], { c: CR.glow });
+        if (spec) {
+          // fixed containment rings (the spinning set lives on the barrel for A / B)
+          for (const y of [0.2, -0.2]) m.torus(cw + 0.07, 0.016, { p: [0, y, 0], r3: [HALF_PI, 0, 0], ...LIT, seg: 20, segT: 3 });
+        }
+      }),
+      mat
+    )
+  );
+  // the Herald core (its own material; the game ramps it while charging and turns it)
+  const orbMat = new THREE.MeshStandardMaterial({ color: 0xebe5ff, emissive: CR.core, emissiveIntensity: 1.4, roughness: 0.12, metalness: 0.1, flatShading: true });
+  const cs = great ? 1.2 : T >= 2 ? 1.08 : 1;
+  const orb = new THREE.Group();
+  pitch.add(orb);
+  orb.add(glowMesh(sharedGeo('cr-req-crystal', () => crystalGeo(0.13, 0.27, 0.2)), orbMat, [0, 0.02, 0], [cs, cs, cs]));
+  if (T >= 2) {
+    const sat = sharedGeo('cr-req-shard', () => crystalGeo(0.035, 0.08, 0.06));
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * TAU + 0.5;
+      const o = glowMesh(sat, orbMat, [Math.sin(a) * 0.19 * cs, -0.06 + i * 0.05, Math.cos(a) * 0.19 * cs]);
+      o.rotation.set(Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4);
+      orb.add(o);
+    }
+  }
+  orb.add(
+    mesh(
+      cached('cr-req-clamp-' + cs, (m) => {
+        // re-tuning clamp around the crystal's waist
+        m.torus(0.15 * cs, 0.014, { p: [0, 0.02, 0], r3: [HALF_PI, 0, 0], c: CR.inkDark, m: 0.6, ro: 0.4, seg: 16, segT: 3 });
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * TAU;
+          m.box(0.04, 0.06, 0.04, { p: [Math.sin(a) * 0.15 * cs, 0.02, Math.cos(a) * 0.15 * cs], r3: [0, a, 0], c: CR.porcelain, m: 0.5, ro: 0.4, bevel: 0 });
+        }
+      }),
+      mat,
+      false
+    )
+  );
+  // barrel (recoil group, rests at z = 0)
+  const g = new THREE.Group();
+  pitch.add(g);
+  let spinRings, mzZ;
+  /** A group whose local Y runs along the barrel (+Z), so the game's Y spin turns it about the bore. */
+  const boreSpinner = (geoMesh) => {
+    const axis = new THREE.Group();
+    axis.rotation.x = HALF_PI;
+    g.add(axis);
+    const sp = new THREE.Group();
+    axis.add(sp);
+    geoMesh.rotation.x = -HALF_PI;
+    sp.add(geoMesh);
+    return sp;
+  };
+  if (drum) {
+    // Overture: a revolving drum of four lens tubes converging on a focus ring
+    g.add(
+      mesh(
+        cached('cr-req-drum-frame', (m) => {
+          m.cyl(0.105, 0.105, 0.24, { p: [0, 0, 0.42], r3: RZ, c: CR.inkDark, m: 0.6, ro: 0.4, seg: 12 });
+          m.cyl(0.2, 0.16, 0.14, { p: [0, 0, 0.57], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 16 });
+          m.torus(0.195, 0.014, { p: [0, 0, 0.64], ...LIT, seg: 18, segT: 3 });
+          m.cyl(0.035, 0.035, 0.96, { p: [0, 0, 1.12], r3: RZ, c: PAL.darkSteel, m: 0.85, ro: 0.35, seg: 8 });
+          m.cyl(0.075, 0.05, 0.1, { p: [0, 0, 1.56], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 12 });
+          m.torus(0.1, 0.02, { p: [0, 0, 1.6], ...LIT, e: 2.4, seg: 16, segT: 4 });
+          for (let i = 0; i < 3; i++) {
+            const a = HALF_PI + (i / 3) * TAU;
+            m.box(0.02, 0.05, 0.02, { p: [Math.cos(a) * 0.085, Math.sin(a) * 0.085, 1.6], r3: [0, 0, a - HALF_PI], c: CR.ink, m: 0.6, ro: 0.4, bevel: 0 });
+          }
+          m.cyl(0.06, 0.06, 0.02, { p: [0, 0, 1.615], r3: RZ, c: CR.white, m: 0, ro: 0.15, e: 2.8, seg: 12 });
+        }),
+        mat
+      )
+    );
+    spinRings = boreSpinner(
+      mesh(
+        cached('cr-req-drum', (m) => {
+          for (const z of [0.7, 1.04]) m.cyl(0.215, 0.215, 0.04, { p: [0, 0, z], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 12 });
+          m.cyl(0.07, 0.07, 0.4, { p: [0, 0, 0.87], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 10 });
+          for (let k = 0; k < 4; k++) {
+            const a = Math.PI / 4 + (k * Math.PI) / 2, x = Math.cos(a) * 0.14, y = Math.sin(a) * 0.14;
+            m.cyl(0.048, 0.055, 0.76, { p: [x, y, 1.06], r3: RZ, c: CR.porcelain, m: 0.4, ro: 0.4, seg: 8 });
+            m.torus(0.062, 0.013, { p: [x, y, 1.2], ...LIT, seg: 8, segT: 3 });
+            m.cyl(0.062, 0.05, 0.06, { p: [x, y, 1.45], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 8 });
+            m.cyl(0.045, 0.045, 0.012, { p: [x, y, 1.483], r3: RZ, c: CR.white, m: 0, ro: 0.15, e: 2.6, seg: 8 });
+          }
+        }),
+        mat
+      )
+    );
+    mzZ = 1.68;
+  } else if (great) {
+    // Crescendo: one enormous faceted lens behind a stack of capacitor rings
+    const zl = 1.72, LR = 0.27, LH = 0.3;
+    g.add(
+      mesh(
+        cached('cr-req-great', (m) => {
+          m.cyl(0.135, 0.135, 0.22, { p: [0, 0, 0.53], r3: RZ, c: CR.inkDark, m: 0.6, ro: 0.4, seg: 14 });
+          m.cyl(0.12, 0.14, zl - 0.6, { p: [0, 0, (zl + 0.6) / 2], r3: RZ, c: CR.porcelain, m: 0.4, ro: 0.4, seg: 14 });
+          m.sym((sg) => m.box(0.035, 0.07, zl - 0.7, { p: [sg * 0.15, 0, (zl + 0.66) / 2], c: CR.ink, m: 0.5, ro: 0.45, bevel: 0 }));
+          lamp(m, 0.03, 0.02, zl - 0.75, [0, 0.135, (zl + 0.7) / 2], { c: CR.glow, e: 1.6 });
+          m.cyl(LR + 0.05, 0.15, LH, { p: [0, 0, zl + LH / 2], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 16 });
+          m.torus(LR + 0.05, 0.026, { p: [0, 0, zl + LH], c: CR.porcelain, m: 0.5, ro: 0.35, seg: 20, segT: 3 });
+          m.ico(LR, { p: [0, 0, zl + LH - 0.01], s: [1, 1, 0.32], c: CR.white, m: 0, ro: 0.15, e: 2.8, detail: 1 });
+          for (let k = 0; k < 4; k++) {
+            const phi = Math.PI / 4 + (k * Math.PI) / 2, rp = LR + 0.08;
+            m.box(0.14, 0.025, 0.26, { p: [Math.cos(phi) * rp, Math.sin(phi) * rp, zl + LH - 0.06], r3: [-0.4, 0, phi - HALF_PI], order: 'ZXY', c: CR.porcelain, m: 0.45, ro: 0.4, bevel: 0 });
+          }
+        }),
+        mat
+      )
+    );
+    spinRings = boreSpinner(
+      mesh(
+        cached('cr-req-stack', (m) => {
+          for (let i = 0; i < 5; i++) {
+            const z = 0.74 + i * 0.22;
+            m.cyl(0.235, 0.235, 0.07, { p: [0, 0, z], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 14 });
+            m.cyl(0.24, 0.24, 0.022, { p: [0, 0, z], r3: RZ, ...LIT, e: 1.8 + i * 0.15, seg: 14, open: true });
+            for (let k = 0; k < 4; k++) {
+              const a = (k / 4) * TAU + i * 0.4;
+              m.box(0.06, 0.06, 0.1, { p: [Math.cos(a) * 0.25, Math.sin(a) * 0.25, z], r3: [0, 0, a], c: CR.porcelain, m: 0.45, ro: 0.4, bevel: 0 });
+            }
+          }
+        }),
+        mat
+      )
+    );
+    mzZ = zl + LH + 0.09;
+  } else {
+    const zl = tier >= 2 ? 1.3 : 1.18, LR = tier >= 2 ? 0.18 : 0.13, LH = tier >= 2 ? 0.22 : 0.17;
+    g.add(
+      mesh(
+        cached('cr-req-barrel-' + tier, (m) => {
+          m.cyl(0.105, 0.105, 0.24, { p: [0, 0, 0.42], r3: RZ, c: CR.inkDark, m: 0.6, ro: 0.4, seg: 12 });
+          m.cyl(0.085, 0.1, zl - 0.5, { p: [0, 0, (zl + 0.5) / 2], r3: RZ, c: CR.porcelain, m: 0.4, ro: 0.4, seg: 12 });
+          m.box(0.05, 0.04, zl - 0.62, { p: [0, 0.1, (zl + 0.58) / 2], c: CR.ink, m: 0.5, ro: 0.45, bevel: 0 });
+          const nc = tier >= 2 ? 4 : 2;
+          for (let i = 0; i < nc; i++) {
+            const z = 0.66 + (i * (zl - 0.86)) / Math.max(1, nc - 1);
+            m.torus(0.122, 0.024, { p: [0, 0, z], ...LIT, seg: 14, segT: 3 });
+            for (const dz of [-0.045, 0.045]) m.cyl(0.118, 0.118, 0.025, { p: [0, 0, z + dz], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 10 });
+          }
+          m.cyl(LR + 0.04, 0.11, LH, { p: [0, 0, zl + LH / 2], r3: RZ, c: CR.ink, m: 0.55, ro: 0.4, seg: 16 });
+          m.torus(LR + 0.035, 0.02, { p: [0, 0, zl + LH], c: CR.porcelain, m: 0.5, ro: 0.35, seg: 16, segT: 3 });
+          if (tier >= 2) {
+            // Herald-core lens: a faceted crystal lens flanked by three re-tuned shards
+            m.ico(LR, { p: [0, 0, zl + LH - 0.01], s: [1, 1, 0.34], c: CR.white, m: 0, ro: 0.15, e: 2.6 });
+            for (let i = 0; i < 3; i++) {
+              const a = HALF_PI + (i / 3) * TAU;
+              m.ico(0.045, { p: [Math.cos(a) * (LR + 0.075), Math.sin(a) * (LR + 0.075), zl + LH - 0.02], s: [0.6, 0.6, 2.4], c: CR.white, m: 0, ro: 0.2, e: 2.2 });
+            }
+          } else m.cyl(LR, LR, 0.02, { p: [0, 0, zl + LH + 0.004], r3: RZ, c: CR.white, m: 0, ro: 0.15, e: 2.6, seg: 16 });
+        }),
+        mat
+      )
+    );
+    // containment rings around the cage (spin about the cage's vertical axis)
+    spinRings = new THREE.Group();
+    pitch.add(spinRings);
+    spinRings.add(
+      mesh(
+        cached('cr-req-rings-' + tier, (m) => {
+          for (const y of tier >= 2 ? [0.2, -0.2] : [0.2]) {
+            m.torus(0.34, 0.018, { p: [0, y, 0], r3: [HALF_PI, 0, 0], ...LIT, seg: 24, segT: 3 });
+            for (let i = 0; i < 3; i++) {
+              const a = (i / 3) * TAU + (y < 0 ? Math.PI / 3 : 0), s = Math.sin(a), c = Math.cos(a);
+              m.box(0.05, 0.05, 0.08, { p: [s * 0.34, y, c * 0.34], r3: [0, a, 0], c: CR.ink, m: 0.6, ro: 0.4, bevel: 0 });
+              m.cone(0.018, 0.05, { p: [s * 0.29, y, c * 0.29], r3: [-HALF_PI, a, 0], order: 'YXZ', ...LIT, e: 2.4, seg: 4 });
+            }
+          }
+        }),
+        mat,
+        false
+      )
+    );
+    mzZ = zl + LH + 0.07;
+  }
+  const mz = new THREE.Object3D();
+  mz.position.z = mzZ;
+  g.add(mz);
+  return { root, yaw, pitch, muzzles: [mz], recoil: [g], orb, orbMat, spinRings, topY: 0.5 + PY + ch + 0.24, recoilDist: drum ? 0.06 : great ? 0.2 : 0.14 };
+}
+
+Object.assign(TOWER_BUILDERS, {
+  silencer: (tier, mat) => silencerRig(tier, mat, tier >= 3 ? 'a' : undefined),
+  requiem: (tier, mat) => requiemRig(tier, mat, tier >= 3 ? 'a' : undefined),
+});
+Object.assign(VARIANT_B, {
+  silencer: (mat) => silencerRig(3, mat, 'b'),
+  requiem: (mat) => requiemRig(3, mat, 'b'),
 });
 
 export function buildTowerModel(type, tier, variant) {
