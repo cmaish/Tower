@@ -56,6 +56,10 @@ export class Game {
     this.overdrive = (mapDef.n || 1) >= OVERDRIVE_OP;
   }
 
+  /** From Act III (twenty years on) the story addresses the player as Commodore. */
+  get commodore() {
+    return (this.def.n || 1) >= 9;
+  }
   /** Map rules can take structures off the table (with an in-world reason). */
   isLocked(type) {
     return !!this.rules.lock?.[type];
@@ -787,7 +791,7 @@ export class Game {
     if (this.phase !== 'battle') return;
     this.phase = 'victory';
     this.cancelModes();
-    this.say('victory');
+    this.say(this.commodore ? 'victory_commodore' : 'victory');
     this.audio.music.sting('victory');
     this.victoryOrbit();
     const stars = this.integrity >= this.maxIntegrity ? 3 : this.integrity >= this.maxIntegrity * 0.5 ? 2 : 1;

@@ -302,7 +302,7 @@ class App {
     const begin = () => {
       if (this.game !== g) return;
       g.introFlyover();
-      setTimeout(() => g.say('welcome'), 600);
+      setTimeout(() => g.say(g.commodore ? 'welcome_commodore' : 'welcome'), 600);
       const deployTip = touchUI() ? 'Tap DEPLOY to send the first wave early for bonus credits.' : 'Press SPACE to deploy the first wave early.';
       const kinds = new Set(g.level.routes.map((r) => r.kind));
       const where = kinds.has('sea') ? (kinds.has('land') ? 'the roads and sea lanes' : 'the sea lanes') : 'the roads';

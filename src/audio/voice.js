@@ -3,6 +3,7 @@
 
 const LINES = {
   welcome: 'Perimeter Command online. Welcome back, Commander.',
+  welcome_commodore: 'Perimeter Command online. Welcome back, Commodore.',
   wave_incoming: 'Hostile forces approaching.',
   deploying: 'Deploying structure.',
   complete: 'Structure online.',
@@ -23,6 +24,7 @@ const LINES = {
   storm: 'Warning. Electrical storm approaching.',
   storm_over: 'Storm front has passed.',
   victory: 'Sector secured. Well done, Commander.',
+  victory_commodore: 'Sector secured. Well done, Commodore.',
   defeat: 'The perimeter has fallen.',
   promoted: 'Defense promoted.',
   repairing: 'Repairs under way.',
@@ -43,7 +45,7 @@ const COOLDOWN = { insufficient: 2.5, cant_build: 2.5 };
 const DEFAULT_COOLDOWN = 4;
 // 3 = interrupts anything; 2 = important; 1 = routine.
 const PRIORITY = {
-  victory: 3, defeat: 3,
+  victory: 3, victory_commodore: 3, defeat: 3,
   under_attack: 2, boss: 2, final_wave: 2, lost: 2, low_power: 2,
   wave_incoming: 2, air_incoming: 2, stealth: 2, storm: 2, orbital_ready: 1.5, airstrike_ready: 1.5,
   artillery: 2, shields: 2, menders: 2, boss_down: 2,
