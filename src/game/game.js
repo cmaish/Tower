@@ -1,6 +1,7 @@
 // Battle orchestration: world, economy, power, waves, interaction modes.
 import * as THREE from 'three';
 import { Level, T, TILE } from '../world/level.js';
+import { THEMES } from '../world/maps.js';
 import { Terrain } from '../world/terrain.js';
 import { Environment, createWater } from '../world/environment.js';
 import { Props } from '../world/props.js';
@@ -43,8 +44,13 @@ export class Game {
     this.messages = [];
     this.stats = { kills: 0, built: 0, lost: 0, earned: 0, spent: 0, leaked: 0, start: 0 };
     this.rules = mapDef.rules || {};
-    // which army you command: the Perimeter Command roster or the Tidebreak maritime one
-    this.arsenal = ARSENALS[mapDef.arsenal || 'perimeter'];
+    // which army you command; buildings the ground cannot take (torpedoes with no sea lanes, tidal
+    // generators with no water, extractors with no crystal) are left out unless a map rule bans them by name
+    const A = ARSENALS[mapDef.arsenal || 'perimeter'];
+    const sea = !!mapDef.lanes?.length, ore = !!mapDef.crystals?.length;
+    const wet = sea || ((!!mapDef.water?.length || !!mapDef.islands?.length) && !THEMES[mapDef.theme]?.frozen); // no turbines in ice
+    const fits = (t) => this.isLocked(t) || !((BUILDINGS[t].navalOnly && !sea) || (BUILDINGS[t].nearWater && !wet) || (BUILDINGS[t].nearCrystal && !ore));
+    this.arsenal = { defense: A.defense.filter(fits), support: A.support.filter(fits) };
     this.tech = new TechState(this);
     // Mk IV Overdrive kits arrive with Act II
     this.overdrive = (mapDef.n || 1) >= OVERDRIVE_OP;
@@ -157,6 +163,7 @@ export class Game {
     this.mode = null;
     this.selected = null;
     this.hover = { tile: null, point: null, enemy: null, building: null };
+    this.placePresets();
     // camera start: look at HQ, then sweep
     this.cam.jumpTo(L.hqCenter.x * 0.5, L.hqCenter.z * 0.5, 62);
     progress(0.85, 'Compiling shaders');
@@ -418,7 +425,7 @@ export class Game {
     }
     if (!this.spawnQueue.length) {
       if (this.nextWave) {
-        if (this.countdown <= 0 && this.waveIdx > 0) this.countdown = this.nextWave.n % 5 === 1 ? 24 : 16;
+        if (this.countdown <= 0 && this.waveIdx > 0) this.countdown = this.rules.waveGap ?? (this.nextWave.n % 5 === 1 ? 24 : 16);
         this.countdown -= dt;
         if (this.countdown <= 0) this.startWave();
       } else if (this.endless) {
@@ -547,6 +554,49 @@ export class Game {
     this.shakeAt(b.pos, 0.08);
     this.emit('built', b);
     return b;
+  }
+
+  /**
+   * Structures already standing when the operation starts (map `preset`): each entry is
+   * { t: type, at: [i, j], tier, spec, hp (0..1), obsolete }. A position that is not buildable is moved
+   * to the nearest tile that is (and, for drills and tidal turbines, next to crystal or water).
+   */
+  placePresets() {
+    const L = this.level;
+    const ok = (def, i, j) => {
+      for (let y = j; y < j + def.size; y++) for (let x = i; x < i + def.size; x++) if (!L.isBuildable(x, y)) return false;
+      if (def.size > 1) {
+        const e0 = L.elev[L.idx(i, j)];
+        for (let y = j; y < j + def.size; y++) for (let x = i; x < i + def.size; x++) if (L.elev[L.idx(x, y)] !== e0) return false;
+      }
+      if (def.nearCrystal && !L.nearCrystal(i, j, def.size, def.size)) return false;
+      if (def.nearWater && !L.nearWater(i, j, def.size, def.size)) return false;
+      return true;
+    };
+    for (const p of this.def.preset || []) {
+      const def = BUILDINGS[p.t];
+      let spot = null;
+      for (let r = 0; r <= 4 && !spot; r++)
+        for (let dj = -r; dj <= r && !spot; dj++)
+          for (let di = -r; di <= r && !spot; di++) {
+            if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+            if (ok(def, p.at[0] + di, p.at[1] + dj)) spot = [p.at[0] + di, p.at[1] + dj];
+          }
+      if (!spot) continue;
+      const [i, j] = spot;
+      const b = new Building(this, p.t, i, j);
+      for (let y = j; y < j + def.size; y++) for (let x = i; x < i + def.size; x++) L.occupant[L.idx(x, y)] = b;
+      this.buildings.push(b);
+      for (let k = 0; k < (p.tier || 0) && k < b.maxTier; k++) b.upgrade(k === 1 ? p.spec || 'a' : undefined);
+      b.state = 'active';
+      b.setBuildProgress(1);
+      b.placedAt = -1e9; // never counts as freshly placed, so selling returns salvage, not a full refund
+      b.hp = Math.max(1, Math.round(b.maxHp * (p.hp ?? 1)));
+      b.obsolete = !!p.obsolete;
+      b.preset = true;
+    }
+    this.terrain.refreshTiles();
+    this.updatePower();
   }
 
   onBuildingComplete(b) {

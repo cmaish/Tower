@@ -388,7 +388,7 @@ export class Menus {
     const idx = MAPS.findIndex((m) => m.id === game.def.id);
     const nextMap = MAPS[idx + 1];
     const el = h(`<div class="modal results ${result.win ? 'win' : 'lose'}"><div class="panel dlg">
-      <div class="res-banner">${result.win ? (game.def.finale ? 'THE FRONT IS QUIET' : 'SECTOR SECURED') : 'PERIMETER FALLEN'}</div>
+      <div class="res-banner">${result.win ? (game.def.finale ? game.def.finaleBanner || 'THE FRONT IS QUIET' : 'SECTOR SECURED') : 'PERIMETER FALLEN'}</div>
       <div class="res-sub">${game.def.op} · ${game.def.name} · ${DIFFICULTY[game.diffKey].label.toUpperCase()}</div>
       ${result.win ? `<div class="res-stars">${[0, 1, 2].map((k) => `<i class="${k < result.stars ? 'on' : ''}" style="animation-delay:${0.3 + k * 0.25}s">★</i>`).join('')}</div>` : ''}
       ${result.win && game.def.debrief ? `<div class="res-debrief">${game.def.debrief}</div>` : ''}

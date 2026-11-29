@@ -1,6 +1,7 @@
 // Mission/map definitions. Coordinates are in tiles (1 tile = 2 world units).
 // Roads are polylines of tile coords; the first point may lie outside the map
 // (enemy spawn). Every road must eventually connect to the HQ entrance.
+import { addLateWarThemes, lateWarCampaign } from './latewar.js';
 
 export const THEMES = {
   temperate: {
@@ -467,6 +468,9 @@ export const THEMES = {
     blightBoost: 1.3,
   },
 };
+
+// Acts IV and V add fiercer variants of these looks
+addLateWarThemes(THEMES);
 
 
 export const MAPS = [
@@ -1042,6 +1046,9 @@ export const MAPS = [
   },
 ];
 
+// Acts IV and V: four revisited battlefields, then the four operations of the finale
+MAPS.push(...lateWarCampaign(MAPS));
+
 // 1-based campaign position, used for research and Overdrive gating
 MAPS.forEach((m, i) => (m.n = i + 1));
 
@@ -1050,6 +1057,8 @@ export const ACTS = [
   { from: 1, title: 'ACT I · THE FRONT' },
   { from: 5, title: 'ACT II · THORNFIRE' },
   { from: 9, title: 'ACT III · TIDEBREAK' },
+  { from: 13, title: 'ACT IV · THE LONG RETREAT' },
+  { from: 17, title: 'ACT V · THE SILENCE ENGINE' },
 ];
 
 export function getMap(id) {

@@ -407,7 +407,7 @@ export class HUD {
         ${targeting}
         ${choose ? `<div class="sp-choose">${def.specs.map((sp) => `<button class="btn spec" data-k="${sp.key}" title="${sp.blurb}"><span class="sc-l">${sp.label.toUpperCase()}</span><span class="sc-b">${sp.blurb}</span><b>$${sp.cost}</b></button>`).join('')}</div>` : ''}
         <div class="sp-actions">
-          ${choose ? '' : `<button class="btn act up" ${next ? '' : 'disabled'}>${ICON.up}<span>${next ? `${next.label || 'UPGRADE'} <b>$${next.cost}</b>` : b.state === 'building' ? 'DEPLOYING…' : 'MAX LEVEL'}</span></button>`}
+          ${choose ? '' : `<button class="btn act up" ${next ? '' : 'disabled'}>${ICON.up}<span>${next ? `${next.label || 'UPGRADE'} <b>$${next.cost}</b>` : b.state === 'building' ? 'DEPLOYING…' : b.obsolete ? 'OBSOLETE' : 'MAX LEVEL'}</span></button>`}
           <button class="btn act rep">${ICON.wrench}<span>REPAIR</span></button>
           <button class="btn act sell">${ICON.sell}<span>SELL <b class="sell-v">$${b.sellValue}</b></span></button>
         </div>

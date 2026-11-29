@@ -61,11 +61,15 @@ export function generateWaves(def, kinds) {
       const ok = routesFor(type);
       groups.push({ type, count, route: ok[route % ok.length], delay, spacing: SPACING[type] });
     };
-    // Boss waves
+    // Boss waves (a map may schedule several bosses together on different routes)
     const boss = bossFor(def, w, total);
     if (boss) {
-      add(boss, 1, rng.int(0, nRoutes - 1), 6);
-      budget -= ENEMIES[boss].threat * 0.6;
+      const list = Array.isArray(boss) ? boss : [boss];
+      let r0 = rng.int(0, nRoutes - 1);
+      list.forEach((b, k) => {
+        add(b, 1, r0++, 6 + k * 9);
+        budget -= ENEMIES[b].threat * 0.6;
+      });
       tags.push('boss');
     }
     let theme = 'mixed';

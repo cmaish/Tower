@@ -73,7 +73,7 @@ export class Building {
   }
   /** True when the next upgrade is a choice between two specialisations. */
   get choosingSpec() {
-    return !!this.def.specs && this.tier === 1 && this.state === 'active';
+    return !!this.def.specs && this.tier === 1 && this.state === 'active' && !this.obsolete;
   }
   get isDefense() {
     return this.def.cat === 'defense';
@@ -109,7 +109,7 @@ export class Building {
     return this.def.specs ? (this.game.overdrive ? 3 : 2) : this.def.tiers.length - 1;
   }
   get canUpgrade() {
-    return this.tier < this.maxTier && this.state === 'active';
+    return this.tier < this.maxTier && this.state === 'active' && !this.obsolete;
   }
   get upgradeCost() {
     if (!this.canUpgrade) return 0;

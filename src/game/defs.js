@@ -494,6 +494,8 @@ for (const t of TIDE_DEFENSES) BUILDINGS[t].specs = SPECS[t];
 export const ARSENALS = {
   perimeter: { defense: DEFENSES, support: SUPPORT },
   maritime: { defense: TIDE_DEFENSES, support: TIDE_SUPPORT },
+  // Acts IV and V: the modern towers, with whichever power and income buildings the ground allows
+  vanguard: { defense: TIDE_DEFENSES, support: ['reactor', 'extractor', 'tidal', 'uplink'] },
 };
 
 // Enemy roster. speed in world units/sec. weapon targets player structures.
