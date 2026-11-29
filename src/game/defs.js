@@ -16,6 +16,8 @@ export const WARHEADS = {
   emp: { inf: 1.1, light: 1.0, heavy: 0.9, air: 0 },
   torpedo: { inf: 0, light: 1.15, heavy: 1.35, air: 0 },
   flechette: { inf: 1.0, light: 1.0, heavy: 0.4, air: 0.9 }, // tungsten darts: punch through light hulls
+  resonance: { inf: 0.8, light: 1.0, heavy: 1.15, air: 1.0 }, // counter-resonance: unmakes big machines
+  sonic: { inf: 1.0, light: 1.0, heavy: 1.0, air: 1.0 },
 };
 
 export const ARMOR_LABEL = { inf: 'Infantry', light: 'Light vehicle', heavy: 'Heavy armour', air: 'Aircraft' };
@@ -497,6 +499,61 @@ export const ARSENALS = {
   // Acts IV and V: the modern towers, with whichever power and income buildings the ground allows
   vanguard: { defense: TIDE_DEFENSES, support: ['reactor', 'extractor', 'tidal', 'uplink'] },
 };
+
+// ---------------------------------------------------------------- counter-resonance hardware (Acts IV and V)
+// Built from what Sato learned recording the Choir; a map adds them to its arsenal with `addDefense`.
+Object.assign(BUILDINGS, {
+  silencer: {
+    name: 'Silencer',
+    short: 'SILENCER',
+    cat: 'defense',
+    hotkey: 'z',
+    size: 1,
+    power: 30,
+    hp: 600,
+    warhead: 'sonic',
+    air: true,
+    ground: true,
+    needsPower: true,
+    desc: 'Counter-resonance emitter. Choir machines inside its field slow down, take more damage, and lose their tricks: shields stop protecting and recharging, repairs and jamming stop, cloaks fail. Requires full power.',
+    strong: 'Shields, healers, jammers, bosses',
+    weak: 'Deals no damage of its own',
+    tiers: [
+      { cost: 900, range: 6.5, slow: 0.7, vuln: 1.15, mode: 'aura' },
+      { cost: 650, range: 7.5, slow: 0.62, vuln: 1.2, mode: 'aura', label: 'Tuned emitters' },
+    ],
+  },
+  requiem: {
+    name: 'Requiem Cannon',
+    short: 'REQUIEM',
+    cat: 'defense',
+    hotkey: 'c',
+    size: 1,
+    power: 70,
+    hp: 900,
+    warhead: 'resonance',
+    air: true,
+    ground: true,
+    needsPower: true,
+    targetMode: 'strong',
+    turn: 1.6,
+    desc: 'Built around a salvaged Herald core. Charges a beam that strips part of its target\'s maximum armour as well as dealing heavy damage. Hunts the strongest target in range. Requires full power.',
+    strong: 'Bosses and heavy machines',
+    weak: 'Slow to charge, very power hungry',
+    tiers: [
+      { cost: 2200, dmg: 600, pct: 0.03, rof: 0.2, range: 15, mode: 'requiem' },
+      { cost: 1400, dmg: 900, pct: 0.04, rof: 0.22, range: 16, mode: 'requiem', label: 'Herald-core lens' },
+    ],
+  },
+});
+BUILDINGS.silencer.specs = [
+  { key: 'a', label: 'Dirge Field', mode: 'aura', cost: 1100, range: 9, slow: 0.55, vuln: 1.3, blurb: 'A wider, deeper field: everything inside crawls and breaks easier.' },
+  { key: 'b', label: 'Shatter Pulse', mode: 'aura', cost: 1200, range: 7.5, slow: 0.62, vuln: 1.2, pulse: { every: 2.5, dmg: 60, pct: 0.03 }, blurb: 'Every few seconds the field rings and tears a share of every machine\'s armour.' },
+];
+BUILDINGS.requiem.specs = [
+  { key: 'a', label: 'Overture', mode: 'requiem', cost: 1800, dmg: 1000, pct: 0.045, rof: 0.33, range: 16, blurb: 'Twin lenses: fires half again as often.' },
+  { key: 'b', label: 'Crescendo', mode: 'requiem', cost: 1900, dmg: 1100, pct: 0.05, rof: 0.22, range: 17, crescendo: 0.4, blurb: 'Each hit on the same target is 40% stronger than the last, up to three times.' },
+];
 
 // Enemy roster. speed in world units/sec. weapon targets player structures.
 export const ENEMIES = {

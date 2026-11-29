@@ -50,7 +50,7 @@ export class Game {
     const sea = !!mapDef.lanes?.length, ore = !!mapDef.crystals?.length;
     const wet = sea || ((!!mapDef.water?.length || !!mapDef.islands?.length) && !THEMES[mapDef.theme]?.frozen); // no turbines in ice
     const fits = (t) => this.isLocked(t) || !((BUILDINGS[t].navalOnly && !sea) || (BUILDINGS[t].nearWater && !wet) || (BUILDINGS[t].nearCrystal && !ore));
-    this.arsenal = { defense: A.defense.filter(fits), support: A.support.filter(fits) };
+    this.arsenal = { defense: [...A.defense, ...(mapDef.addDefense || [])].filter(fits), support: A.support.filter(fits) };
     this.tech = new TechState(this);
     // Mk IV Overdrive kits arrive with Act II
     this.overdrive = (mapDef.n || 1) >= OVERDRIVE_OP;
@@ -397,6 +397,8 @@ export class Game {
       this.audio.play('boss_horn', { volume: 0.9 });
       this.audio.music.sting('boss');
     }
+    if (w.n === 2 && this.arsenal.defense.includes('silencer')) this.hint('silencer', 'TIP: A Silencer slows every Choir machine in its field, makes it take more damage, and switches off its shields, repairs, jamming and cloaking. Put it where your heavy guns already fire.');
+    if (w.n === 4 && this.arsenal.defense.includes('requiem')) this.hint('requiem', 'TIP: The Requiem Cannon strips a share of its target\'s maximum armour with every shot and hunts the strongest machine in range. Keep it powered for the bosses.');
     if (w.n === 3) this.hint('upgrade', 'TIP: Select a tower to upgrade it, change its targeting, or repair it. High ground grants +15% range.');
     if (w.n === 5) this.econHint();
     else if (w.tags.includes('stealth') && !this.sawStealth) {
@@ -1061,7 +1063,7 @@ export class Game {
         }
         e.protector = best;
       }
-      const jammers = this.enemies.filter((e) => e.alive && e.def.jam && !e.submerged);
+      const jammers = this.enemies.filter((e) => e.alive && e.def.jam && !e.submerged && !(e.silencedT > 0));
       for (const b of this.buildings) {
         let j = false;
         if (b.isDefense) for (const e of jammers) if (Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) < e.def.jam.radius) j = true;

@@ -68,6 +68,9 @@ export class Enemy {
       }
     }
     this.stunT = 0;
+    this.silencedT = 0; // inside a Silencer's field: slowed, vulnerable, abilities suppressed
+    this.silenceSlow = 1;
+    this.silenceVuln = 1;
     this.protector = null;
     if (d.shield) {
       this.shieldMax = this.maxHp * d.shield.hp;
@@ -244,11 +247,24 @@ export class Enemy {
       }
     }
     // the Matriarch knits itself back together when left alone
-    if (this.def.regen && this.hp < this.maxHp && (this.submerged || g.time - this.lastHitT > 3)) {
+    if (this.def.regen && !(this.silencedT > 0) && this.hp < this.maxHp && (this.submerged || g.time - this.lastHitT > 3)) {
       this.hp = Math.min(this.maxHp, this.hp + this.maxHp * this.def.regen * dt * (this.submerged ? 1.8 : 1));
     }
     if (this.type === 'herald' && this.enraged) this.speedBoost = 1.6;
     if (this.type === 'matriarch' && this.enraged) this.speedBoost = 1.25;
+  }
+
+  /** A Silencer's field: overlapping fields keep the strongest slow and vulnerability. Cloaks fail inside it. */
+  silence(t, slow, vuln) {
+    if (this.silencedT <= 0) {
+      this.silenceSlow = slow;
+      this.silenceVuln = vuln;
+    } else {
+      this.silenceSlow = Math.min(this.silenceSlow, slow);
+      this.silenceVuln = Math.max(this.silenceVuln, vuln);
+    }
+    this.silencedT = Math.max(this.silencedT, t);
+    if (this.cloaked) this.revealT = Math.max(this.revealT, t);
   }
 
   get shieldUp() {
@@ -321,8 +337,9 @@ export class Enemy {
   damage(amount, warhead, source) {
     if (!this.alive || (this.submerged && !(warhead === 'torpedo' && this.def.sub))) return 0;
     this.lastHitT = this.game.time;
+    if (this.silencedT > 0) amount *= this.silenceVuln;
     const pr = this.protector;
-    if (pr && pr.shieldUp && warhead !== 'fire' && warhead !== 'orbital') {
+    if (pr && pr.shieldUp && !(pr.silencedT > 0) && warhead !== 'fire' && warhead !== 'orbital') {
       pr.absorb(amount);
       if (Math.random() < 0.3) this.game.audio.play('shield_hit', { x: this.pos.x, z: this.pos.z, volume: 0.4 });
       return amount;
@@ -434,6 +451,11 @@ export class Enemy {
       this.slowT -= dt;
       spd *= 0.45;
     }
+    if (this.silencedT > 0) {
+      this.silencedT -= dt;
+      spd *= this.silenceSlow;
+      if (this.silencedT <= 0) this.silenceSlow = this.silenceVuln = 1;
+    }
     if (this.stunT > 0) {
       this.stunT -= dt;
       spd = 0;
@@ -497,7 +519,7 @@ export class Enemy {
       }
     }
     if (this.stunT <= 0 && !this.submerged) this.updateWeapon(dt);
-    if (this.def.heal) this.updateHeal(dt);
+    if (this.def.heal && !(this.silencedT > 0)) this.updateHeal(dt);
     if (this.def.shield) this.updateShield(dt);
     this.updateVisual(dt);
     if (this.sound) {
@@ -582,7 +604,7 @@ export class Enemy {
         this.shieldHp = this.shieldMax * 0.6;
         this.game.audio.play('shield_up', { x: this.pos.x, z: this.pos.z, volume: 0.6 });
       }
-    } else if (this.game.time - (this.lastShieldHit || 0) > 3) {
+    } else if (this.game.time - (this.lastShieldHit || 0) > 3 && !(this.silencedT > 0)) {
       this.shieldHp = Math.min(this.shieldMax, this.shieldHp + this.shieldMax * 0.06 * dt);
     }
     const b = this.bubble;
@@ -684,7 +706,10 @@ export class Enemy {
       u.uFlash.value = this.flash * 0.3;
       u.uRim.value = g.hover.enemy === this ? 1.1 : this.stunT > 0 ? 0.8 : this.elite ? 0.55 : 0.14;
       if (this.stunT > 0) u.uRimColor.value.setRGB(0.4, 0.8, 2.0);
-      else if (this.elite) u.uRimColor.value.setRGB(1.6, 1.1, 0.3);
+      else if (this.silencedT > 0) {
+        u.uRim.value = Math.max(u.uRim.value, 0.5);
+        u.uRimColor.value.setRGB(1.3, 1.1, 2.6);
+      } else if (this.elite) u.uRimColor.value.setRGB(1.6, 1.1, 0.3);
       else u.uRimColor.value.setRGB(1.0, 0.22, 0.12);
     }
     if (this.air) {

@@ -258,6 +258,29 @@ export class Weapons {
     return hits.slice(0, MAX_PIERCE).map((h, k) => ({ e: h.e, k }));
   }
 
+  /** Requiem Cannon: one heavy beam that also strips a share of the target's maximum armour (half on bosses). */
+  fireRequiem(b, t) {
+    const s = b.stats;
+    const start = b.rig.muzzles[0].getWorldPosition(new THREE.Vector3());
+    const end = t.aimPoint.clone();
+    let mul = 1;
+    if (s.crescendo) {
+      b.crescendoN = b.lastRequiemTarget === t ? Math.min(3, (b.crescendoN || 0) + 1) : 0;
+      b.lastRequiemTarget = t;
+      mul = 1 + s.crescendo * b.crescendoN;
+    }
+    this.fx.beam(start, end, new THREE.Color(3.2, 2.6, 7), 0.55 + 0.1 * (mul - 1), 0.6);
+    this.fx.beam(start, end, new THREE.Color(5, 5, 6.5), 0.16, 0.45);
+    this.hit(t, (s.dmg + s.pct * t.maxHp * (t.boss ? 0.5 : 1)) * mul, 'resonance', b);
+    this.fx.explosion(end, 1.0, { debris: false });
+    this.fx.shockwave(end, 2.6, [2.2, 1.8, 4, 0.9], 0.5);
+    this.fx.sparks(end, 14, [3, 2.6, 6], 7);
+    this.fx.lights.flash(start, 0xc8b8ff, 30, 12, 0.4);
+    this.fx.lights.flash(end, 0xb0a0ff, 28, 10, 0.4);
+    this.audio.play('orbital_fire', { x: b.pos.x, z: b.pos.z, volume: 0.6 });
+    this.game.shakeAt(end, 0.25);
+  }
+
   fireLance(b, t) {
     const g = this.game;
     const start = b.rig.muzzles[0].getWorldPosition(new THREE.Vector3());

@@ -346,7 +346,8 @@ export class HUD {
     const t0 = def.tiers[0];
     const tip = this.$('.tooltip');
     const rows = [];
-    if (t0.dmg) rows.push(['Damage', `${t0.dmg}${def.salvo ? ` ×${t0.salvo}` : ''}`], ['Rate', `${t0.rof}/s`], ['Range', `${t0.range}${def.minRange ? ` (min ${def.minRange})` : ''}`]);
+    if (t0.slow) rows.push(['Slows', `${Math.round((1 - t0.slow) * 100)}%`], ['Damage taken', `+${Math.round((t0.vuln - 1) * 100)}%`], ['Field', `${t0.range}`]);
+    else if (t0.dmg) rows.push(['Damage', `${t0.dmg}${t0.pct ? ` + ${Math.round(t0.pct * 100)}% max` : ''}${def.salvo ? ` ×${t0.salvo}` : ''}`], ['Rate', `${t0.rof}/s`], ['Range', `${t0.range}${def.minRange ? ` (min ${def.minRange})` : ''}`]);
     if (t0.output) rows.push(['Power output', `+${t0.output}`]);
     if (t0.income) rows.push(['Income', `$${t0.income} / ${t0.interval}s`]);
     if (t0.charge) rows.push(['Strike charge', `${t0.charge}s`]);
@@ -445,7 +446,8 @@ export class HUD {
     const s = b.stats;
     const st = [];
     if (b.state === 'building') st.push(['STATUS', 'DEPLOYING']);
-    if (s.dmg) st.push(['DPS', b.dpsLabel], ['RANGE', b.range.toFixed(1) + (b.highGround ? ' ▲' : '')], ['KILLS', b.kills]);
+    if (s.slow) st.push(['SLOW', `${Math.round((1 - s.slow) * 100)}%`], ['DMG TAKEN', `+${Math.round((s.vuln - 1) * 100)}%`], ['RANGE', b.range.toFixed(1) + (b.highGround ? ' ▲' : '')]);
+    else if (s.dmg) st.push(['DPS', b.dpsLabel], ['RANGE', b.range.toFixed(1) + (b.highGround ? ' ▲' : '')], ['KILLS', b.kills]);
     if (s.output) st.push(['OUTPUT', `+${s.output}`]);
     if (s.income) st.push(['INCOME', `$${s.income}/${s.interval}s`]);
     if (s.charge) st.push(['CHARGE', `${Math.round(this.game.orbitalCharge * 100)}%`]);

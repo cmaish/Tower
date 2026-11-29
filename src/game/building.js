@@ -45,7 +45,7 @@ export class Building {
     this.cooldown = 0.3;
     this.scanT = 0;
     this.target = null;
-    this.targetMode = 'first';
+    this.targetMode = this.def.targetMode || 'first';
     this.repairing = false;
     this.flash = 0;
     this.charge = 0;
@@ -378,12 +378,54 @@ export class Building {
     return d2 <= this.range * this.range * 1.04 && d2 >= minR * minR;
   }
 
+  /** Silencer: no target; everything in the field is silenced, and Shatter Pulse also rings for damage. */
+  updateAura(dt, powered, rofMul) {
+    const g = this.game, rig = this.rig, s = this.stats;
+    const on = powered && !(this.empT > 0);
+    if (rig.orbMat) {
+      rig.orbMat.emissiveIntensity = damp(rig.orbMat.emissiveIntensity, on ? 1.6 + Math.sin(g.time * 2.2 + this.id) * 0.5 : 0.1, 6, dt);
+      rig.orb.rotation.y += dt * 0.6;
+    }
+    if (rig.spinRings) rig.spinRings.rotation.y += dt * (on ? 1.4 : 0.1);
+    if (!on) return;
+    const R = this.range, R2 = R * R;
+    const inField = (e) => e.alive && !e.submerged && (e.pos.x - this.pos.x) ** 2 + (e.pos.z - this.pos.z) ** 2 <= R2;
+    this.scanT -= dt;
+    if (this.scanT <= 0) {
+      this.scanT = 0.25;
+      for (const e of g.enemies) if (inField(e)) e.silence(0.5, s.slow, s.vuln);
+    }
+    // the field is visible as a slow, soft ring
+    this.ringT = (this.ringT ?? Math.random() * 2) - dt;
+    if (this.ringT <= 0) {
+      this.ringT = 2.4;
+      g.fx.shockwave(this.pos, R, [0.9, 0.8, 1.8, 0.3], 1.4);
+    }
+    if (s.pulse) {
+      this.cooldown -= dt * rofMul;
+      if (this.cooldown <= 0) {
+        this.cooldown = s.pulse.every;
+        let n = 0;
+        for (const e of g.enemies) {
+          if (!inField(e)) continue;
+          g.weapons.hit(e, s.pulse.dmg + s.pulse.pct * e.maxHp * (e.boss ? 0.33 : 1), 'sonic', this);
+          n++;
+        }
+        if (n) {
+          g.fx.shockwave(this.pos, R, [1.8, 1.4, 3.4, 0.9], 0.45);
+          g.audio.play('emp_pulse', { x: this.pos.x, z: this.pos.z, volume: 0.6 });
+        }
+      }
+    }
+  }
+
   updateTower(dt) {
     const g = this.game;
     const rig = this.rig;
     const powered = this.powered;
     const rk = RANKS[this.rank];
     const rofMul = (g.lowPower ? 0.5 : 1) * rk.rof * this.rofFactor;
+    if (this.mode === 'aura') return this.updateAura(dt, powered, rofMul);
     this.cooldown -= dt * rofMul;
     this.scanT -= dt;
     if (this.scanT <= 0 || !this.targetValid(this.target)) {
@@ -518,16 +560,17 @@ export class Building {
       case 'arc':
       case 'emp':
       case 'lance':
-      case 'prism': {
+      case 'prism':
+      case 'requiem': {
         const m = this.mode;
         const electric = m === 'arc' || m === 'emp';
-        const chargeTime = m === 'arc' ? 0.45 : m === 'emp' ? 0.7 : 1.1;
+        const chargeTime = m === 'arc' ? 0.45 : m === 'emp' ? 0.7 : m === 'requiem' ? 1.8 : 1.1;
         if (this.cooldown <= 0) {
-          if (this.charge === 0) g.audio.play(electric ? 'tesla_charge' : 'laser_charge', { x: this.pos.x, z: this.pos.z, volume: 0.7 });
+          if (this.charge === 0) g.audio.play(electric ? 'tesla_charge' : m === 'requiem' ? 'orbital_charge' : 'laser_charge', { x: this.pos.x, z: this.pos.z, volume: m === 'requiem' ? 0.55 : 0.7 });
           this.charge += dt;
           if (Math.random() < dt * 30 * g.fx.q) {
             const mz = rig.muzzles[0].getWorldPosition(_v);
-            const c = m === 'arc' ? [1.5, 3, 6] : m === 'emp' ? [1, 2.2, 6] : m === 'prism' ? [4, 1.5, 6] : [6, 3, 1];
+            const c = m === 'arc' ? [1.5, 3, 6] : m === 'emp' ? [1, 2.2, 6] : m === 'prism' ? [4, 1.5, 6] : m === 'requiem' ? [3, 2.6, 6] : [6, 3, 1];
             g.fx.p.emit({ additive: true, pos: _w.copy(mz).add(_d.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(0.9)), vel: _q.copy(_d).multiplyScalar(-2.2), size: 0.12, size1: 0.02, life: 0.35, cell: 12, color: [...c, 1], color1: [c[0], c[1], c[2], 0] });
           }
           if (this.charge >= chargeTime) {
@@ -536,6 +579,7 @@ export class Building {
             if (m === 'arc') g.weapons.fireArc(this, t);
             else if (m === 'emp') g.weapons.fireEmp(this, t);
             else if (m === 'prism') g.weapons.firePrism(this, t);
+            else if (m === 'requiem') g.weapons.fireRequiem(this, t);
             else g.weapons.fireLance(this, t);
           }
         }

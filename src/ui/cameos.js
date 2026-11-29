@@ -91,11 +91,11 @@ export async function renderCameos() {
 
   const sm = createModelMaterial();
   // Perimeter Command towers, then the Tidebreak maritime arsenal
-  const defs = ['vulcan', 'cannon', 'sam', 'flame', 'howitzer', 'arc', 'lance', 'coil', 'torpedo', 'harpoon', 'plasma', 'tesla', 'pulse', 'rail'];
+  const defs = ['vulcan', 'cannon', 'sam', 'flame', 'howitzer', 'arc', 'lance', 'coil', 'torpedo', 'harpoon', 'plasma', 'tesla', 'pulse', 'rail', 'silencer', 'requiem'];
   for (const t of defs) {
     const rig = buildTowerModel(t, 2);
     if (rig.yaw) rig.yaw.rotation.y = -0.5;
-    out[t] = shoot(rig.root, t === 'lance' || t === 'arc' || t === 'tesla' ? 0.95 : 0.85, bgPlayer);
+    out[t] = shoot(rig.root, t === 'lance' || t === 'arc' || t === 'tesla' || t === 'silencer' ? 0.95 : 0.85, bgPlayer);
     await new Promise((res) => setTimeout(res, 0));
   }
   out.power = shoot(buildPowerPlant(2, sm).root, 0.75, bgPower);

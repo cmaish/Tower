@@ -111,11 +111,18 @@ the line.
   failing (damaged, unpowered, obsolete or facing the wrong way), and the
   enemy now also breaks through on new routes, in overwhelming numbers.
   Obsolete towers cannot be upgraded; repair them, keep them firing, or sell
-  them for salvage.
+  them for salvage. The act ends with Sato's first Silencers: aura towers
+  that slow every machine in their field, make it take more damage, and
+  switch off its shields, repairs, jamming and cloaking.
 - **Act V: The Silence Engine.** Four new maps whose refineries, drills,
   tidal turbines and reactors are already running, so credits pour in, against
   relentless attacks with almost no gap between waves and bosses arriving
-  together, ending at the Choir's Heart.
+  together, ending at the Choir's Heart. The Requiem Cannon, rebuilt from a
+  Herald core, fires a slow beam that also strips a share of its target's
+  maximum armour.
+- The story runs as one arc: Viridium crystal itself sings, and that song,
+  the Choir, used first the Crimson Legion and then the Black Tide as its
+  instruments before waking on its own.
 - Research: a TECH tab sells six per-operation projects: Armour Plating,
   Targeting Optics, Rapid Loaders, Improved Munitions, Field Engineers and
   Veteran Crews. All six are on offer from Operation 4.
