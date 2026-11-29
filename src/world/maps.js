@@ -886,7 +886,7 @@ export const MAPS = [
     w: 38,
     h: 24,
     startCredits: 6500,
-    hpMul: 0.85,
+    hpMul: 0.8,
     budgetMul: 0.85,
     waves: 35,
     seed: 808,

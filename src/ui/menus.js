@@ -47,14 +47,21 @@ export class Menus {
         : 'Right-click cancels placement. Hold Shift to place several structures.',
     ];
     const map = mapId && MAPS.find((m) => m.id === mapId);
+    const naval = [
+      'Submarines dive between attacks. Underwater, only Torpedo Batteries can hit them.',
+      'Torpedoes run beneath hovercraft. Cover the lanes with Coilguns and Rail Batteries too.',
+      'Assault Barges release two hovercraft when they sink.',
+      'Storm Pylon lightning chains further across water.',
+    ];
     const era = !map ? [] : map.arsenal === 'maritime'
+      ? ['Storm Pylons and Pulse Lasers shut down entirely when power is low.', 'Tidal Generators must be built on the shoreline, next to water.', ...naval]
+      : map.arsenal === 'vanguard'
       ? [
           'Storm Pylons and Pulse Lasers shut down entirely when power is low.',
-          'Submarines dive between attacks. Underwater, only Torpedo Batteries can hit them.',
-          'Torpedoes run beneath hovercraft. Cover the lanes with Coilguns and Rail Batteries too.',
-          'Tidal Generators must be built on the shoreline, next to water.',
-          'Assault Barges release two hovercraft when they sink.',
-          'Storm Pylon lightning chains further across water.',
+          'Obsolete towers cannot be upgraded. Sell them for salvage, or keep them firing.',
+          'Damaged towers can be repaired from the selection panel.',
+          'Refineries that are already running keep paying for the whole operation. Protect them.',
+          ...(map.lanes?.length ? naval : []),
         ]
       : [
           'Arc Coils and Lance Spires shut down entirely when power is low.',
@@ -168,7 +175,8 @@ export class Menus {
       el.querySelector('.br-name').textContent = sel.name.toUpperCase();
       const threat = Math.max(1, Math.min(5, sel.difficulty));
       el.querySelector('.br-meta').innerHTML = `<span>${THEMES[sel.theme].name}</span><span>${sel.waves} WAVES</span><span>$${sel.startCredits} START</span><span>THREAT ${'▮'.repeat(threat)}${'▯'.repeat(5 - threat)}</span>`;
-      const notes = sel.rules?.notes || [];
+      const back = sel.revisits && MAPS.find((x) => x.id === sel.revisits);
+      const notes = [...(back ? [['info', `Return to ${back.name}`]] : []), ...(sel.rules?.notes || [])];
       const rulesEl = el.querySelector('.br-rules');
       rulesEl.innerHTML = notes.map(([kind, text]) => `<span class="br-rule ${kind}">${kind === 'minus' ? '✕' : kind === 'plus' ? '+' : 'ℹ'} ${text}</span>`).join('');
       rulesEl.style.display = notes.length ? '' : 'none';
@@ -203,7 +211,13 @@ export class Menus {
     };
     render();
     brief();
-    list.querySelector('.ms-card.on')?.scrollIntoView({ block: 'center' });
+    // bring the selected operation into view by scrolling the list only (never the whole screen)
+    const on = list.querySelector('.ms-card.on');
+    if (on) {
+      const lr = list.getBoundingClientRect(), cr = on.getBoundingClientRect();
+      if (list.scrollHeight > list.clientHeight) list.scrollTop += cr.top - lr.top - (list.clientHeight - cr.height) / 2;
+      if (list.scrollWidth > list.clientWidth) list.scrollLeft += cr.left - lr.left - (list.clientWidth - cr.width) / 2;
+    }
     this.bindHover(el);
     el.querySelector('.back').addEventListener('click', () => {
       this.click();
@@ -221,7 +235,8 @@ export class Menus {
   /** The operation's story as an incoming transmission; the game waits until BEGIN. */
   briefing(def, onBegin) {
     this.root.querySelectorAll('.modal.briefing').forEach((e) => e.remove());
-    const notes = def.rules?.notes || [];
+    const back = def.revisits && MAPS.find((x) => x.id === def.revisits);
+    const notes = [...(back ? [['info', `Return to ${back.name}`]] : []), ...(def.rules?.notes || [])];
     const el = h(`<div class="modal briefing"><div class="panel dlg brief-dlg">
       <div class="bd-signal"><i></i>INCOMING TRANSMISSION</div>
       <div class="bd-title"><span class="br-op">${def.op}</span><span class="bd-name">${def.name.toUpperCase()}</span></div>
@@ -337,6 +352,7 @@ export class Menus {
         <section><h3>SPECIALISATION</h3><p>Every defence upgrades twice. At the final level you <b>choose a specialisation</b>: Vulcan → Quad Mount or <b>Flak Battery</b>, Bulwark → Twin Heavy or <b>Railgun</b>, Hydra → Twin Pods or <b>Swarm Battery</b>, Inferno → Twin Nozzles or <b>Napalm Mortar</b>, Thumper → Twin Battery or <b>Cluster Shells</b>, Arc Coil → Storm Emitter or <b>EMP Coil</b>, Lance → Twin Lens or <b>Prism Splitter</b>.</p></section>
         <section><h3>VETERANCY</h3><p>Towers earn ranks through kills: <b>Veteran</b> (+15% damage) and <b>Elite</b> (+30% damage, self-repair). Set each tower's targeting priority in its panel.</p></section>
         <section><h3>KNOW YOUR ENEMY</h3><p><b>Menders</b> repair nearby units. <b>Aegis projectors</b> shield everything in their bubble until it bursts (fire ignores shields). <b>Mortar crawlers</b> stop to shell your towers from long range. Cloaked tanks appear only near your structures. In Act II: <b>Choir Jammers</b> slow nearby towers, <b>Viper Sappers</b> explode against your defences, <b>Mole Borers</b> tunnel out of reach, <b>Locust Carriers</b> launch drones and <b>Brood Crawlers</b> split into Broodlings.</p></section>
+        <section class="wide"><h3>ACTS IV &amp; V</h3><p>Some operations start with structures already standing. Damaged ones can be repaired from the selection panel, and <b>obsolete</b> towers cannot be upgraded: keep them firing, or sell them for salvage and build modern ones. Refineries, drills and turbines that are already running pay for the whole operation, so protect them. In Act V the attacks barely pause between waves.</p></section>
         <section class="wide"><h3>ACT III · TIDEBREAK</h3><p>Twenty years later, at sea. Ships sail the marked sea lanes, hovercraft and Mudcrab walkers come ashore, and <b>submarines dive</b>: underwater they can only be hit by the <b>Torpedo Battery</b>, which you must build on the shoreline. Torpedoes run beneath hovercraft, so cover the lanes with Coilguns and Rail Batteries too. <b>Tidal Generators</b> earn income next to water, <b>Fusion Reactors</b> supply power, and <b>Storm Pylons</b> chain lightning further across water.</p></section>
         <section><h3>RESEARCH &amp; OVERDRIVE</h3><p>The <b>TECH</b> tab sells six research projects that last for the current operation: Armour Plating, Targeting Optics, Rapid Loaders, Improved Munitions, Field Engineers and Veteran Crews. The first operations offer some of them; from Operation 4 onward all six are available. From Operation Static Veil onward, a specialised tower can take a fourth upgrade, the <b>Mk IV Overdrive</b> (+30% damage, +15% fire rate, +10% range).</p></section>
         <section><h3>SUPPORT POWERS</h3><p><b>Airstrike</b> carpet-bombs a line. <b>Armoured Support</b> drops three Guardian tanks onto a road to push back the attack. Build an <b>Orbital Uplink</b> to unlock the <b>Orbital Strike</b>.</p></section>

@@ -169,6 +169,14 @@ export class Renderer {
     if (this.q.bloom) {
       const bp = this.bloomParams || { strength: 0.42, radius: 0.5, threshold: 1.0 };
       const bloom = new UnrealBloomPass(new THREE.Vector2(w * this.q.bloomRes, h * this.q.bloomRes), bp.strength, bp.radius, bp.threshold);
+      // one invalid (NaN or infinite) pixel from a stray effect would otherwise be smeared across the
+      // frame by the blur chain as a black block; drop such pixels before they enter it
+      const hp = bloom.materialHighPassFilter;
+      hp.fragmentShader = hp.fragmentShader.replace(
+        'vec4 texel = texture2D( tDiffuse, vUv );',
+        'vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\tif ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0.0 );\n\t\t\ttexel = min( texel, vec4( 64.0 ) );'
+      );
+      hp.needsUpdate = true;
       this.bloom = bloom;
       composer.addPass(bloom);
     }

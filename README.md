@@ -104,6 +104,18 @@ the line.
   release hovercraft, and Corsair Frigates. Its bosses are the Tidebreaker
   Battleship, the Maelstrom Hover Fortress and the Leviathan. Act III
   unlocks after Thornfire Spire.
+- **Act IV: The Long Retreat.** The Choir wakes inside every crewless war
+  machine left on the planet, and the Perimeter falls back through four
+  earlier battlefields: Saltwater Gate, the Drowned Delta, Frostline Pass
+  and Ashfall Valley. Each starts with its old defences still standing but
+  failing (damaged, unpowered, obsolete or facing the wrong way), and the
+  enemy now also breaks through on new routes, in overwhelming numbers.
+  Obsolete towers cannot be upgraded; repair them, keep them firing, or sell
+  them for salvage.
+- **Act V: The Silence Engine.** Four new maps whose refineries, drills,
+  tidal turbines and reactors are already running, so credits pour in, against
+  relentless attacks with almost no gap between waves and bosses arriving
+  together, ending at the Choir's Heart.
 - Research: a TECH tab sells six per-operation projects: Armour Plating,
   Targeting Optics, Rapid Loaders, Improved Munitions, Field Engineers and
   Veteran Crews. All six are on offer from Operation 4.

@@ -7,6 +7,9 @@ import { ATLAS } from '../core/textures.js';
 import { rand, clamp } from '../core/util.js';
 import { WATER_LEVEL } from '../world/level.js';
 
+/** Most units a single piercing beam (Lance, Pulse Laser, Railgun) can hit. */
+const MAX_PIERCE = 6;
+
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
 
 let missileGeo = null, shellGeo = null, projMat = null;
@@ -237,6 +240,24 @@ export class Weapons {
     return end.lerpVectors(start, end.clone(), clamp(tt, Math.min(1, start.distanceTo(aim) / len), 1));
   }
 
+  /**
+   * Ground units a piercing beam from `start` to `end` passes through: the aimed target first, then the
+   * others in order along the beam, at most MAX_PIERCE in all. `k` is each unit's place in that order.
+   */
+  pierced(start, end, target, pad, radiusMul) {
+    const ab = _a.copy(end).sub(start);
+    const len2 = Math.max(1e-6, ab.lengthSq());
+    const hits = [];
+    for (const e of this.game.enemies) {
+      if (!e.alive || e.air) continue;
+      const p = e.aimPoint;
+      const tp = clamp(_b.copy(p).sub(start).dot(ab) / len2, 0, 1);
+      if (_c.copy(start).addScaledVector(ab, tp).distanceTo(p) < pad + e.radius * radiusMul) hits.push({ e, tp: e === target ? -1 : tp });
+    }
+    hits.sort((x, y) => x.tp - y.tp);
+    return hits.slice(0, MAX_PIERCE).map((h, k) => ({ e: h.e, k }));
+  }
+
   fireLance(b, t) {
     const g = this.game;
     const start = b.rig.muzzles[0].getWorldPosition(new THREE.Vector3());
@@ -250,17 +271,10 @@ export class Weapons {
     const col = new THREE.Color(6, 2.6, 0.7);
     this.fx.beam(start, end, col, 0.32, 0.45);
     this.fx.beam(start, end, new THREE.Color(4, 4, 3.5), 0.1, 0.3);
-    // damage all along the beam
-    for (const e of g.enemies) {
-      if (!e.alive || e.air) continue;
-      const p = e.aimPoint;
-      const ab = _a.copy(end).sub(start);
-      const tproj = clamp(_b.copy(p).sub(start).dot(ab) / ab.lengthSq(), 0, 1);
-      const closest = _c.copy(start).addScaledVector(ab, tproj);
-      if (closest.distanceTo(p) < 0.55 + e.radius * 0.5) {
-        this.hit(e, e === t ? b.stats.dmg : b.stats.dmg * 0.7, 'laser', b);
-        this.fx.sparks(p, 6, [6, 3, 1], 5);
-      }
+    // damage along the beam: the target in full, then a few units behind it at falling strength
+    for (const { e, k } of this.pierced(start, end, t, 0.55, 0.5)) {
+      this.hit(e, b.stats.dmg * (k === 0 ? 1 : 0.7 * Math.pow(0.8, k - 1)), 'laser', b);
+      this.fx.sparks(e.aimPoint, 6, [6, 3, 1], 5);
     }
     this.fx.explosion(end, 0.5, { debris: false });
     this.fx.p.emit({ additive: true, pos: start, size: 1, size1: 2.4, life: 0.3, cell: ATLAS.STAR, color: [6, 3, 1, 1], color1: [2, 0.5, 0.1, 0] });
@@ -319,17 +333,10 @@ export class Weapons {
       const p = start.clone().addScaledVector(seg, tt).addScaledVector(side, Math.cos(a) * 0.18).addScaledVector(up, Math.sin(a) * 0.18);
       this.fx.p.emit({ additive: true, pos: p, vel: _b.set(rand(-0.2, 0.2), rand(0, 0.4), rand(-0.2, 0.2)), size: 0.12, size1: 0.02, life: rand(0.3, 0.6), cell: ATLAS.SOFTDOT, color: [1.2, 2.4, 5, 1], color1: [0.3, 0.6, 2, 0] });
     }
-    for (const e of g.enemies) {
-      if (!e.alive || e.air) continue;
-      const p = e.aimPoint;
-      const ab = _a.copy(end).sub(start);
-      const tp = clamp(_b.copy(p).sub(start).dot(ab) / ab.lengthSq(), 0, 1);
-      const c = _c.copy(start).addScaledVector(ab, tp);
-      if (c.distanceTo(p) < 0.38 + e.radius * 0.4) {
-        this.hit(e, b.stats.dmg, 'rail', b);
-        this.fx.sparks(p, 8, [2, 3.5, 6], 6);
-        this.fx.impact(p, 'bullet');
-      }
+    for (const { e, k } of this.pierced(start, end, t, 0.38, 0.4)) {
+      this.hit(e, b.stats.dmg * (k === 0 ? 1 : Math.pow(0.8, k)), 'rail', b);
+      this.fx.sparks(e.aimPoint, 8, [2, 3.5, 6], 6);
+      this.fx.impact(e.aimPoint, 'bullet');
     }
     this.fx.explosion(end, 0.45, { debris: false });
     this.fx.muzzle(start, dir, 1.3, [0.5, 0.8, 1]);

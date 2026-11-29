@@ -69,6 +69,13 @@ export class Game {
     const n = this.arsenal.defense.filter((t) => BUILDINGS[t].air && !this.isLocked(t)).map((t) => BUILDINGS[t].name + 's');
     return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || 'anti-air towers';
   }
+  /** Tower names for tips, by role, in the arsenal this operation uses. */
+  get arsenalNames() {
+    const modern = this.arsenal.defense.includes('coil');
+    return modern
+      ? { modern, fire: false, fast: 'Coilguns or Storm Pylons', heavy: 'Pulse Lasers and Rail Batteries', long: 'Plasma Mortars, Harpoons or Pulse Lasers' }
+      : { modern, fire: true, fast: 'Vulcans or Infernos', heavy: 'Lance Spires and Bulwark Cannons', long: 'Thumpers, Lances, Hydras or a Railgun' };
+  }
   /** Income tip for whichever income building this arsenal uses (skipped when it is locked). */
   econHint() {
     const t = this.arsenal.support.find((k) => BUILDINGS[k].role === 'income');
@@ -349,22 +356,24 @@ export class Game {
     if (w.tags.includes('air')) this.hint('air', `TIP: Aircraft cut across open ground. Only ${this.antiAirNames} can hit them.`);
     if (w.tags.includes('stealth')) this.hint('stealth', 'TIP: Cloaked tanks become visible when they pass close to any of your structures.');
     const has = (t) => w.groups.some((gr) => gr.type === t);
+    // tips name the towers of the arsenal in use (the modern one has no flamethrower, Lance or Thumper)
+    const A = this.arsenalNames;
     const BOSS_TIPS = {
-      behemoth: 'TIP: Behemoth Crawlers absorb enormous damage. Save your support powers and focus Lance Spires and Bulwark Cannons on them.',
+      behemoth: `TIP: Behemoth Crawlers absorb enormous damage. Save your support powers and focus ${A.heavy} on them.`,
       colossus: 'TIP: The Colossus stomps out an EMP shockwave that knocks nearby towers offline, and shells your defences from long range. Spread your firepower along the road.',
-      dreadnought: 'TIP: The Dreadnought is an airship: only Vulcans, Hydra SAMs and Flak can reach it. It bombs whatever it flies over and launches drone wings.',
+      dreadnought: `TIP: The Dreadnought is an airship: only ${this.antiAirNames} can reach it. It bombs whatever it flies over and launches drone wings.`,
       matriarch: 'TIP: The Brood Matriarch regenerates when left alone and burrows to heal. Keep constant pressure on it and use splash damage on the brood.',
-      herald: 'TIP: The Herald is shielded until its bubble breaks (fire ignores the shield). Later it pulses an EMP that disables towers near it. Hit it with everything.',
+      herald: `TIP: The Herald is shielded until its bubble breaks${A.fire ? ' (fire ignores the shield)' : ''}. Later it pulses an EMP that disables towers near it. Hit it with everything.`,
       tidebreaker: 'TIP: The Tidebreaker shells every structure in reach with broadsides and launches skiffs as it takes damage. Rail Batteries, Pulse Lasers and torpedoes break its armour.',
       maelstrom: 'TIP: The Maelstrom rides on an air cushion over water and land. Its shield bubble protects nearby craft until it breaks, and it pulses an EMP that knocks towers offline.',
       leviathan: 'TIP: The Leviathan dives regularly. While it is under the surface only Torpedo Batteries can reach it, so ring its channel with them.',
     };
     for (const [type, tip] of Object.entries(BOSS_TIPS)) if (has(type)) this.hint('boss_' + type, tip);
     const UNIT_TIPS = {
-      sapper: 'TIP: Viper Sappers ram the first structure they pass and explode. Kill them on approach with Vulcans or Infernos, and keep your towers a tile back from the road where you can.',
+      sapper: `TIP: Viper Sappers ram the first structure they pass and explode. Kill them on approach with ${A.fast}, and keep your towers a tile back from the road where you can.`,
       jammer: 'TIP: Choir Jammers cut the fire rate of every tower within 6 metres. Make them your first target.',
       burrower: 'TIP: Mole Borers tunnel under the road where nothing can hit them. Fast-firing towers catch them when they surface.',
-      carrier: 'TIP: Locust Carriers launch Hornet drones every few seconds. Bring them down quickly with Hydra SAMs or Flak.',
+      carrier: `TIP: Locust Carriers launch Hornet drones every few seconds. Bring them down quickly with ${this.antiAirNames}.`,
       brood: 'TIP: Brood Crawlers split into three Broodlings when they die. Splash weapons clean up the swarm.',
       submarine: 'TIP: Submarines dive between attacks. Underwater they can only be hit by Torpedo Batteries.',
       barge: 'TIP: Assault Barges carry two hovercraft. Sink them early or face the cargo too.',
@@ -381,9 +390,9 @@ export class Game {
     if (has('aegis') && !this.sawAegis) {
       this.sawAegis = true;
       this.say('shields');
-      this.hint('aegis', 'TIP: Aegis projectors shield everything inside their bubble. Burst the bubble with heavy hits; fire damage ignores shields.');
+      this.hint('aegis', `TIP: Aegis projectors shield everything inside their bubble. Burst the bubble with heavy hits${A.fire ? '; fire damage ignores shields' : ''}.`);
     }
-    if (has('mortar')) this.hint('mortar', 'TIP: Mortar crawlers stop and shell your towers from 12m. Out-range them with Thumpers, Lances, Hydras or a Railgun.');
+    if (has('mortar')) this.hint('mortar', `TIP: Mortar crawlers stop and shell your towers from 12m. Out-range them with ${A.long}.`);
     if (w.tags.includes('boss')) {
       this.audio.play('boss_horn', { volume: 0.9 });
       this.audio.music.sting('boss');

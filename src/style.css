@@ -300,7 +300,10 @@ body.in-game .fps { left: auto; right: calc(var(--sb-w) + 8px); }
 .ms-head { display: flex; align-items: center; gap: 18px; }
 .ms-title { font-family: var(--title); font-weight: 800; font-size: clamp(22px, 3vw, 34px); letter-spacing: 0.14em; }
 .ms-body { display: flex; gap: 20px; flex: 1; min-height: 0; }
-.ms-list { display: flex; flex-direction: column; gap: 10px; width: min(420px, 40vw); }
+/* the operation list scrolls on its own so the briefing stays in view, however far down the campaign you are */
+.ms-list { display: flex; flex-direction: column; gap: 10px; width: min(420px, 40vw); overflow-y: auto; min-height: 0; padding-right: 6px; scrollbar-width: thin; scrollbar-color: #3a4540 transparent; }
+.ms-list > * { flex: none; }
+.ms-brief { overflow-y: auto; min-height: 0; }
 .ms-card { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px; text-align: left; border: 1px solid #2c3632; background: linear-gradient(110deg, rgba(26, 32, 30, 0.95), rgba(12, 15, 14, 0.9)); box-shadow: inset 3px 0 0 #3a4540; transition: all 0.15s; overflow: hidden; }
 .ms-card::before { content: ''; position: absolute; inset: 0; opacity: 0.25; pointer-events: none; }
 .ms-card.th-temperate::before { background: linear-gradient(90deg, transparent 40%, #5e7a3a); }
@@ -409,7 +412,7 @@ body.in-game .fps { left: auto; right: calc(var(--sb-w) + 8px); }
   .modehint { top: auto; bottom: 110px; font-size: 12px; white-space: normal; max-width: 60vw; text-align: center; }
   .pw-low { top: 80px; }
   .ms-body { flex-direction: column; }
-  .ms-list { width: 100%; flex-direction: row; overflow-x: auto; }
+  .ms-list { width: 100%; flex-direction: row; overflow-x: auto; overflow-y: hidden; padding-right: 0; }
   .ms-card { min-width: 240px; }
   .help-body { grid-template-columns: 1fr; }
 }
