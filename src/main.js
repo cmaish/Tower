@@ -16,6 +16,7 @@ import { AudioSystem } from './audio/audio.js';
 import { Game } from './game/game.js';
 import { MAPS, getMap } from './world/maps.js';
 import { BUILDINGS, DEFENSES, SUPPORT } from './game/defs.js';
+import { SQUADS } from './game/offense.js';
 import { HUD } from './ui/hud.js';
 import { Menus } from './ui/menus.js';
 import { renderCameos } from './ui/cameos.js';
@@ -438,6 +439,10 @@ class App {
     }
     if (e.code === 'KeyP' || e.code === 'Pause') return this.togglePause();
     if (g.paused) return;
+    if (g.offense && this.hud.tab === 'assault') {
+      const sq = Object.keys(SQUADS).find((t) => SQUADS[t].hotkey === e.key);
+      if (sq) return g.startSquad(sq);
+    }
     const all = [...g.arsenal.defense, ...g.arsenal.support];
     const hk = all.find((t) => BUILDINGS[t].hotkey === e.key);
     if (hk) {

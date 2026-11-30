@@ -138,6 +138,14 @@ export async function renderCameos() {
     rig.root.rotation.y = -0.45;
     out.hero = shoot(rig.root, 0.62, makeBg(W, H, ['#1f4a5c', '#060c14']));
   }
+  // Countersong assault squads
+  for (const t of ['ranger', 'bastion', 'breaker', 'mendrone', 'aegisplate']) {
+    const rig = buildUnitModel(UNIT_BUILDERS[t] ? t : 'guardian');
+    rig.root.rotation.y = -0.6;
+    if (t === 'mendrone') ground.visible = false;
+    out['s_' + t] = shoot(rig.root, 0.85, bgPlayer);
+    ground.visible = true;
+  }
   const enemies = ['mote', 'glider', 'walker', 'refractor', 'splinter', 'wisp', 'dimmer', 'phaser', 'choirmender', 'obelisk', 'hymnal', 'zealot', 'choirmother', 'glassleviathan', 'swarmqueen', 'umbra'];
   for (const t of enemies) {
     if (!UNIT_BUILDERS[t]) continue; // model not built yet

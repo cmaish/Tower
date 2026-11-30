@@ -5,6 +5,7 @@ import { formatCredits, clamp, touchUI } from '../core/util.js';
 import { TECH } from '../game/tech.js';
 import { T, TILE } from '../world/level.js';
 import { HERO } from '../game/hero.js';
+import { SQUADS, SQUAD_LIST } from '../game/offense.js';
 
 export const ICON = {
   wrench: '<svg viewBox="0 0 24 24"><path d="M21.7 6.3a6 6 0 0 1-7.9 7.3L6.4 21a2.1 2.1 0 0 1-3-3l7.4-7.4a6 6 0 0 1 7.3-7.9l-3.5 3.5 2.1 2.1z" fill="currentColor"/></svg>',
@@ -62,6 +63,9 @@ export class HUD {
     this.lastSpawning = undefined;
     this.cameoEls = [];
     this.techEls = [];
+    this.squadEls = [];
+    if (game.offense) this.tab = 'assault';
+    else if (this.tab === 'assault') this.tab = 'defense';
     clearTimeout(this.tipT);
     const el = document.createElement('div');
     el.id = 'hud';
@@ -99,6 +103,7 @@ export class HUD {
           </div>
           <div class="build">
             <div class="tabs">
+              ${game.offense ? '<button class="tab" data-tab="assault">ASSAULT</button>' : ''}
               <button class="tab" data-tab="defense">DEFENCE</button>
               <button class="tab" data-tab="support">SUPPORT</button>
               <button class="tab" data-tab="tech">TECH</button>
@@ -270,6 +275,8 @@ export class HUD {
     this.el.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
     box.classList.toggle('tech', this.tab === 'tech');
     if (this.tab === 'tech') return this.buildTech(box);
+    this.squadEls = [];
+    if (this.tab === 'assault') return this.buildSquads(box);
     const list = this.tab === 'defense' ? this.game.arsenal.defense : this.game.arsenal.support;
     for (const type of list) {
       const def = BUILDINGS[type];
@@ -296,6 +303,23 @@ export class HUD {
     }
     this.cameoEls = [...box.querySelectorAll('.cameo')];
     this.techEls = [];
+  }
+
+  /** ASSAULT tab (Countersong): squads to deploy onto a lane inside the power field */
+  buildSquads(box) {
+    for (const type of SQUAD_LIST) {
+      const def = SQUADS[type];
+      const b = document.createElement('button');
+      b.className = 'cameo';
+      b.dataset.squad = type;
+      b.title = `${def.name}: ${def.desc}`;
+      b.innerHTML = `<img src="${this.cameos['s_' + type] || ''}" alt="" draggable="false"><span class="c-name">${def.short}</span><span class="c-cost">$${def.cost}</span><span class="c-key">${def.hotkey}</span>`;
+      b.addEventListener('click', () => this.game.startSquad(type));
+      box.appendChild(b);
+    }
+    this.cameoEls = [];
+    this.techEls = [];
+    this.squadEls = [...box.querySelectorAll('.cameo')];
   }
 
   /** TECH tab: one-off research projects. Touch needs a second tap to confirm a purchase. */
@@ -510,6 +534,7 @@ export class HUD {
     this.el.querySelectorAll('.tool').forEach((t) => t.classList.toggle('on', g.mode === t.dataset.tool));
     this.el.querySelectorAll('.power-btn').forEach((t) => t.classList.toggle('on', g.mode === t.dataset.p));
     this.cameoEls?.forEach((c) => c.classList.toggle('on', g.placing === c.dataset.type));
+    this.squadEls?.forEach((c) => c.classList.toggle('on', g.mode === 'squad' && g.squadType === c.dataset.squad));
     const hint = this.$('.modehint');
     let txt = '';
     const touch = touchUI();
@@ -520,6 +545,7 @@ export class HUD {
     else if (g.mode === 'air') txt = 'AIRSTRIKE — select target area';
     else if (g.mode === 'orbital') txt = 'ORBITAL STRIKE — select target area';
     else if (g.mode === 'reinf') txt = 'ARMOURED SUPPORT — select a drop point on a road';
+    else if (g.mode === 'squad') txt = `DEPLOY ${SQUADS[g.squadType].name.toUpperCase()} — ${act} a lane inside your power field · Shift to deploy more`;
     hint.querySelector('.mh-text').textContent = txt;
     hint.classList.toggle('hidden', !txt);
     if (!g.placing && touch) this.hideTip(); // desktop tooltips follow the mouse instead
@@ -644,6 +670,7 @@ export class HUD {
     this.el.querySelectorAll('.sp').forEach((b) => b.classList.toggle('on', g.paused ? b.dataset.s === '0' : +b.dataset.s === g.speed));
     // cameo affordability
     if (this.techEls?.length) this.updateTech();
+    for (const c of this.squadEls || []) c.classList.toggle('poor', g.credits < SQUADS[c.dataset.squad].cost);
     for (const c of this.cameoEls) {
       const def = BUILDINGS[c.dataset.type];
       c.classList.toggle('poor', g.credits < def.tiers[0].cost);

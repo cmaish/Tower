@@ -1066,6 +1066,23 @@ MAPS.push({
   briefing: 'test', speaker: 'TEST',
 });
 MAPS.push({
+  id: 'offtest', name: 'Offense test', op: 'TEST', theme: 'lamplands', difficulty: 1, w: 40, h: 22, startCredits: 2500, waves: 30, seed: 929,
+  mode: 'offense', hq: [3, 9], core: [33, 9], income: 12, budgetMul: 0.5, endless: true,
+  roads: [
+    [[46, 6], [30, 6], [30, 4], [16, 4], [16, 10], [6, 10]],
+    [[46, 14], [30, 14], [30, 17], [16, 17], [16, 10]],
+  ],
+  synod: [
+    { t: 'thornspire', at: [26, 5] }, { t: 'cantorbunker', at: [20, 2] }, { t: 'hymnpylon', at: [18, 6] },
+    { t: 'thornspire', at: [25, 15] }, { t: 'refractower', at: [20, 19] }, { t: 'hymnpylon', at: [14, 14] },
+  ],
+  mountains: [[0, 0, 3, 3], [36, 18, 4, 4]],
+  crystals: [[6, 3, 3, 2], [7, 15, 3, 3]],
+  trees: [[0, 18, 5, 4], [10, 0, 4, 2]],
+  roster: { mote: 1, glider: 3, splinter: 5 }, rosterOnly: true,
+  briefing: 'test', speaker: 'TEST',
+});
+MAPS.push({
   id: 'mazetest', name: 'Maze test', op: 'TEST', theme: 'lamplands', difficulty: 1, w: 36, h: 24, startCredits: 4000, waves: 20, seed: 909,
   mode: 'maze', roads: [], entries: [[-8, 5], [-8, 18]], hq: [31, 10],
   mountains: [[12, 0, 3, 4], [18, 20, 4, 4], [24, 4, 2, 3]],

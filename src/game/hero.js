@@ -315,6 +315,15 @@ export class Hero {
         best = e;
       }
     }
+    // Countersong: Synod structures are fair game
+    for (const s of g.synod || []) {
+      if (!s.alive) continue;
+      const d = Math.hypot(s.pos.x - this.pos.x, s.pos.z - this.pos.z) - s.radius;
+      if (d < bd) {
+        bd = d;
+        best = s;
+      }
+    }
     return best;
   }
 

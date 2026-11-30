@@ -20,6 +20,7 @@ import { Hero } from './hero.js';
 import { PowerGrid } from './grid.js';
 import { Darkness } from './dark.js';
 import { Convoy } from './convoy.js';
+import { Offense, SQUADS } from './offense.js';
 import { Weapons } from './weapons.js';
 import { Powers } from './powers.js';
 import { BUILDINGS, DIFFICULTY, ENEMIES, ARSENALS, totalCost } from './defs.js';
@@ -36,7 +37,7 @@ export class Game {
     this.def = mapDef;
     this.diffKey = difficulty;
     this.diff = DIFFICULTY[difficulty];
-    this.endless = !!opts.endless;
+    this.endless = !!opts.endless || mapDef.mode === 'offense'; // Countersong runs until the Core falls
     this.listeners = {};
     this.time = 0;
     this.phase = 'loading';
@@ -199,6 +200,9 @@ export class Game {
     this.hero = this.def.hero === false ? null : new Hero(this);
     this.grid = this.def.grid === false ? null : new PowerGrid(this);
     this.dark = this.def.dark ? new Darkness(this) : null;
+    this.squads = [];
+    this.synod = [];
+    this.offense = this.def.mode === 'offense' ? new Offense(this) : null;
     this.heroSelected = false;
     // camera start: look at HQ, then sweep
     this.cam.jumpTo(L.hqCenter.x * 0.5, L.hqCenter.z * 0.5, 62);
@@ -808,7 +812,7 @@ export class Game {
         best = h;
       }
     }
-    for (const f of this.friendlies) {
+    for (const f of [...this.friendlies, ...this.squads]) {
       if (!f.alive || f.drop > 0) continue;
       const d = Math.hypot(f.pos.x - pos.x, f.pos.z - pos.z) - 0.6;
       if (d < bd) {
@@ -949,7 +953,9 @@ export class Game {
     const [ti, tj] = this.level.worldToTile(p.x, p.z);
     this.hover.tile = [ti, tj];
     const occ = this.level.inside(ti, tj) ? this.level.occupant[this.level.idx(ti, tj)] : null;
-    this.hover.building = occ;
+    // Synod defences occupy tiles too, but are not ours to select
+    this.hover.building = occ?.hostile ? null : occ;
+    this.hover.hostile = occ?.hostile ? occ : null;
     this.hover.enemy = this.placing ? null : this.pickEnemy(sx, sy);
     if (this.placing) this.updateGhost(p);
   }
@@ -997,6 +1003,12 @@ export class Game {
       const b = this.placeAt(type, i, j);
       if (b && !(ev && ev.shiftKey) && pointerType !== 'touch-keep') this.cancelModes();
       else if (b) this.updateGhost(p);
+      return;
+    }
+    if (this.mode === 'squad') {
+      // Countersong: a squad deploys onto the lane nearest the click (shift keeps deploying)
+      const ok = this.offense.deploy(this.squadType, p.clone());
+      if (ok && !(ev && ev.shiftKey)) this.cancelModes();
       return;
     }
     if (this.mode === 'air' || this.mode === 'orbital' || this.mode === 'reinf') {
@@ -1066,6 +1078,20 @@ export class Game {
     else this.terrain.clearRange();
     if (b && b.def.minRange) this.terrain.setRange2(b.pos.x, b.pos.z, b.def.minRange, 0xff6030, 0.6);
     this.emit('select', b);
+  }
+
+  /** Countersong: choose a squad, then click a lane inside the power field to deploy it */
+  startSquad(type) {
+    if (this.phase !== 'battle' || !this.offense) return;
+    if (this.credits < SQUADS[type].cost) {
+      this.say('insufficient');
+      return this.audio.play('ui_error');
+    }
+    this.cancelModes();
+    this.mode = 'squad';
+    this.squadType = type;
+    this.audio.play('ui_click');
+    this.emit('mode');
   }
 
   setMode(m) {
@@ -1203,6 +1229,7 @@ export class Game {
     }
     this.hero?.update(dt);
     this.convoy?.update(dt);
+    this.offense?.update(dt);
     this.grid?.update(dt);
     this.dark?.update(dt);
     this.weapons.update(dt);
@@ -1216,6 +1243,7 @@ export class Game {
 
   dispose() {
     this.ambLoop?.stop(0.5);
+    this.offense?.dispose();
     this.dark?.dispose();
     this.hero?.dispose();
     this.grid?.dispose();
