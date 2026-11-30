@@ -737,7 +737,7 @@ export class HUD {
     }
     const blink = Math.sin(performance.now() / 120) > 0;
     for (const e of g.enemies) {
-      if (!e.alive || (e.cloaked && e.revealT <= 0)) continue;
+      if (!e.alive || (e.cloaked && e.revealT <= 0) || e.lit === false) continue;
       const [x, y] = toR(e.pos.x, e.pos.z);
       ctx.fillStyle = e.boss ? (blink ? '#ffffff' : '#ff2a1a') : e.air ? '#ff9a6a' : '#ff3a2a';
       const s = e.boss ? 5 : e.infantry ? 2 : 3;
@@ -778,7 +778,7 @@ export class HUD {
       if (!e.alive) continue;
       const hovered = g.hover.enemy === e;
       if (e.submerged || (e.hp >= e.maxHp && !hovered && !e.boss)) continue;
-      if (e.cloaked && e.revealT <= 0) continue;
+      if ((e.cloaked && e.revealT <= 0) || e.lit === false) continue;
       tmp.copy(e.pos).setY(e.pos.y + (e.infantry ? 1.05 : (e.rig?.height || 1) + 0.45));
       if (!this.project(tmp, P)) continue;
       const w = e.boss ? 90 : e.infantry ? 16 : 30;

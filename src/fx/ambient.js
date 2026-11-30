@@ -36,6 +36,7 @@ export class Weather {
       g.weapons?.after(t, () => {
         if (!g.fx) return;
         g.fx.sparks(land, big ? 16 : 8, c, big ? 7 : 5);
+        g.dark?.flash(land, big ? 5 : 3, 1.6, '210,160,255');
         g.fx.p.emit({ additive: true, pos: land, size: big ? 1.6 : 1, size1: big ? 4 : 2.6, life: 0.45, cell: ATLAS.SOFTDOT, color: [...c, 1], color1: [c[0] * 0.2, c[1] * 0.2, c[2] * 0.2, 0] });
         if (big) {
           g.fx.shockwave(land, 2.4, [c[0] * 0.5, c[1] * 0.5, c[2] * 0.5, 0.8], 0.5);

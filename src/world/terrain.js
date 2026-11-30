@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DataUtils } from 'three';
 import { clamp, smoothstep } from '../core/util.js';
-import { globalUniforms } from '../core/materials.js';
+import { globalUniforms, DARK_PARS, darkApply } from '../core/materials.js';
 import { T, TILE, WATER_LEVEL } from './level.js';
 
 const BUMP_FN = /* glsl */ `
@@ -150,6 +150,11 @@ export class Terrain {
       uFields: { value: Array.from({ length: 32 }, () => new THREE.Vector3()) },
       uFieldN: { value: 0 },
       uFieldShow: { value: 0 },
+      tDark: globalUniforms.tDark,
+      uDark: globalUniforms.uDark,
+      uDarkRect: globalUniforms.uDarkRect,
+      uDarkFloor: globalUniforms.uDarkFloor,
+      uDarkLamp: globalUniforms.uDarkLamp,
     };
     const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: th.envIntensity * (0.8 + (th.wet || 0) * 0.9) });
     const U = this.uniforms;
@@ -173,6 +178,7 @@ export class Terrain {
           uniform vec3 cBaseA, cBaseB, cDirt, cRock, cRoad, cSand, cBlight, cVein, uFootColor, uRangeColor, uRange2Color;
           uniform float uSnow, uRough, uWaterLevel, uTime, uGrid, uCloud, uStorm, uWet, uAurora;
           uniform vec3 cAuroraA, cAuroraB;
+          ${DARK_PARS}
           uniform vec3 uFields[32];
           uniform int uFieldN;
           uniform float uFieldShow;
@@ -328,6 +334,7 @@ export class Terrain {
           '#include <opaque_fragment>',
           `float cloud = smoothstep(0.42, 0.78, texture2D(tDetail, wxz * 0.0065 + uTime * vec2(0.0036, 0.0014)).g);
            outgoingLight *= 1.0 - cloud * uCloud;
+           ${darkApply('vTWorld', '2.6')}
            #include <opaque_fragment>`
         );
     };

@@ -18,6 +18,7 @@ import { Enemy } from './enemy.js';
 import { Building } from './building.js';
 import { Hero } from './hero.js';
 import { PowerGrid } from './grid.js';
+import { Darkness } from './dark.js';
 import { Weapons } from './weapons.js';
 import { Powers } from './powers.js';
 import { BUILDINGS, DIFFICULTY, ENEMIES, ARSENALS, totalCost } from './defs.js';
@@ -180,6 +181,7 @@ export class Game {
     // the Warden: the player's own walker frame (every AFTERLIGHT operation unless a map opts out)
     this.hero = this.def.hero === false ? null : new Hero(this);
     this.grid = this.def.grid === false ? null : new PowerGrid(this);
+    this.dark = this.def.dark ? new Darkness(this) : null;
     this.heroSelected = false;
     // camera start: look at HQ, then sweep
     this.cam.jumpTo(L.hqCenter.x * 0.5, L.hqCenter.z * 0.5, 62);
@@ -636,6 +638,11 @@ export class Game {
     this.terrain.refreshTiles();
     this.footprintChanged();
     this.updatePower();
+  }
+
+  /** a temporary pool of light in the dark (Flares, Sunfall) */
+  flareLight(pos, r, t) {
+    this.dark?.flash(pos, r, t);
   }
 
   /** open ground: a building went up or came down, so the Shardborn re-plan their way through */
@@ -1173,6 +1180,7 @@ export class Game {
     }
     this.hero?.update(dt);
     this.grid?.update(dt);
+    this.dark?.update(dt);
     this.weapons.update(dt);
     this.powers.update(dt);
   }
@@ -1184,6 +1192,9 @@ export class Game {
 
   dispose() {
     this.ambLoop?.stop(0.5);
+    this.dark?.dispose();
+    this.hero?.dispose();
+    this.grid?.dispose();
     for (const e of this.enemies) e.stopSounds?.();
     for (const b of this.buildings) b.sound?.stop(0.2);
     for (const f of this.friendlies) f.dispose();

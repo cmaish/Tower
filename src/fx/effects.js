@@ -179,6 +179,7 @@ class LightPool {
     }
   }
   flash(pos, color, intensity, range, life) {
+    this.onFlash?.(pos, range, life);
     if (!this.lights.length) return;
     // choose free or weakest
     let best = this.lights[0], bestScore = Infinity;

@@ -1054,6 +1054,7 @@ MAPS.push(...lateWarCampaign(MAPS));
 
 // sequel look test (temporary)
 MAPS.push({ ...MAPS.find((m) => m.id === 'ashfall'), id: 'altest', theme: 'lamplands', name: 'Look test' });
+MAPS.push({ ...MAPS.find((m) => m.id === 'ashfall'), id: 'darktest', theme: 'eclipse', name: 'Dark test', dark: {}, roster: { mote: 1, glider: 2, walker: 3 }, rosterOnly: true });
 MAPS.push({
   id: 'mazetest', name: 'Maze test', op: 'TEST', theme: 'lamplands', difficulty: 1, w: 36, h: 24, startCredits: 4000, waves: 20, seed: 909,
   mode: 'maze', roads: [], entries: [[-8, 5], [-8, 18]], hq: [31, 10],

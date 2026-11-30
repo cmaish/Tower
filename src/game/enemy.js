@@ -5,6 +5,7 @@ import { buildUnitModel } from '../models/units.js';
 import { createCloakMaterial } from '../core/materials.js';
 import { angleDiff, approachAngle, clamp, damp, rand, lerp } from '../core/util.js';
 import { WATER_LEVEL } from '../world/level.js';
+import { ATLAS } from '../core/textures.js';
 
 const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
 let NEXT_ID = 1;
@@ -357,7 +358,7 @@ export class Enemy {
     return this.path.length - this.dist;
   }
   get targetable() {
-    return this.alive && (!this.cloaked || this.revealT > 0) && !this.submerged;
+    return this.alive && (!this.cloaked || this.revealT > 0) && !this.submerged && this.lit !== false;
   }
   get aimPoint() {
     return _w.set(this.pos.x, this.pos.y + (this.infantry ? 0.45 : this.rig ? this.rig.height * 0.5 : 0.5), this.pos.z);
@@ -762,6 +763,8 @@ export class Enemy {
     if (r.core) r.core.rotation.y += dt * (this.enraged ? 2.4 : 0.7);
     if (r.rings) r.rings.rotation.y -= dt * (this.pulseT !== undefined ? 2.2 : 0.9);
     if (r.sacs) r.sacs.scale.setScalar(1 + Math.sin(t * (this.enraged ? 7 : 3.5)) * 0.06);
+    // the Afterlight models animate themselves
+    if (r.tick) r.tick(dt, { speed: this.stunT > 0 || this.sieging ? 0 : this.speed * (this.speedBoost || 1), t, sieging: !!this.sieging, enraged: !!this.enraged, phase: this.phase || 0, stunned: this.stunT > 0 });
     if (r.crawlLegs) {
       const k = this.walk * 2.2;
       for (const L of r.crawlLegs) L.g.rotation.x = Math.sin(k + L.phase) * 0.45 * (this.stunT > 0 ? 0 : 1);
@@ -826,7 +829,7 @@ export class Enemy {
     }
     for (const rc of r.recoil) rc.position.z = damp(rc.position.z, 0, 10, dt);
     // tread / tyre marks
-    if (!this.def.hover && !r.walker && !r.crawlLegs && this.pos.y > WATER_LEVEL) {
+    if (!this.def.hover && !r.glide && !r.walker && !r.crawlLegs && this.pos.y > WATER_LEVEL) {
       this.trackD = (this.trackD || 0) + this.speed * dt * (this.stunT > 0 || this.sieging ? 0 : 1);
       if (this.trackD > 0.55) {
         this.trackD = 0;
@@ -834,7 +837,10 @@ export class Enemy {
       }
     }
     // dust from tracks
-    if (!this.def.hover && this.pos.y > WATER_LEVEL && Math.random() < dt * (this.speed > 3 ? 10 : 4) * g.fx.q * (this.boss ? 3 : 1)) {
+    if (r.glide && Math.random() < dt * 10 * g.fx.q) {
+      // shards leave a glitter of light, not dust
+      g.fx.p.emit({ additive: true, pos: _v.copy(this.pos).setY(this.pos.y + 0.25 + Math.random() * 0.4), size: 0.22, size1: 0.05, life: 0.7, cell: ATLAS.SOFTDOT, color: [3, 0.9, 4, 1], color1: [1, 0.2, 2, 0], vel: _n.set(0, 0.4, 0) });
+    } else if (!this.def.hover && this.pos.y > WATER_LEVEL && Math.random() < dt * (this.speed > 3 ? 10 : 4) * g.fx.q * (this.boss ? 3 : 1)) {
       g.fx.dust(_v.copy(this.pos).addScaledVector(_d.set(fx, 0, fz), -this.radius * 0.8).setY(this.pos.y + 0.15), this.boss ? 1.6 : 0.7);
     }
     if (this.def.hover && this.pos.y > WATER_LEVEL + 0.4 && Math.random() < dt * 8 * g.fx.q) {

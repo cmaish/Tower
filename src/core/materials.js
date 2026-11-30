@@ -11,7 +11,29 @@ export function setPanelTexture(t) {
 
 export const globalUniforms = {
   uTime: { value: 0 },
+  // The Long Night: a world-space light mask (r = lit) over uDarkRect (minX, minZ, sizeX, sizeZ)
+  tDark: { value: null },
+  uDark: { value: 0 },
+  uDarkRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+  uDarkFloor: { value: 0.2 },
+  uDarkLamp: { value: 1.0 },
 };
+
+/** GLSL: dim everything outside the light mask, leaving self-lit (emissive) light untouched */
+export const DARK_PARS = /* glsl */ `
+uniform sampler2D tDark;
+uniform float uDark, uDarkFloor, uDarkLamp;
+uniform vec4 uDarkRect;
+`;
+export const darkApply = (wpos, gain = '1.0') => /* glsl */ `
+if (uDark > 0.0) {
+  vec3 litC = texture2D(tDark, (${wpos}.xz - uDarkRect.xy) / uDarkRect.zw).rgb;
+  float litD = max(litC.r, max(litC.g, litC.b));
+  float kD = mix(1.0, uDarkFloor + (1.0 - uDarkFloor) * litD, uDark);
+  // pools of coloured lamplight: what the light falls on is lit by it
+  outgoingLight = (outgoingLight - totalEmissiveRadiance) * kD + totalEmissiveRadiance + diffuseColor.rgb * litC * litD * uDarkLamp * ${gain} * uDark;
+}
+`;
 
 const MODEL_VERT_PARS = /* glsl */ `
 attribute vec3 matProps;
@@ -98,6 +120,11 @@ export function createModelMaterial({
     uRim: { value: 0 },
     uRimColor: { value: new THREE.Color(1, 0.9, 0.75) },
     uTime: globalUniforms.uTime,
+    tDark: globalUniforms.tDark,
+    uDark: globalUniforms.uDark,
+    uDarkRect: globalUniforms.uDarkRect,
+    uDarkFloor: globalUniforms.uDarkFloor,
+    uDarkLamp: globalUniforms.uDarkLamp,
   };
   mat.userData.uniforms = u;
   mat.userData.metalnessScale = metalnessScale;
@@ -123,7 +150,8 @@ export function createModelMaterial({
       );
     if (wind) shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + MODEL_FRAG_PARS)
+      .replace('#include <common>', '#include <common>\n' + MODEL_FRAG_PARS + DARK_PARS)
+      .replace('#include <opaque_fragment>', darkApply('vWPos', '0.9') + '#include <opaque_fragment>')
       .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
