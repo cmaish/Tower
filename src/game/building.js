@@ -134,6 +134,7 @@ export class Building {
     return Math.floor(this.invested * (fresh ? 1 : this.game.tech?.has('engineers') ? 0.85 : 0.6));
   }
   get powered() {
+    if (this.game.grid) return this.gridOn !== false;
     return !this.def.needsPower || !this.game.lowPower;
   }
   get dpsLabel() {
@@ -161,7 +162,7 @@ export class Building {
       this.mat = this.rig.material;
     } else {
       this.mat = this.mat || createModelMaterial();
-      this.rig = STRUCTURE_BUILDERS[t](tier, this.mat);
+      this.rig = (STRUCTURE_BUILDERS[t] || STRUCTURE_BUILDERS[this.def.size > 1 ? 'reactor' : 'extractor'])(tier, this.mat);
     }
     this.rig.root.position.copy(this.pos);
     // shoreline structures (the tidal turbine reaches out along +Z) turn to face the most open water
@@ -264,9 +265,12 @@ export class Building {
       }
       return;
     }
-    // power flicker
-    const lowPow = g.lowPower;
-    u.uEmissiveBoost.value = lowPow ? (Math.random() < 0.1 ? 0.15 : 0.55) : 1;
+    // power flicker; on the grid an unpowered defence goes dark, with a dying flicker as it drops
+    const lowPow = g.grid ? false : g.lowPower;
+    if (g.grid && !this.powered && this.isDefense) {
+      this.flashOff = Math.max(0, (this.flashOff || 0) - dt * 1.5);
+      u.uEmissiveBoost.value = this.flashOff > 0 ? (Math.random() < 0.5 ? 1 : 0.05) : 0.06;
+    } else u.uEmissiveBoost.value = lowPow ? (Math.random() < 0.1 ? 0.15 : 0.55) : 1;
     // self heal (elite, nanites) + repair
     const rk = RANKS[this.rank];
     const heal = rk.heal + (g.tech?.has('engineers') ? 0.005 : 0);
@@ -321,9 +325,20 @@ export class Building {
         if (this.incomeT >= this.stats.interval) {
           this.incomeT = 0;
           g.earn(Math.round(this.stats.income * (g.rules?.incomeMul || 1)), _v.copy(this.pos).setY(this.pos.y + 2.2), true);
-          g.fx.p.emit({ additive: true, pos: _v.copy(this.pos).setY(this.pos.y + 1.2), size: 1.2, size1: 2.4, life: 0.5, cell: 0, color: [0.4, 3, 0.8, 1], color1: [0, 0.5, 0.1, 0] });
+          g.fx.p.emit({ additive: true, pos: _v.copy(this.pos).setY(this.pos.y + 1.2), size: 1.2, size1: 2.4, life: 0.5, cell: 0, color: g.grid ? [3.4, 2.3, 0.6, 1] : [0.4, 3, 0.8, 1], color1: g.grid ? [0.8, 0.4, 0, 0] : [0, 0.5, 0.1, 0] });
         }
         return;
+      case 'grid': {
+        // reactors and relays: rings turn and the core breathes while the node is live
+        const on = this.gridOn !== false;
+        const k = on ? 1 : 0.08;
+        for (const r of this.rig.spinners || []) r.rotation.y += dt * 1.2 * k;
+        for (const r of this.rig.spinRings || []) r.rotation.y += dt * 0.8 * k;
+        if (this.rig.spin) this.rig.spin.rotation.y += dt * 1.5 * k;
+        if (this.rig.orbMat) this.rig.orbMat.emissiveIntensity = on ? 2 + Math.sin(g.time * 3 + this.id) * 0.8 : 0.15;
+        if (!on) u.uEmissiveBoost.value = Math.random() < 0.04 ? 0.6 : 0.1;
+        return;
+      }
       case 'uplink':
         if (this.rig.dish) this.rig.dish.rotation.y += dt * 0.15;
         if (this.rig.emitterMat) this.rig.emitterMat.emissiveIntensity = 1 + Math.sin(g.time * 4) * 0.5 + g.orbitalCharge * 2;

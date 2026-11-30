@@ -479,7 +479,7 @@ export class HUD {
     if (s.output) st.push(['OUTPUT', `+${s.output}`]);
     if (s.income) st.push(['INCOME', `$${s.income}/${s.interval}s`]);
     if (s.charge) st.push(['CHARGE', `${Math.round(this.game.orbitalCharge * 100)}%`]);
-    if (b.def.needsPower && this.game.lowPower) st.push(['POWER', 'OFFLINE']);
+    if (this.game.grid ? b.isDefense && !b.powered : b.def.needsPower && this.game.lowPower) st.push(['POWER', 'OFFLINE']);
     if (b.empT > 0) st.push(['EMP', 'OFFLINE']);
     else if (b.jammed) st.push(['SIGNAL', 'JAMMED']);
     const html = st.map(([k, v]) => `<div><span>${k}</span><b class="${v === 'OFFLINE' || v === 'JAMMED' ? 'warn' : ''}">${v}</b></div>`).join('');
@@ -813,7 +813,7 @@ export class HUD {
       if (sel || hov || damaged) this.pips(ctx, P[0] - w / 2, P[1], w, 4, b.hp / b.maxHp, 6 * b.size);
       if (b.rank > 0) this.chevrons(ctx, P[0] + w / 2 + 6, P[1] + 2, b.rank);
       if (b.repairing && Math.sin(t * 6) > -0.3) this.icon(ctx, P[0], P[1] - 16, 'wrench');
-      if (b.def.needsPower && g.lowPower && b.state === 'active' && Math.sin(t * 5) > 0) this.icon(ctx, P[0], P[1] - 16, 'bolt');
+      if ((g.grid ? (b.isDefense || b.def.grid) && b.gridOn === false : b.def.needsPower && g.lowPower) && b.state === 'active' && Math.sin(t * 5) > 0) this.icon(ctx, P[0], P[1] - 16, 'bolt');
       if (sel) this.brackets(ctx, b);
       if (b.state === 'building') {
         ctx.fillStyle = 'rgba(0,0,0,0.6)';

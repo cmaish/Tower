@@ -635,3 +635,251 @@ export function totalCost(type, tier) {
   for (let i = 0; i <= tier; i++) c += BUILDINGS[type].tiers[i].cost;
   return c;
 }
+
+// ==================================================================================== AFTERLIGHT
+// The Lantern Corps forty years on. Every tower runs on proven fire control (`mode`) under new
+// hardware; Mk I and Mk II are the tiers, Mk III is a choice between two masteries (`specs`).
+// Towers need the power grid: a Lumen Reactor's field, or a Relay chained to one (see grid.js).
+Object.assign(ARMOR_LABEL, { inf: 'Swarm', light: 'Light', heavy: 'Armoured', air: 'Flying' });
+
+Object.assign(BUILDINGS, {
+  spark: {
+    name: 'Spark Repeater',
+    short: 'SPARK',
+    cat: 'defense',
+    hotkey: '1',
+    size: 1,
+    hp: 420,
+    warhead: 'bullet',
+    air: true,
+    ground: true,
+    turn: 7,
+    desc: 'Rapid bolts of hard light. Shreds mote swarms and gliders, and fires on flying shards.',
+    strong: 'Swarms, light shards, flyers',
+    weak: 'Armoured shards',
+    tiers: [
+      { cost: 300, dmg: 7, rof: 10, range: 8, mode: 'vulcan' },
+      { cost: 325, dmg: 10, rof: 11, range: 8.5, mode: 'vulcan', label: 'Twin coils' },
+    ],
+    specs: [
+      { key: 'a', label: 'Storm Repeater', mode: 'vulcan', cost: 650, dmg: 12, rof: 16, range: 9, blurb: 'Four coils firing in turn: the highest rate of fire in the Corps.' },
+      { key: 'b', label: 'Starburst', mode: 'flak', cost: 700, dmg: 34, rof: 3.2, range: 12.5, splash: 2.4, preferAir: true, warhead: 'flak', blurb: 'Bolts that burst into light among flying shards. Weak against the ground.' },
+    ],
+  },
+  lancer: {
+    name: 'Lancer',
+    short: 'LANCER',
+    cat: 'defense',
+    hotkey: '2',
+    size: 1,
+    hp: 650,
+    warhead: 'ap',
+    air: false,
+    ground: true,
+    turn: 3.2,
+    desc: 'Fires a slug of hardened Lumen that cracks armoured crystal.',
+    strong: 'Prism walkers, armoured shards',
+    weak: 'Swarms, cannot hit flyers',
+    tiers: [
+      { cost: 550, dmg: 70, rof: 0.8, range: 10, mode: 'cannon' },
+      { cost: 450, dmg: 70, rof: 1.25, range: 10.5, mode: 'cannon', label: 'Twin breech' },
+    ],
+    specs: [
+      { key: 'a', label: 'Heavy Lancer', mode: 'cannon', cost: 900, dmg: 130, rof: 1.3, range: 11.5, blurb: 'Heavier slugs, faster breech. The armour killer.' },
+      { key: 'b', label: 'Rail Lancer', mode: 'rail', cost: 1250, dmg: 215, rof: 0.38, range: 14, warhead: 'rail', blurb: 'A hypervelocity slug that punches through every shard in a line.' },
+    ],
+  },
+  halo: {
+    name: 'Halo Battery',
+    short: 'HALO',
+    cat: 'defense',
+    hotkey: '3',
+    size: 1,
+    hp: 480,
+    warhead: 'missile',
+    air: true,
+    ground: true,
+    groundMul: 0.55,
+    turn: 4,
+    desc: 'A ring of homing light-darts. Deadly against flying shards, useful against the ground.',
+    strong: 'Wisps, flying bosses',
+    weak: 'Swarms',
+    tiers: [
+      { cost: 650, dmg: 42, rof: 0.75, range: 13, salvo: 2, mode: 'sam' },
+      { cost: 500, dmg: 46, rof: 0.85, range: 14, salvo: 3, mode: 'sam', label: 'Wider ring' },
+    ],
+    specs: [
+      { key: 'a', label: 'Crown Battery', mode: 'sam', cost: 950, dmg: 58, rof: 0.9, range: 15, salvo: 4, blurb: 'Four heavy darts per volley.' },
+      { key: 'b', label: 'Seraph Swarm', mode: 'swarm', cost: 1050, dmg: 24, rof: 0.75, range: 15, salvo: 8, blurb: 'Eight small darts per volley, each hunting a different target.' },
+    ],
+  },
+  sunmortar: {
+    name: 'Sun Mortar',
+    short: 'SUN MORTAR',
+    cat: 'defense',
+    hotkey: '4',
+    size: 1,
+    hp: 560,
+    warhead: 'he',
+    air: false,
+    ground: true,
+    minRange: 5,
+    turn: 1.6,
+    desc: 'Lobs a shell of captive sunlight a very long way. Bursts over whole groups.',
+    strong: 'Groups, slow shards',
+    weak: 'Close range, slow, cannot hit flyers',
+    tiers: [
+      { cost: 950, dmg: 110, rof: 0.33, range: 20, mode: 'howitzer' },
+      { cost: 700, dmg: 150, rof: 0.4, range: 22, mode: 'howitzer', label: 'Autoloader' },
+    ],
+    specs: [
+      { key: 'a', label: 'Twin Sun', mode: 'howitzer', cost: 1300, dmg: 170, rof: 0.6, range: 24, blurb: 'Two barrels: double the bombardment.' },
+      { key: 'b', label: 'Sunburst', mode: 'cluster', cost: 1250, dmg: 75, rof: 0.45, range: 23, bomblets: 7, spread: 3.4, blurb: 'The shell bursts overhead into a rain of small suns.' },
+    ],
+  },
+  prism: {
+    name: 'Arc Prism',
+    short: 'PRISM',
+    cat: 'defense',
+    hotkey: '5',
+    size: 1,
+    hp: 520,
+    warhead: 'electric',
+    air: false,
+    ground: true,
+    desc: 'Lightning that leaps from crystal to crystal. Shardborn conduct it beautifully.',
+    strong: 'Packed groups, swarms',
+    weak: 'Cannot hit flyers',
+    tiers: [
+      { cost: 1100, dmg: 120, rof: 0.7, range: 7.5, chain: 3, mode: 'arc' },
+      { cost: 700, dmg: 160, rof: 0.75, range: 8, chain: 4, mode: 'arc', label: 'Capacitor ring' },
+    ],
+    specs: [
+      { key: 'a', label: 'Storm Prism', mode: 'arc', cost: 1300, dmg: 230, rof: 0.85, range: 9, chain: 6, blurb: 'Each discharge chains through six shards.' },
+      { key: 'b', label: 'Stasis Prism', mode: 'emp', cost: 1200, dmg: 95, rof: 0.5, range: 8.5, stun: 1.8, warhead: 'emp', blurb: 'A pulse that freezes every shard in range for a moment.' },
+    ],
+  },
+  sunspear: {
+    name: 'Sunspear',
+    short: 'SUNSPEAR',
+    cat: 'defense',
+    hotkey: '6',
+    size: 1,
+    hp: 640,
+    warhead: 'laser',
+    air: false,
+    ground: true,
+    desc: 'Focuses sunlight stored in Lumen into a beam that pierces everything in its path.',
+    strong: 'Armour, lines of shards',
+    weak: 'Slow to charge',
+    tiers: [
+      { cost: 1600, dmg: 360, rof: 0.33, range: 14, mode: 'lance' },
+      { cost: 1100, dmg: 520, rof: 0.36, range: 15, mode: 'lance', label: 'Focusing lens' },
+    ],
+    specs: [
+      { key: 'a', label: 'Twin Spear', mode: 'lance', cost: 1900, dmg: 800, rof: 0.4, range: 16.5, blurb: 'Two lenses, one beam. Pierces whole columns.' },
+      { key: 'b', label: 'Refractor Spear', mode: 'prism', cost: 1700, dmg: 560, rof: 0.42, range: 15.5, split: 3, splitMul: 0.65, blurb: 'The beam splits through its target into three more.' },
+    ],
+  },
+  beacon: {
+    name: 'Beacon',
+    short: 'BEACON',
+    cat: 'defense',
+    hotkey: '7',
+    size: 1,
+    hp: 520,
+    warhead: 'sonic',
+    air: true,
+    ground: true,
+    light: 11,
+    desc: 'A tower of steady Lantern light. Shards inside it slow down, take more damage and lose their tricks: shields fail, menders stop, dimmers go quiet. Lights the dark.',
+    strong: 'Shields, menders, dimmers, the dark',
+    weak: 'Deals no damage of its own',
+    tiers: [
+      { cost: 450, range: 6.5, slow: 0.75, vuln: 1.1, mode: 'aura' },
+      { cost: 400, range: 7.5, slow: 0.68, vuln: 1.15, mode: 'aura', label: 'Brighter lamp' },
+    ],
+    specs: [
+      { key: 'a', label: 'Lighthouse', mode: 'aura', cost: 800, range: 9.5, slow: 0.6, vuln: 1.25, blurb: 'A wide, deep field: everything inside crawls and breaks easier.' },
+      { key: 'b', label: 'Flashpoint', mode: 'aura', cost: 900, range: 7.5, slow: 0.65, vuln: 1.18, pulse: { every: 2.5, dmg: 60, pct: 0.02 }, blurb: 'Every few seconds the lamp flares and tears at every shard inside.' },
+    ],
+  },
+  lumenreactor: {
+    name: 'Lumen Reactor',
+    short: 'REACTOR',
+    cat: 'support',
+    hotkey: '8',
+    size: 2,
+    hp: 950,
+    role: 'grid',
+    grid: { source: true, radius: [8, 9.5, 11] },
+    desc: 'Burns Lumen to power the grid. Every defence inside its field is online. Can be built anywhere.',
+    tiers: [
+      { cost: 400 },
+      { cost: 350, label: 'Wider field' },
+      { cost: 500, label: 'Sun core' },
+    ],
+  },
+  relay: {
+    name: 'Relay Pylon',
+    short: 'RELAY',
+    cat: 'support',
+    hotkey: '9',
+    size: 1,
+    hp: 320,
+    role: 'grid',
+    grid: { relay: true, radius: [6, 7.5] },
+    desc: 'Carries power onward. Must be built inside a powered field, and adds a field of its own. Lose it and everything it feeds goes dark.',
+    tiers: [
+      { cost: 125 },
+      { cost: 150, label: 'Long span' },
+    ],
+  },
+  lumenwell: {
+    name: 'Lumen Well',
+    short: 'WELL',
+    cat: 'support',
+    hotkey: '0',
+    size: 1,
+    hp: 450,
+    nearCrystal: true,
+    role: 'income',
+    desc: 'Taps a Lumen deposit for a steady income. Build it beside a field of gold crystal.',
+    tiers: [
+      { cost: 700, income: 26, interval: 5 },
+      { cost: 550, income: 44, interval: 5, label: 'Deep tap' },
+      { cost: 850, income: 66, interval: 5, label: 'Sun press' },
+    ],
+  },
+});
+for (const t of ['spark', 'lancer', 'halo', 'sunmortar', 'prism', 'sunspear', 'beacon']) BUILDINGS[t].power = 0;
+for (const t of ['lumenreactor', 'relay', 'lumenwell']) BUILDINGS[t].power = 0;
+export const LANTERN_DEFENSES = ['spark', 'lancer', 'halo', 'sunmortar', 'prism', 'sunspear', 'beacon'];
+export const LANTERN_SUPPORT = ['lumenreactor', 'relay', 'lumenwell'];
+ARSENALS.lantern = { defense: LANTERN_DEFENSES, support: LANTERN_SUPPORT };
+
+// The Shardborn: the Afterlight, fallen and crystallised. `cap` = [base, per wave] limits how many of
+// a type one wave may bring; `rush` puts a type in fast waves; `spacing` is seconds between spawns.
+Object.assign(ENEMIES, {
+  mote: { name: 'Mote', armor: 'inf', hp: 62, speed: 3.0, bounty: 8, leak: 1, threat: 0.85, rush: true, spacing: 0.42 },
+  glider: { name: 'Glider', armor: 'light', hp: 180, speed: 4.4, bounty: 28, leak: 2, hover: true, rush: true, spacing: 0.9, weapon: { kind: 'shard', range: 5, dmg: 1.6, rof: 3 }, threat: 2.2 },
+  walker: { name: 'Prism Walker', armor: 'heavy', hp: 760, speed: 2.0, bounty: 78, leak: 3, spacing: 1.9, weapon: { kind: 'shardcannon', range: 6.5, dmg: 24, rof: 0.45 }, threat: 7 },
+  refractor: { name: 'Refractor', armor: 'heavy', hp: 640, speed: 2.0, bounty: 95, leak: 3, spacing: 2.6, cap: [1, 1 / 9], shield: { radius: 3.4, hp: 1.6, regen: 7 }, threat: 9 },
+  splinter: { name: 'Splinter', armor: 'light', hp: 380, speed: 2.5, bounty: 30, leak: 2, rush: true, spacing: 1.0, splits: { type: 'mote', n: 3 }, threat: 4 },
+  wisp: { name: 'Wisp', armor: 'air', hp: 150, speed: 4.6, bounty: 40, leak: 1, air: true, altitude: 5.4, spacing: 0.6, cap: [4, 1 / 2], threat: 3.6 },
+  dimmer: { name: 'Dimmer', armor: 'heavy', hp: 640, speed: 2.0, bounty: 90, leak: 2, spacing: 2.8, cap: [1, 1 / 10], jam: { radius: 6.5 }, threat: 8 },
+  phaser: { name: 'Phaser', armor: 'heavy', hp: 880, speed: 1.9, bounty: 85, leak: 3, spacing: 2.0, cap: [2, 1 / 6], burrow: { up: 4.5, down: 3.5, speedMul: 1.5 }, threat: 9 },
+  choirmender: { name: 'Choir Mender', armor: 'light', hp: 420, speed: 2.2, bounty: 70, leak: 2, spacing: 2.4, cap: [1, 1 / 9], heal: { radius: 3.8, rate: 0.045 }, threat: 6 },
+  obelisk: { name: 'Siege Obelisk', armor: 'heavy', hp: 920, speed: 1.7, bounty: 95, leak: 3, spacing: 2.6, cap: [1, 1 / 9], siege: true, weapon: { kind: 'shardmortar', range: 12.5, dmg: 34, rof: 0.32 }, threat: 9 },
+  // the Cantor Synod's machines: bone, rust and brass, lit magenta
+  hymnal: { name: 'Hymnal Carrier', armor: 'light', hp: 460, speed: 2.6, bounty: 48, leak: 3, spacing: 1.6, carries: { type: 'mote', n: 5 }, weapon: { kind: 'mg', range: 5, dmg: 1.5, rof: 2.5 }, threat: 4.8 },
+  zealot: { name: 'Zealot Walker', armor: 'heavy', hp: 1080, speed: 1.9, bounty: 110, leak: 4, spacing: 2.0, weapon: { kind: 'shardcannon', range: 6.5, dmg: 30, rof: 0.5 }, threat: 10.5 },
+  // bosses
+  choirmother: { name: 'The Choirmother', armor: 'heavy', hp: 14000, speed: 0.85, bounty: 1600, leak: 15, boss: true, spawns: { type: 'mote', every: 5, n: 4 }, regen: 0.002, threat: 130 },
+  glassleviathan: { name: 'The Glass Leviathan', armor: 'heavy', hp: 20000, speed: 0.8, bounty: 2000, leak: 15, boss: true, weapon: { kind: 'shardmortar', range: 13, dmg: 55, rof: 0.45 }, threat: 140 },
+  swarmqueen: { name: 'The Swarm-Queen', armor: 'heavy', hp: 16000, speed: 0.85, bounty: 2000, leak: 15, boss: true, spawns: { type: 'mote', every: 4, n: 3 }, splits: { type: 'splinter', n: 6 }, threat: 150 },
+  umbra: { name: 'The Umbra', armor: 'air', hp: 15000, speed: 0.8, bounty: 2200, leak: 15, boss: true, air: true, altitude: 8.4, eclipse: { radius: 9 }, weapon: { kind: 'shard', range: 7, dmg: 40, rof: 0.8 }, threat: 160 },
+});
+
+/** The Shardborn's arrival order through a campaign: wave of first appearance (maps scale it with unlockMul). */
+export const SHARD_UNLOCK = { mote: 1, glider: 3, splinter: 4, walker: 5, wisp: 7, choirmender: 8, hymnal: 9, refractor: 11, zealot: 12, dimmer: 13, phaser: 14, obelisk: 15 };

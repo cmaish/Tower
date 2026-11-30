@@ -30,6 +30,9 @@ function projAssets() {
   shellGeo.userData.cached = true;
 }
 
+const SHELL_COLOR = { r: 6, g: 3.6, b: 1.5 };
+const SHARD_COLOR = { r: 6, g: 1.4, b: 7 };
+
 export class Weapons {
   constructor(game) {
     this.game = game;
@@ -647,6 +650,44 @@ export class Weapons {
         this.audio.play('bomb_whistle', { x: mz.x, z: mz.z, volume: 0.7 });
         break;
       }
+      // ---- the Shardborn fire light, not metal: magenta bolts, crystal shells, falling shards
+      case 'shard':
+        this.fx.tracer(mz, aim, new THREE.Color(5.5, 1.4, 6.5), w.dmg > 10 ? 0.09 : 0.045, 70);
+        this.fx.sparks(aim, 3, [4, 1.2, 5], 3.5);
+        target.takeDamage(dmg);
+        if (Math.random() < 0.35) this.audio.play('laser_fire', { x: mz.x, z: mz.z, volume: 0.25 });
+        break;
+      case 'shardcannon':
+        this.fx.energyBurst(mz, [3.5, 1, 4.5], 0.45);
+        this.shell(mz, aim, 30, () => {
+          this.fx.energyBurst(aim, [4, 1.2, 5], 0.8);
+          this.fx.sparks(aim, 8, [4.5, 1.5, 5.5], 5);
+          target.takeDamage(dmg);
+        }, SHARD_COLOR);
+        this.audio.play('enemy_cannon', { x: mz.x, z: mz.z, volume: 0.7 });
+        break;
+      case 'shardmortar': {
+        this.fx.energyBurst(mz, [3.5, 1, 4.5], 0.9);
+        const to = target.pos.clone().add(new THREE.Vector3(rand(-0.8, 0.8), 0, rand(-0.8, 0.8)));
+        to.y = this.game.level.groundHeight(to.x, to.z);
+        const flight = 1.6 + mz.distanceTo(to) * 0.05;
+        this.audio.play('mortar_fire', { x: mz.x, z: mz.z, volume: 0.8 });
+        this.lob(mz, to, flight, () => {
+          this.fx.energyBurst(to, [5, 1.4, 6], 1.6);
+          this.fx.sparks(to, 16, [4.5, 1.4, 5.5], 7);
+          this.fx.shockwave(to, 2.2, [2.4, 0.6, 3, 1], 0.35);
+          this.fx.lights.flash(to, 0xd85cff, 14, 7, 0.3);
+          this.audio.play('explosion_medium', { x: to.x, z: to.z, volume: 0.8 });
+          for (const b of g.buildings) {
+            const d = Math.hypot(b.pos.x - to.x, b.pos.z - to.z) - b.size * 0.6;
+            if (d < 1.6) b.takeDamage(dmg * (d < 0.5 ? 1 : 0.6));
+          }
+          for (const f of g.friendlies) if (f.alive && Math.hypot(f.pos.x - to.x, f.pos.z - to.z) < 1.8) f.takeDamage(dmg);
+          if (g.hero?.alive && Math.hypot(g.hero.pos.x - to.x, g.hero.pos.z - to.z) < 1.8) g.hero.takeDamage(dmg);
+          g.shakeAt(to, 0.25);
+        }, { small: false, shard: true });
+        break;
+      }
       case 'rocket':
         this.fx.smokePuff(mz, 0.4, [0.6, 0.6, 0.6, 0.4], 1);
         this.missile(mz, dir.clone().multiplyScalar(6), { alive: true, aimPoint: aim, pos: aim, isStatic: true }, 14, () => {
@@ -659,7 +700,7 @@ export class Weapons {
   }
 
   // ------------------------------------------------------------ projectiles
-  shell(from, to, speed, onHit) {
+  shell(from, to, speed, onHit, color = SHELL_COLOR) {
     const p = { pos: from.clone(), to: to.clone(), dir: to.clone().sub(from).normalize(), left: from.distanceTo(to), speed, onHit, alive: true };
     const fx = this.fx;
     fx.ribbons.add({
@@ -671,7 +712,7 @@ export class Weapons {
           return;
         }
         _e.copy(p.pos).addScaledVector(p.dir, -0.9);
-        r.quad(_e, p.pos, 0.09, { r: 6, g: 3.6, b: 1.5 }, 1, cam);
+        r.quad(_e, p.pos, color === SHELL_COLOR ? 0.09 : 0.14, color, 1, cam);
       },
     });
     p.update = (dt) => {
@@ -705,7 +746,8 @@ export class Weapons {
       const y = (1 - t) * (1 - t) * from.y + 2 * (1 - t) * t * (apex * 2 - (from.y + to.y) / 2) + t * t * to.y;
       mesh.position.set(x, y, z);
       if (opts.glow) fx.p.emit({ additive: true, pos: mesh.position, size: 0.45, size1: 0.15, life: 0.12, cell: ATLAS.FLAME, color: [5, 2.2, 0.5, 1], color1: [1.5, 0.3, 0, 0] });
-      if (!opts.small && Math.random() < dt * 30 * fx.q) fx.p.emit({ additive: false, pos: mesh.position, size: 0.18, size1: 0.6, life: 0.8, cell: ATLAS.SMOKE, color: [0.5, 0.5, 0.5, 0.35], color1: [0.6, 0.6, 0.6, 0], drag: 1 });
+      if (opts.shard) fx.p.emit({ additive: true, pos: mesh.position, size: 0.6, size1: 0.12, life: 0.22, cell: ATLAS.GLOW, color: [4.2, 1.2, 5.2, 1], color1: [1.2, 0.3, 2.4, 0] });
+      if (!opts.small && !opts.shard && Math.random() < dt * 30 * fx.q) fx.p.emit({ additive: false, pos: mesh.position, size: 0.18, size1: 0.6, life: 0.8, cell: ATLAS.SMOKE, color: [0.5, 0.5, 0.5, 0.35], color1: [0.6, 0.6, 0.6, 0], drag: 1 });
       if (t >= 1) {
         this.game.scene.remove(mesh);
         p.alive = false;

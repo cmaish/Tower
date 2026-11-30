@@ -146,6 +146,10 @@ export class Terrain {
       uAurora: { value: th.aurora?.ground ?? 0 },
       cAuroraA: { value: col(th.aurora?.a ?? 0x8a5cff) },
       cAuroraB: { value: col(th.aurora?.b ?? 0x3fe0c8) },
+      // the power grid's fields (x, z, radius), drawn while building
+      uFields: { value: Array.from({ length: 32 }, () => new THREE.Vector3()) },
+      uFieldN: { value: 0 },
+      uFieldShow: { value: 0 },
     };
     const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: th.envIntensity * (0.8 + (th.wet || 0) * 0.9) });
     const U = this.uniforms;
@@ -169,6 +173,9 @@ export class Terrain {
           uniform vec3 cBaseA, cBaseB, cDirt, cRock, cRoad, cSand, cBlight, cVein, uFootColor, uRangeColor, uRange2Color;
           uniform float uSnow, uRough, uWaterLevel, uTime, uGrid, uCloud, uStorm, uWet, uAurora;
           uniform vec3 cAuroraA, cAuroraB;
+          uniform vec3 uFields[32];
+          uniform int uFieldN;
+          uniform float uFieldShow;
           varying vec3 vTWorld; varying vec3 vTNormal;
           ${BUMP_FN}
           vec3 rangeRing(vec2 p, vec4 R, vec3 c) {
@@ -285,6 +292,20 @@ export class Terrain {
             totalEmissiveRadiance += diffuseColor.rgb * mix(cAuroraA, cAuroraB, a2) * band * uAurora;
           }
           vec3 ov = rangeRing(wxz, uRange, uRangeColor) + rangeRing(wxz, uRange2, uRange2Color) * 0.7;
+          if (uFieldShow > 0.002) {
+            // the union of every powered field: a faint lit floor, tile lines, a bright rim
+            float sd = 1e4;
+            for (int i = 0; i < 32; i++) {
+              if (i >= uFieldN) break;
+              sd = min(sd, length(wxz - uFields[i].xy) - uFields[i].z);
+            }
+            float inside = 1.0 - smoothstep(-0.05, 0.05, sd);
+            float rim = exp(-sd * sd / 0.012) * 0.55 + exp(-sd * sd / 0.5) * 0.12;
+            vec2 fq = abs(fract(wxz / ${TILE.toFixed(1)}) - 0.5);
+            float tl = smoothstep(0.45, 0.5, max(fq.x, fq.y));
+            float wave = pow(0.5 + 0.5 * sin(sd * 1.6 + uTime * 2.4), 6.0);
+            ov += vec3(0.3, 1.25, 1.75) * (inside * (0.012 + 0.035 * tl + 0.025 * wave * smoothstep(-6.0, 0.0, sd)) + rim) * uFieldShow;
+          }
           if (uGrid > 0.0) {
             vec2 tc = (wxz - uPlay.xy) / ${TILE.toFixed(1)};
             vec2 ti = floor(tc);

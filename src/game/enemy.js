@@ -407,8 +407,9 @@ export class Enemy {
       this.turretSpin = new THREE.Vector3(rand(-6, 6), rand(-6, 6), rand(-6, 6));
     }
     if (this.def.carries) {
-      for (let i = 0; i < this.def.carries; i++) {
-        g.spawnEnemy('conscript', this.routeIdx, { dist: Math.max(0, this.dist - 0.4 - i * 0.35), lane: rand(-0.6, 0.6), hpMul: g.waveHpMul * 0.8, noElite: true });
+      const c = typeof this.def.carries === 'number' ? { type: 'conscript', n: this.def.carries } : this.def.carries;
+      for (let i = 0; i < c.n; i++) {
+        g.spawnEnemy(c.type, this.routeIdx, { dist: Math.max(0, this.dist - 0.4 - i * 0.35), lane: rand(-0.6, 0.6), hpMul: g.waveHpMul * 0.8, noElite: true });
       }
     }
     if (this.def.cargo && !this.selfDestruct) for (let i = 0; i < this.def.cargo.n; i++) this.spawnChild(this.def.cargo.type, i);

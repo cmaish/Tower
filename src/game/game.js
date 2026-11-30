@@ -17,6 +17,7 @@ import { InfantryRenderer } from './infantry.js';
 import { Enemy } from './enemy.js';
 import { Building } from './building.js';
 import { Hero } from './hero.js';
+import { PowerGrid } from './grid.js';
 import { Weapons } from './weapons.js';
 import { Powers } from './powers.js';
 import { BUILDINGS, DIFFICULTY, ENEMIES, ARSENALS, totalCost } from './defs.js';
@@ -178,6 +179,7 @@ export class Game {
     this.placePresets();
     // the Warden: the player's own walker frame (every AFTERLIGHT operation unless a map opts out)
     this.hero = this.def.hero === false ? null : new Hero(this);
+    this.grid = this.def.grid === false ? null : new PowerGrid(this);
     this.heroSelected = false;
     // camera start: look at HQ, then sweep
     this.cam.jumpTo(L.hqCenter.x * 0.5, L.hqCenter.z * 0.5, 62);
@@ -461,6 +463,12 @@ export class Game {
 
   // ------------------------------------------------------------------ power
   updatePower() {
+    if (this.grid) {
+      // the grid replaces supply and demand: coverage decides who is online
+      this.grid.dirty = true;
+      this.lowPower = false;
+      return;
+    }
     let supply = 0, demand = 0;
     for (const b of this.buildings) {
       if (b.state !== 'active' && !(b.state === 'building' && b.tier > 0)) continue;
@@ -505,6 +513,10 @@ export class Game {
     if (def.nearCrystal && !L.nearCrystal(i, j, def.size, def.size)) return { ok: false, why: 'cant_build', reason: 'Must be adjacent to a Viridium field' };
     if (def.nearWater && !L.nearWater(i, j, def.size, def.size)) return { ok: false, why: 'cant_build', reason: 'Must be built on the shoreline, next to water' };
     if (def.unique && this.buildings.some((b) => b.type === type)) return { ok: false, why: 'cant_build', reason: 'Only one Uplink allowed' };
+    if (this.grid && (def.cat === 'defense' || def.grid?.relay)) {
+      const c = L.tileCenter(i + (def.size - 1) / 2, j + (def.size - 1) / 2, new THREE.Vector3());
+      if (!this.grid.fieldAt(c.x, c.z)) return { ok: false, why: 'cant_build', reason: def.grid ? 'A Relay must stand inside a powered field' : 'Outside the power grid: build a Relay or a Reactor nearer' };
+    }
     if (this.credits < def.tiers[0].cost) return { ok: false, why: 'insufficient' };
     return { ok: true };
   }
@@ -534,7 +546,7 @@ export class Game {
     if (!this.ghosts[type]) {
       let rig;
       if (def.cat === 'defense') rig = buildTowerModel(type, 1);
-      else rig = STRUCTURE_BUILDERS[type](1, this.holo);
+      else rig = (STRUCTURE_BUILDERS[type] || STRUCTURE_BUILDERS[def.size > 1 ? 'reactor' : 'extractor'])(1, this.holo);
       rig.root.traverse((o) => {
         if (o.isMesh) {
           o.material = this.holo;
@@ -1116,7 +1128,7 @@ export class Game {
       const jammers = this.enemies.filter((e) => e.alive && e.def.jam && !e.submerged && !(e.silencedT > 0));
       for (const b of this.buildings) {
         let j = false;
-        if (b.isDefense) for (const e of jammers) if (Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) < e.def.jam.radius) j = true;
+        if (b.isDefense || b.def.grid) for (const e of jammers) if (Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) < e.def.jam.radius) j = true;
         b.jammed = j;
       }
       const boss = this.enemies.some((e) => e.boss && e.alive);
@@ -1141,6 +1153,7 @@ export class Game {
       if (!f.alive) this.friendlies.splice(i--, 1);
     }
     this.hero?.update(dt);
+    this.grid?.update(dt);
     this.weapons.update(dt);
     this.powers.update(dt);
   }

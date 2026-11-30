@@ -10,6 +10,8 @@ const SPACING = {
   behemoth: 0, colossus: 0, dreadnought: 0, matriarch: 0, herald: 0,
 };
 
+const spacingOf = (t) => ENEMIES[t].spacing ?? SPACING[t] ?? (ENEMIES[t].boss ? 0 : 1.5);
+
 /** Boss for wave w: maps may schedule specific bosses; otherwise a Behemoth every 10th wave from 20 and on the final wave. */
 function bossFor(def, w, total) {
   if (def.bosses) return def.bosses[w] || null;
@@ -59,7 +61,7 @@ export function generateWaves(def, kinds) {
     const add = (type, count, route, delay = 0) => {
       if (count <= 0) return;
       const ok = routesFor(type);
-      groups.push({ type, count, route: ok[route % ok.length], delay, spacing: SPACING[type] });
+      groups.push({ type, count, route: ok[route % ok.length], delay, spacing: spacingOf(type) });
     };
     // Boss waves (a map may schedule several bosses together on different routes)
     const boss = bossFor(def, w, total);
@@ -80,7 +82,7 @@ export function generateWaves(def, kinds) {
     let pool;
     if (theme === 'armor') pool = unlocked.filter((t) => ENEMIES[t].armor === 'heavy' || t === 'apc' || t === 'barge');
     else if (theme === 'air') pool = unlocked.filter((t) => ENEMIES[t].air || t === 'buggy' || t === 'conscript');
-    else if (theme === 'rush') pool = unlocked.filter((t) => ['buggy', 'skimmer', 'hornet', 'conscript', 'sapper', 'brood', 'skiff', 'hovercraft'].includes(t));
+    else if (theme === 'rush') pool = unlocked.filter((t) => ENEMIES[t].rush || ['buggy', 'skimmer', 'hornet', 'conscript', 'sapper', 'brood', 'skiff', 'hovercraft'].includes(t));
     else pool = unlocked.slice();
     if (!pool.length) pool = unlocked.slice();
     if (theme === 'air') tags.push('air');
@@ -113,14 +115,15 @@ export function generateWaves(def, kinds) {
       if (t === 'frigate') count = Math.min(count, 1 + Math.floor(w / 9));
       if (t === 'submarine') count = Math.min(count, 2 + Math.floor(w / 6));
       if (t === 'barge') count = Math.min(count, 2 + Math.floor(w / 7));
-      if (ENEMIES[t].infantry) count = Math.min(count, 40);
+      if (ENEMIES[t].cap) count = Math.min(count, Math.floor(ENEMIES[t].cap[0] + w * ENEMIES[t].cap[1]));
+      if (ENEMIES[t].infantry || t === 'mote') count = Math.min(count, 40);
       // split large groups across routes
       const splits = nRoutes > 1 && count >= 6 ? Math.min(nRoutes, rng.int(1, 2)) : 1;
       for (let s = 0; s < splits; s++) {
         const c = Math.round(count / splits);
         add(t, c, routeCursor++, delay + s * 0.5);
       }
-      delay += Math.min(8, count * SPACING[t] * 0.45) + rng.float(1, 3);
+      delay += Math.min(8, count * spacingOf(t) * 0.45) + rng.float(1, 3);
     });
     if (list.some((t) => ENEMIES[t].cloak)) tags.push('stealth');
     if (list.some((t) => ENEMIES[t].air)) tags.push('air');
