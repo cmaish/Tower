@@ -47,29 +47,14 @@ export class Menus {
         : 'Right-click cancels placement. Hold Shift to place several structures.',
     ];
     const map = mapId && MAPS.find((m) => m.id === mapId);
-    const naval = [
-      'Submarines dive between attacks. Underwater, only Torpedo Batteries can hit them.',
-      'Torpedoes run beneath hovercraft. Cover the lanes with Coilguns and Rail Batteries too.',
-      'Assault Barges release two hovercraft when they sink.',
-      'Storm Pylon lightning chains further across water.',
-    ];
-    const era = !map ? [] : map.arsenal === 'maritime'
-      ? ['Storm Pylons and Pulse Lasers shut down entirely when power is low.', 'Tidal Generators must be built on the shoreline, next to water.', ...naval]
-      : map.arsenal === 'vanguard'
-      ? [
-          'Storm Pylons and Pulse Lasers shut down entirely when power is low.',
-          'Obsolete towers cannot be upgraded. Sell them for salvage, or keep them firing.',
-          'Damaged towers can be repaired from the selection panel.',
-          'Refineries that are already running keep paying for the whole operation. Protect them.',
-          ...(map.lanes?.length ? naval : []),
-        ]
-      : [
-          'Arc Coils and Lance Spires shut down entirely when power is low.',
-          'Cloaked units are revealed when they move close to your structures.',
-          'Inferno Projectors set targets ablaze. Burning damage keeps ticking.',
-          'Extractors must be placed next to a Viridium crystal field.',
-          'Hauler APCs release infantry when destroyed.',
-        ];
+    const byMode = {
+      defense: ['A tower only works inside a powered field. Relay Pylons carry the field outward.', 'Lumen Wells pay a steady income beside a gold Lumen deposit.', 'Flare (G) stuns everything around the Warden. Bulwark (B) shields the towers under it.'],
+      convoy: ['Anything you sell while the Ark-Crawler is moving is packed up for a full refund.', 'The Shardborn cross open ground to hunt the Crawler. Build where they will converge.', 'The Crawler\u2019s own turrets fight. Its crew salvage Lumen at every stop.'],
+      maze: ['On open ground your buildings are the walls. Make the walk long, and make it pass your guns.', 'You can never seal every way through: the field will not let you.', 'Beacons slow everything in their light. A slow maze is a long maze.'],
+      dark: ['In the dark, towers can only target what stands in light.', 'Beacons light a wide circle. Lumen Wells, pylons and every tower lamp light a little.', 'Flare lights up the dark around the Warden for a few seconds. So does Sunfall.'],
+      offense: ['Squads deploy only inside your power field. Push Relays up a lane to deploy closer.', 'Breakers out-range every Synod tower. Bastions and Aegis Plates keep the column alive.', 'The Synod regrows broken towers unless your squads hold the ground.'],
+    };
+    const era = !map ? [] : byMode[map.dark ? 'dark' : map.mode || 'defense'] || byMode.defense;
     const tips = [...common, ...era, ...era];
     el.querySelector('.load-tip').textContent = 'TIP: ' + tips[Math.floor(Math.random() * tips.length)];
     return {
@@ -340,22 +325,21 @@ export class Menus {
     const early = touch ? 'with the <b>DEPLOY</b> button' : 'with <kbd>Space</kbd>';
     const controls = touch
       ? 'Drag one finger to pan · pinch to zoom · twist two fingers to rotate · tap a structure for its panel · speed buttons at the top · the ☰ button pauses. With <b>Fullscreen on resume</b> on (Settings), the browser bars are hidden while you play.'
-      : '<kbd>WASD</kbd>/arrows or screen edges: pan · Right/middle-drag: pan · Wheel: zoom · <kbd>Q</kbd>/<kbd>E</kbd>: rotate · <kbd>R</kbd> repair · <kbd>X</kbd> sell · <kbd>U</kbd> upgrade · <kbd>T</kbd> targeting · <kbd>Z</kbd> airstrike · <kbd>V</kbd> armour · <kbd>C</kbd> orbital · <kbd>F</kbd> speed · <kbd>P</kbd> pause · <kbd>Esc</kbd> menu. Touch: drag to pan, pinch to zoom/rotate, tap twice to place.';
+      : '<kbd>WASD</kbd>/arrows or screen edges: pan · Right/middle-drag: pan · Wheel: zoom · <kbd>Q</kbd>/<kbd>E</kbd>: rotate · <kbd>R</kbd> repair · <kbd>X</kbd> sell · <kbd>U</kbd> upgrade · <kbd>T</kbd> targeting · <kbd>Z</kbd> Sunfall · <kbd>V</kbd> Lantern Drop · <kbd>H</kbd> Warden · <kbd>G</kbd> Flare · <kbd>B</kbd> Bulwark · <kbd>F</kbd> speed · <kbd>P</kbd> pause · <kbd>Esc</kbd> menu. Touch: drag to pan, pinch to zoom/rotate, tap twice to place.';
     const el = h(`<div class="modal"><div class="panel dlg help">
       <div class="dlg-title">FIELD MANUAL</div>
       <div class="help-body">
-        <section><h3>OBJECTIVE</h3><p>Crimson Legion forces advance along the roads toward your Command Center. Every unit that reaches it reduces <b>Perimeter Integrity</b>. Survive every assault wave to secure the sector.</p></section>
+        <section><h3>OBJECTIVE</h3><p>The Shardborn, pieces of the fallen Afterlight, hunt the Lantern that powers your base. Every one that reaches it costs <b>integrity</b>. Hold every wave, or in Countersong break the enemy's Core.</p></section>
         <section><h3>BUILDING</h3><p>${building}</p></section>
-        <section><h3>POWER</h3><p>Defences draw power. Build <b>Power Plants</b> to keep supply above demand (the vertical bar beside the build menu). When power is low every tower fires at half rate and <b>Arc Coils</b> and <b>Lance Spires</b> go offline.</p></section>
-        <section><h3>ECONOMY</h3><p>Destroyed enemies pay a bounty. <b>Viridium Extractors</b> placed next to crystal fields generate steady income. Deploying a wave early ${early} pays a bonus.</p></section>
+        <section><h3>THE GRID</h3><p>A tower only works inside a <b>powered field</b>: the Lantern's own, a <b>Lumen Reactor</b>'s (build one anywhere), or a <b>Relay Pylon</b>'s. A relay must stand inside a field that is already lit, so relays chain outward. Fields glow on the ground while you build. Lose a relay, or let a Dimmer sit on it, and everything it fed goes dark.</p></section>
+        <section><h3>THE WARDEN</h3><p>Your own walker frame. ${touch ? 'Tap it (or its portrait) to select it, then tap the ground to move.' : 'Click it (or press <kbd>H</kbd>) to select it, then click or right-click the ground to move.'} It fights on its own and gains rank from kills. <b>Flare</b> ${touch ? '' : '(<kbd>G</kbd>) '}stuns and burns everything close and lights the dark. <b>Bulwark</b> ${touch ? '' : '(<kbd>B</kbd>) '}raises a dome that slows enemies and halves damage to defences inside it. If the frame falls, it is rebuilt at the Lantern.</p></section>
+        <section><h3>ECONOMY</h3><p>Broken Shardborn pay a bounty. <b>Lumen Wells</b> beside gold Lumen deposits pay a steady income. Deploying a wave early ${early} pays a bonus.</p></section>
         <section><h3>TOWERS</h3><div class="help-towers">${['spark', 'lancer', 'halo', 'sunmortar', 'prism', 'sunspear', 'beacon'].map((t) => `<div><img src="${this.app.cameos[t]}"><b>${BUILDINGS[t].name}</b><span>${BUILDINGS[t].strong}</span></div>`).join('')}</div></section>
-        <section><h3>SPECIALISATION</h3><p>Every defence upgrades twice. At the final level you <b>choose a specialisation</b>: Vulcan → Quad Mount or <b>Flak Battery</b>, Bulwark → Twin Heavy or <b>Railgun</b>, Hydra → Twin Pods or <b>Swarm Battery</b>, Inferno → Twin Nozzles or <b>Napalm Mortar</b>, Thumper → Twin Battery or <b>Cluster Shells</b>, Arc Coil → Storm Emitter or <b>EMP Coil</b>, Lance → Twin Lens or <b>Prism Splitter</b>.</p></section>
-        <section><h3>VETERANCY</h3><p>Towers earn ranks through kills: <b>Veteran</b> (+15% damage) and <b>Elite</b> (+30% damage, self-repair). Set each tower's targeting priority in its panel.</p></section>
-        <section><h3>KNOW YOUR ENEMY</h3><p><b>Menders</b> repair nearby units. <b>Aegis projectors</b> shield everything in their bubble until it bursts (fire ignores shields). <b>Mortar crawlers</b> stop to shell your towers from long range. Cloaked tanks appear only near your structures. In Act II: <b>Choir Jammers</b> slow nearby towers, <b>Viper Sappers</b> explode against your defences, <b>Mole Borers</b> tunnel out of reach, <b>Locust Carriers</b> launch drones and <b>Brood Crawlers</b> split into Broodlings.</p></section>
-        <section class="wide"><h3>ACTS IV &amp; V</h3><p>Some operations start with structures already standing. Damaged ones can be repaired from the selection panel, and <b>obsolete</b> towers cannot be upgraded: keep them firing, or sell them for salvage and build modern ones. Refineries, drills and turbines that are already running pay for the whole operation, so protect them. In Act V the attacks barely pause between waves.</p><p>Two new towers come from Sato's work on the Choir. The <b>Silencer</b> deals no damage, but every machine in its field moves slower, takes more damage and loses its tricks: shields stop protecting and recharging, repairs and jamming stop, and cloaks fail. The <b>Requiem Cannon</b>, built from a Herald core, fires a slow beam that also strips a share of its target's maximum armour, and it hunts the strongest machine in range.</p></section>
-        <section class="wide"><h3>ACT III · TIDEBREAK</h3><p>Twenty years later, at sea. Ships sail the marked sea lanes, hovercraft and Mudcrab walkers come ashore, and <b>submarines dive</b>: underwater they can only be hit by the <b>Torpedo Battery</b>, which you must build on the shoreline. Torpedoes run beneath hovercraft, so cover the lanes with Coilguns and Rail Batteries too. <b>Tidal Generators</b> earn income next to water, <b>Fusion Reactors</b> supply power, and <b>Storm Pylons</b> chain lightning further across water.</p></section>
-        <section><h3>RESEARCH &amp; OVERDRIVE</h3><p>The <b>TECH</b> tab sells six research projects that last for the current operation: Armour Plating, Targeting Optics, Rapid Loaders, Improved Munitions, Field Engineers and Veteran Crews. The first operations offer some of them; from Operation 4 onward all six are available. From Operation Static Veil onward, a specialised tower can take a fourth upgrade, the <b>Mk IV Overdrive</b> (+30% damage, +15% fire rate, +10% range).</p></section>
-        <section><h3>SUPPORT POWERS</h3><p><b>Airstrike</b> carpet-bombs a line. <b>Armoured Support</b> drops three Guardian tanks onto a road to push back the attack. Build an <b>Orbital Uplink</b> to unlock the <b>Orbital Strike</b>.</p></section>
+        <section><h3>MASTERIES</h3><p>Every tower upgrades to Mk II, then at Mk III you <b>choose one of two masteries</b>: Spark → Storm Repeater or <b>Starburst</b>, Lancer → Heavy or <b>Rail Lancer</b>, Halo → Crown or <b>Seraph Swarm</b>, Sun Mortar → Twin Sun or <b>Sunburst</b>, Arc Prism → Storm or <b>Stasis Prism</b>, Sunspear → Twin or <b>Refractor Spear</b>, Beacon → Lighthouse or <b>Flashpoint</b>. Towers earn Veteran and Elite ranks from kills.</p></section>
+        <section><h3>KNOW THE SHARDBORN</h3><p><b>Motes</b> come in swarms; <b>Splinters</b> burst into three. <b>Wisps</b> fly. <b>Refractors</b> shield everything near them; <b>Choir Menders</b> heal. <b>Dimmers</b> jam towers and cut power fields. <b>Phasers</b> dive underground. <b>Siege Obelisks</b> stop and bombard from range. The Cantor Synod adds <b>Hymnal</b> carriers and <b>Zealot</b> walkers. A Beacon's light strips their tricks.</p></section>
+        <section class="wide"><h3>FIVE WAYS TO FIGHT</h3><p><b>Starfall:</b> roads, towers and the grid. <b>The Long Haul:</b> the Lantern rides the Ark-Crawler Lodestar from stop to stop; anything sold while it moves is refunded in full, and the Shardborn cross open ground to hunt it. <b>Open Ground:</b> no roads; your buildings shape the path, but you can never seal it. <b>The Long Night:</b> only what stands in light can be targeted. <b>Countersong:</b> buy squads in the <b>ASSAULT</b> tab and send them up the lanes to break the Synod Core.</p></section>
+        <section><h3>RESEARCH</h3><p>The <b>TECH</b> tab sells research for the current operation: Porcelain Glaze, Ground Lenses, Wide Fields, Fast Capacitors, Hot Lumen and Field Engineers. From Act II a mastered tower can take a fourth upgrade, the <b>Mk IV Overdrive</b>.</p></section>
+        <section><h3>SUPPORT POWERS</h3><p><b>Sunfall</b> ${touch ? '' : '(<kbd>Z</kbd>) '}focuses the Lumen mirrors into a column of sunlight that burns and stuns everything in a circle. <b>Lantern Drop</b> ${touch ? '' : '(<kbd>V</kbd>) '}delivers three Bastion walkers onto a road to fight their way out.</p></section>
         <section><h3>CONTROLS</h3><p>${controls}</p></section>
       </div>
       <div class="dlg-actions"><button class="mbtn primary close"><span>UNDERSTOOD</span></button></div>
