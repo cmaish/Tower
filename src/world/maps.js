@@ -1056,6 +1056,16 @@ MAPS.push(...lateWarCampaign(MAPS));
 MAPS.push({ ...MAPS.find((m) => m.id === 'ashfall'), id: 'altest', theme: 'lamplands', name: 'Look test' });
 MAPS.push({ ...MAPS.find((m) => m.id === 'ashfall'), id: 'darktest', theme: 'eclipse', name: 'Dark test', dark: {}, roster: { mote: 1, glider: 2, walker: 3 }, rosterOnly: true });
 MAPS.push({
+  id: 'convoytest', name: 'Convoy test', op: 'TEST', theme: 'lamplands', difficulty: 1, w: 40, h: 24, startCredits: 4000, waves: 12, seed: 919,
+  mode: 'convoy', roads: [], haul: [[-6, 12], [10, 12], [10, 6], [24, 6], [24, 16], [46, 16]], stops: [[6, 12], [17, 6], [24, 12], [33, 16]], legs: { 3: 1, 6: 2, 9: 3 },
+  entries: [[14, -8], [31, -8], [20, 31]],
+  mountains: [[0, 0, 4, 3], [36, 0, 4, 4]],
+  crystals: [[14, 14, 3, 3], [30, 8, 3, 3]],
+  trees: [[0, 20, 6, 4], [34, 21, 6, 3]],
+  roster: { mote: 1, glider: 2, splinter: 3, walker: 4 }, rosterOnly: true,
+  briefing: 'test', speaker: 'TEST',
+});
+MAPS.push({
   id: 'mazetest', name: 'Maze test', op: 'TEST', theme: 'lamplands', difficulty: 1, w: 36, h: 24, startCredits: 4000, waves: 20, seed: 909,
   mode: 'maze', roads: [], entries: [[-8, 5], [-8, 18]], hq: [31, 10],
   mountains: [[12, 0, 3, 4], [18, 20, 4, 4], [24, 4, 2, 3]],

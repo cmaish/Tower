@@ -130,6 +130,7 @@ export class Building {
     return this.def.specs[key === 'b' ? 1 : 0].cost;
   }
   get sellValue() {
+    if (this.game.convoy?.moving) return this.invested; // packed up onto the Crawler
     const fresh = this.game.time - this.placedAt < 8 && this.tier === 0;
     return Math.floor(this.invested * (fresh ? 1 : this.game.tech?.has('engineers') ? 0.85 : 0.6));
   }

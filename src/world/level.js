@@ -58,6 +58,8 @@ export class Level {
 
   buildGrid() {
     const d = this.def;
+    // the Long Haul: the base parks at the first stop of the haul road
+    if (d.mode === 'convoy') d.hq = [d.stops[0][0] - 1, d.stops[0][1] - 1];
     const fill = (rects, t, elev) => {
       for (const [x, y, w, h] of rects || []) {
         for (let j = y; j < y + h; j++)
@@ -92,6 +94,25 @@ export class Level {
           this.type[id] = wasWater ? T.BRIDGE : T.ROAD;
           this.elev[id] = 0;
           this.roadTiles.add(id);
+        }
+      }
+    }
+    // the haul road: three tiles wide, for the Ark-Crawler
+    if (d.haul) {
+      for (let k = 0; k < d.haul.length - 1; k++) {
+        const [x0, y0] = d.haul[k], [x1, y1] = d.haul[k + 1];
+        const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+        for (let s = 0; s <= steps; s++) {
+          const ci = Math.round(x0 + ((x1 - x0) * s) / steps), cj = Math.round(y0 + ((y1 - y0) * s) / steps);
+          for (let dj = -1; dj <= 1; dj++)
+            for (let di = -1; di <= 1; di++) {
+              const i = ci + di, j = cj + dj;
+              if (!this.inside(i, j)) continue;
+              const id = this.idx(i, j);
+              this.type[id] = this.type[id] === T.WATER ? T.BRIDGE : T.ROAD;
+              this.elev[id] = 0;
+              this.roadTiles.add(id);
+            }
         }
       }
     }
@@ -160,11 +181,30 @@ export class Level {
   // Enemy routes
   // -------------------------------------------------------------------------
   buildRoutes() {
-    if (this.def.mode === 'maze') return this.buildMazeRoutes();
+    if (this.def.haul) this.buildHaul();
+    if (this.def.mode === 'maze' || this.def.mode === 'convoy') return this.buildMazeRoutes();
     const land = this.chainRoutes(this.def.roads || []).map((t) => Object.assign(this.makePath(t), { kind: 'land' }));
     const sea = this.chainRoutes(this.def.lanes || []).map((t) => Object.assign(this.makePath(t), { kind: 'sea' }));
     this.routes = [...land, ...sea];
     this.buildAirRoutes();
+  }
+
+  /** the Crawler's road as a world polyline, and where along it each stop lies */
+  buildHaul() {
+    const d = this.def;
+    this.haulPath = this.pathFromPoints(d.haul.map(([i, j]) => this.tileCenter(i, j)));
+    this.haulStops = d.stops.map(([ci, cj]) => {
+      const c = this.tileCenter(ci, cj);
+      let best = 0, bd = Infinity;
+      this.haulPath.points.forEach((p, k) => {
+        const dd = Math.hypot(p.x - c.x, p.z - c.z);
+        if (dd < bd) {
+          bd = dd;
+          best = this.haulPath.dist[k];
+        }
+      });
+      return { d: best, hq: [ci - 1, cj - 1] };
+    });
   }
 
   /** Open ground: routes come from the flow field, one per entry, and change as defences go up. */
@@ -370,6 +410,16 @@ export class Level {
     // (open ground has no roads on the field itself, only the approaches from beyond its edge)
     const offField = (p) => Math.abs(p.x) > this.halfW - 0.5 || Math.abs(p.z) > this.halfH - 0.5;
     for (const r of this.routes) if (r.kind !== 'sea') for (let k = 0; k < r.points.length - 1; k += 1) if (!this.flow || offField(r.points[k])) segs.push([r.points[k], r.points[k + 1]]);
+    // the haul road is three tiles wide: paint it as three parallel lanes
+    if (this.haulPath) {
+      const P = this.haulPath.points;
+      for (const off of [-1.7, 0, 1.7])
+        for (let k = 0; k < P.length - 1; k++) {
+          const dx = P[k + 1].x - P[k].x, dz = P[k + 1].z - P[k].z, l = Math.hypot(dx, dz) || 1;
+          const ox = (-dz / l) * off, oz = (dx / l) * off;
+          segs.push([new THREE.Vector3(P[k].x + ox, 0, P[k].z + oz), new THREE.Vector3(P[k + 1].x + ox, 0, P[k + 1].z + oz)]);
+        }
+    }
     // spatial bucket for speed
     const B = 4, bx = Math.ceil((NX * this.hfStep) / B), bz = Math.ceil((NZ * this.hfStep) / B);
     const buckets = new Map();

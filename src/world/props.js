@@ -527,7 +527,7 @@ export class Props {
     const sc = new Scatter([hedge, barrier, sandbag], this.structMat);
     // near HQ entrance
     const hq = L.hqCenter;
-    for (let k = 0; k < 10; k++) {
+    for (let k = 0; k < (L.haulPath ? 0 : 10); k++) {
       const a = (k / 10) * Math.PI * 2 + rng.float(-0.2, 0.2);
       const x = hq.x + Math.cos(a) * 4.4, z = hq.z + Math.sin(a) * 4.4;
       const [ti, tj] = L.worldToTile(x, z);

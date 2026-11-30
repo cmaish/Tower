@@ -19,6 +19,7 @@ import { Building } from './building.js';
 import { Hero } from './hero.js';
 import { PowerGrid } from './grid.js';
 import { Darkness } from './dark.js';
+import { Convoy } from './convoy.js';
 import { Weapons } from './weapons.js';
 import { Powers } from './powers.js';
 import { BUILDINGS, DIFFICULTY, ENEMIES, ARSENALS, totalCost } from './defs.js';
@@ -132,12 +133,18 @@ export class Game {
     await tick();
     this.props = new Props(L);
     this.scene.add(this.props.group);
-    this.hq = buildHQ();
-    this.hq.root.position.copy(L.hqCenter);
-    this.hq.root.position.y = L.terrainHeight(L.hqCenter.x, L.hqCenter.z);
-    // face the HQ gate toward the incoming road
-    const last = L.routes[0].points[L.routes[0].points.length - 6];
-    this.hq.root.rotation.y = Math.round(Math.atan2(last.x - L.hqCenter.x, last.z - L.hqCenter.z) / (Math.PI / 2)) * (Math.PI / 2);
+    if (this.def.mode === 'convoy') {
+      // the Long Haul: the Ark-Crawler is the base
+      this.convoy = new Convoy(this);
+      this.hq = this.convoy.buildModel();
+    } else {
+      this.hq = buildHQ();
+      this.hq.root.position.copy(L.hqCenter);
+      this.hq.root.position.y = L.terrainHeight(L.hqCenter.x, L.hqCenter.z);
+      // face the HQ gate toward the incoming road
+      const last = L.routes[0].points[L.routes[0].points.length - 6];
+      this.hq.root.rotation.y = Math.round(Math.atan2(last.x - L.hqCenter.x, last.z - L.hqCenter.z) / (Math.PI / 2)) * (Math.PI / 2);
+    }
     this.scene.add(this.hq.root);
     this.hq.root.updateMatrixWorld(true);
     progress(0.7, 'Calibrating weapons');
@@ -448,6 +455,10 @@ export class Game {
       this.spawnEnemy(s.type, s.route);
     }
     if (!this.spawnQueue.length) {
+      // the Long Haul: once a stop's waves are beaten the Crawler drives on, and the next wave waits for it
+      const cv = this.convoy;
+      if (cv && !cv.moving && this.waveIdx > 0 && !this.enemies.some((e) => e.alive)) cv.onWaveCleared(this.waveIdx);
+      if (cv?.moving) this.countdown = Math.max(this.countdown, 8);
       if (this.nextWave) {
         if (this.countdown <= 0 && this.waveIdx > 0) this.countdown = this.rules.waveGap ?? (this.nextWave.n % 5 === 1 ? 24 : 16);
         this.countdown -= dt;
@@ -1101,7 +1112,7 @@ export class Game {
     this.env.update(dtReal);
     this.props.update(dtReal, globalUniforms.uTime.value);
     if (scale > 0) this.props.updateTrees(dtReal * scale, this.fx);
-    this.hq.radar.rotation.y += dtReal * 0.8 * (scale > 0 ? 1 : 0);
+    if (this.hq.radar) this.hq.radar.rotation.y += dtReal * 0.8 * (scale > 0 ? 1 : 0);
     const hqf = this.integrity / this.maxIntegrity;
     if (scale > 0 && hqf < 0.6) {
       const hp = this.level.hqCenter;
@@ -1179,6 +1190,7 @@ export class Game {
       if (!f.alive) this.friendlies.splice(i--, 1);
     }
     this.hero?.update(dt);
+    this.convoy?.update(dt);
     this.grid?.update(dt);
     this.dark?.update(dt);
     this.weapons.update(dt);
