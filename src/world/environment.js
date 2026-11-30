@@ -1,6 +1,6 @@
 // Sky dome, image-based lighting, sun + shadows, water/ice surface.
 import * as THREE from 'three';
-import { globalUniforms } from '../core/materials.js';
+import { globalUniforms, DARK_PARS, darkApply } from '../core/materials.js';
 import { WATER_LEVEL } from './level.js';
 
 const SKY_VERT = /* glsl */ `
@@ -189,6 +189,12 @@ export function createWater(level, terrain, detailTex) {
     uFrozen: { value: th.frozen ? 1 : 0 },
     uBump: { value: th.waterBump ?? 0.38 },
     uLava: { value: th.lava ? 1 : 0 },
+    // the Long Night: dark water reflects nothing it is not lit by
+    tDark: globalUniforms.tDark,
+    uDark: globalUniforms.uDark,
+    uDarkRect: globalUniforms.uDarkRect,
+    uDarkFloor: globalUniforms.uDarkFloor,
+    uDarkLamp: globalUniforms.uDarkLamp,
   };
   const mat = new THREE.MeshStandardMaterial({
     color: th.water,
@@ -208,6 +214,7 @@ export function createWater(level, terrain, detailTex) {
         `#include <common>
         uniform sampler2D tDetail, tHeight; uniform vec4 uHF; uniform float uTime, uWaterLevel, uFrozen, uBump, uLava;
         uniform vec3 uShallow, uDeep; varying vec3 vWW;
+        ${DARK_PARS}
         vec3 wBump(vec3 surfPos, vec3 surfNorm, float h, float scale) {
           vec3 sx = dFdx(surfPos); vec3 sy = dFdy(surfPos);
           vec3 r1 = cross(sy, surfNorm); vec3 r2 = cross(surfNorm, sx);
@@ -268,13 +275,14 @@ export function createWater(level, terrain, detailTex) {
         `float roughnessFactor = clamp(roughness + foam * 0.6 + roughW, 0.02, 1.0);`
       )
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += lavaE;')
+      .replace('#include <opaque_fragment>', darkApply('vWW', '1.2') + '#include <opaque_fragment>')
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          normal = wBump(-vViewPosition, normal, waveH, uFrozen > 0.5 ? 0.4 : uBump);`
       );
   };
-  mat.customProgramCacheKey = () => 'water-v2';
+  mat.customProgramCacheKey = () => 'water-v3';
   const w = level.hfNX * level.hfStep, h = level.hfNZ * level.hfStep;
   const geo = new THREE.PlaneGeometry(w, h, 1, 1);
   geo.rotateX(-Math.PI / 2);

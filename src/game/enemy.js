@@ -450,7 +450,7 @@ export class Enemy {
       g.audio.play('infantry_die', { x: this.pos.x, z: this.pos.z, volume: 0.6 });
       return;
     }
-    if (this.air) {
+    if (this.air && !this.def.shard) {
       this.fallVel = new THREE.Vector3(Math.sin(this.yaw) * this.speed, 0, Math.cos(this.yaw) * this.speed);
       this.spin = rand(2, 4) * (Math.random() < 0.5 ? -1 : 1);
       fx.explosion(this.aimPoint, 0.6, { debris: false, scorch: false });
@@ -458,6 +458,19 @@ export class Enemy {
       return;
     }
     const size = this.boss ? 2.4 : clamp(this.radius * 0.95, 0.7, 1.4);
+    if (this.def.shard) {
+      // the Shardborn do not burn: they shatter into falling glass and a last flash of light
+      this.shatter = true;
+      this.shatterGlass(size);
+      g.audio.play(this.boss ? 'explosion_huge' : 'shield_break', { x: this.pos.x, z: this.pos.z, volume: this.boss ? 1 : 0.6 });
+      if (this.boss) {
+        this.bossBooms = 8;
+        g.shake(1);
+        g.screenFlash(0.5, [1, 0.6, 1]);
+      }
+      this.spawnRemains();
+      return;
+    }
     fx.explosion(this.aimPoint, size, { normal: g.level.terrainNormal(this.pos.x, this.pos.z) });
     g.audio.play(this.boss ? 'explosion_huge' : size > 1 ? 'explosion_large' : 'explosion_medium', { x: this.pos.x, z: this.pos.z });
     if (this.boss) {
@@ -471,6 +484,14 @@ export class Enemy {
       this.turretFly = new THREE.Vector3(rand(-1.5, 1.5), rand(4, 7), rand(-1.5, 1.5));
       this.turretSpin = new THREE.Vector3(rand(-6, 6), rand(-6, 6), rand(-6, 6));
     }
+    this.spawnRemains();
+  }
+
+  /** what spills out when a unit dies: carried troops, cargo, split-offs */
+  spawnRemains() {
+    const g = this.game, fx = g.fx;
+    if (this.remainsDone) return;
+    this.remainsDone = true;
     if (this.def.carries) {
       const c = typeof this.def.carries === 'number' ? { type: 'conscript', n: this.def.carries } : this.def.carries;
       for (let i = 0; i < c.n; i++) {
@@ -482,7 +503,7 @@ export class Enemy {
     const sp = this.def.splits || (this.type === 'matriarch' ? { type: 'brood', n: 4 } : null);
     if (sp && !this.selfDestruct) {
       for (let i = 0; i < sp.n; i++) this.spawnChild(sp.type, i - 1);
-      fx.energyBurst(this.aimPoint, [0.8, 3.5, 1.2], 1.2);
+      fx.energyBurst(this.aimPoint, this.def.shard ? [4, 1.2, 5] : [0.8, 3.5, 1.2], 1.2);
     }
   }
 
@@ -850,9 +871,40 @@ export class Enemy {
     if (this.hp < this.maxHp * 0.4 && Math.random() < dt * 4 * g.fx.q) g.fx.smokePuff(_v.copy(this.pos).setY(this.pos.y + r.height * 0.8), 0.5, [0.15, 0.15, 0.15, 0.5], 1.6);
   }
 
+  /** a burst of glass: stretched shards that fall and fade, a magenta flash, a ring of light */
+  shatterGlass(size) {
+    const g = this.game, fx = g.fx, at = this.aimPoint.clone();
+    const n = Math.round((this.boss ? 70 : 22) * fx.q);
+    for (let k = 0; k < n; k++) {
+      const v = _n.set(rand(-1, 1), rand(0.6, 2), rand(-1, 1)).normalize().multiplyScalar(rand(3, 8) * (this.boss ? 1.6 : 1));
+      const glass = k % 3 === 0;
+      fx.p.emit({ additive: !glass, pos: _v.copy(at).add(_d.set(rand(-0.4, 0.4), rand(-0.3, 0.3), rand(-0.4, 0.4)).multiplyScalar(size)), vel: v, size: glass ? 0.22 : 0.16, size1: 0.05, life: rand(0.5, 1.1), cell: ATLAS.SOFTDOT, stretch: 0.06, gravity: 14, color: glass ? [0.95, 0.85, 1, 0.9] : [4, 1.2, 5, 1], color1: glass ? [0.8, 0.6, 1, 0] : [1.2, 0.3, 2, 0] });
+    }
+    fx.energyBurst(at, [4.5, 1.3, 5.5], size * 1.3);
+    fx.shockwave(this.pos, 1.6 * size, [3, 0.9, 4, 1], 0.35);
+    fx.lights.flash(at, 0xd85cff, 12, 5 + size * 3, 0.25);
+  }
+
   updateDeath(dt) {
     const g = this.game;
     this.deathT += dt;
+    if (this.shatter) {
+      // shrink and lift away as the glass falls; bosses keep breaking apart a while longer
+      const r = this.rig, life = this.boss ? 2.6 : 0.45;
+      const k = clamp(1 - this.deathT / life, 0, 1);
+      r.root.scale.setScalar(Math.max(0.001, k * k) * (this.elite ? 1.1 : 1));
+      r.root.position.y = this.pos.y + (1 - k) * 0.6;
+      if (this.bossBooms > 0 && Math.random() < dt * 5) {
+        this.bossBooms--;
+        this.shatterGlass(1.4);
+        g.shake(0.3);
+      }
+      if (this.deathT > life) {
+        this.removeMe = true;
+        this.dispose();
+      }
+      return;
+    }
     if (this.infantry) {
       this.fall = Math.min(1, this.deathT / 0.35);
       if (this.fly) {
