@@ -5,7 +5,7 @@
 // and the fields themselves are drawn on the ground while you build.
 import * as THREE from 'three';
 
-export const HQ_FIELD = 9;
+export const HQ_FIELD = 11;
 const MAX_FIELDS = 32; // the terrain shader's field array
 
 const conduitMat = () =>

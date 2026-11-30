@@ -400,7 +400,7 @@ export class Enemy {
   }
 
   damage(amount, warhead, source) {
-    if (!this.alive || (this.submerged && !(warhead === 'torpedo' && this.def.sub))) return 0;
+    if (!this.alive || !(amount > 0) || (this.submerged && !(warhead === 'torpedo' && this.def.sub))) return 0;
     this.lastHitT = this.game.time;
     if (this.silencedT > 0) amount *= this.silenceVuln;
     const pr = this.protector;

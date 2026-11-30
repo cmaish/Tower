@@ -56,7 +56,7 @@ export class Weapons {
 
   // ------------------------------------------------------------ damage helpers
   hit(target, base, warhead, src) {
-    if (!target || !target.alive) return;
+    if (!target || !target.alive || !(base > 0)) return;
     const eff = WARHEADS[warhead][target.armor] ?? 1;
     let dmg = base * eff * (src ? src.dmgMul(target) : 1);
     const gm = src ? src.stats.groundMul ?? src.def.groundMul : 0;
@@ -67,6 +67,7 @@ export class Weapons {
 
   splash(pos, radius, base, warhead, src, opts = {}) {
     const g = this.game;
+    if (!(radius > 0) || !(base > 0)) return; // a missing radius must never become NaN damage
     for (const e of g.enemies) {
       if (!e.alive) continue;
       if (e.air && !opts.air) continue;

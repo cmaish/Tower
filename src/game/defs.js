@@ -831,7 +831,7 @@ Object.assign(BUILDINGS, {
     grid: { relay: true, radius: [6, 7.5] },
     desc: 'Carries power onward. Must be built inside a powered field, and adds a field of its own. Lose it and everything it feeds goes dark.',
     tiers: [
-      { cost: 125 },
+      { cost: 100 },
       { cost: 150, label: 'Long span' },
     ],
   },
@@ -853,6 +853,10 @@ Object.assign(BUILDINGS, {
   },
 });
 for (const t of ['spark', 'lancer', 'halo', 'sunmortar', 'prism', 'sunspear', 'beacon']) BUILDINGS[t].power = 0;
+// fire-control fields the shared weapon code reads from the tower definition
+Object.assign(BUILDINGS.lancer, { splash: 0.9 });
+Object.assign(BUILDINGS.sunmortar, { splash: 2.6 });
+Object.assign(BUILDINGS.halo, { salvo: 2 });
 for (const t of ['lumenreactor', 'relay', 'lumenwell']) BUILDINGS[t].power = 0;
 export const LANTERN_DEFENSES = ['spark', 'lancer', 'halo', 'sunmortar', 'prism', 'sunspear', 'beacon'];
 export const LANTERN_SUPPORT = ['lumenreactor', 'relay', 'lumenwell'];
@@ -861,7 +865,7 @@ ARSENALS.lantern = { defense: LANTERN_DEFENSES, support: LANTERN_SUPPORT };
 // The Shardborn: the Afterlight, fallen and crystallised. `cap` = [base, per wave] limits how many of
 // a type one wave may bring; `rush` puts a type in fast waves; `spacing` is seconds between spawns.
 Object.assign(ENEMIES, {
-  mote: { name: 'Mote', armor: 'inf', hp: 62, speed: 3.0, bounty: 8, leak: 1, threat: 0.85, rush: true, spacing: 0.42 },
+  mote: { name: 'Mote', armor: 'inf', hp: 52, speed: 1.9, bounty: 9, leak: 1, threat: 1.0, rush: true, spacing: 0.5 },
   glider: { name: 'Glider', armor: 'light', hp: 180, speed: 4.4, bounty: 28, leak: 2, hover: true, rush: true, spacing: 0.9, weapon: { kind: 'shard', range: 5, dmg: 1.6, rof: 3 }, threat: 2.2 },
   walker: { name: 'Prism Walker', armor: 'heavy', hp: 760, speed: 2.0, bounty: 78, leak: 3, spacing: 1.9, weapon: { kind: 'shardcannon', range: 6.5, dmg: 24, rof: 0.45 }, threat: 7 },
   refractor: { name: 'Refractor', armor: 'heavy', hp: 640, speed: 2.0, bounty: 95, leak: 3, spacing: 2.6, cap: [1, 1 / 9], shield: { radius: 3.4, hp: 1.6, regen: 7 }, threat: 9 },
