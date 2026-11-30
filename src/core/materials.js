@@ -15,13 +15,16 @@ export const globalUniforms = {
 
 const MODEL_VERT_PARS = /* glsl */ `
 attribute vec3 matProps;
+attribute float aGlass;
 varying vec3 vMatProps;
+varying float vGlass;
 varying vec3 vObjPos;
 varying vec3 vObjNrm;
 varying vec3 vWPos;
 `;
 const MODEL_VERT_MAIN = /* glsl */ `
 vMatProps = matProps;
+vGlass = aGlass;
 vObjPos = position;
 vObjNrm = normal;
 #ifdef USE_INSTANCING
@@ -44,6 +47,7 @@ uniform float uRim;
 uniform vec3 uRimColor;
 uniform float uTime;
 varying vec3 vMatProps;
+varying float vGlass;
 varying vec3 vObjPos;
 varying vec3 vObjNrm;
 varying vec3 vWPos;
@@ -137,21 +141,36 @@ export function createModelMaterial({
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        `float roughnessFactor = clamp(vMatProps.y * ${roughnessScale.toFixed(3)} + pnl.g * 0.15 - pnl.a * 0.2 * vMatProps.x + uChar * 0.5, 0.06, 1.0);`
+        `float roughnessFactor = clamp(vMatProps.y * ${roughnessScale.toFixed(3)} + pnl.g * 0.15 - pnl.a * 0.2 * vMatProps.x + uChar * 0.5, 0.06, 1.0);
+        roughnessFactor = mix(roughnessFactor, 0.07, vGlass);`
       )
       .replace(
         '#include <metalnessmap_fragment>',
-        `float metalnessFactor = clamp(smoothstep(0.55, 0.95, vMatProps.x) * ${metalnessScale.toFixed(3)} * (1.0 - uChar), 0.0, 1.0);`
+        `float metalnessFactor = clamp(smoothstep(0.55, 0.95, vMatProps.x) * ${metalnessScale.toFixed(3)} * (1.0 - uChar), 0.0, 1.0);
+        metalnessFactor = mix(metalnessFactor, 0.35, vGlass);`
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        normal = bumpPerturb(-vViewPosition, normal, pnl.b, 0.22 * (1.0 - vMatProps.z) * pw);`
+        normal = bumpPerturb(-vViewPosition, normal, pnl.b, 0.22 * (1.0 - vMatProps.z) * pw * (1.0 - vGlass));`
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         totalEmissiveRadiance += vColor.rgb * vMatProps.z * uEmissiveBoost * (1.0 - uChar);
+        if (vGlass > 0.001) {
+          // crystal: a lit rim, a thin-film colour shift with view angle, an inner depth gradient and
+          // slow-moving glints; reads as glass and light without a transmission pass
+          vec3 Vv = normalize(vViewPosition);
+          float ndv = clamp(abs(dot(normal, Vv)), 0.0, 1.0);
+          float fres = pow(1.0 - ndv, 2.6);
+          vec3 film = 0.55 + 0.45 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + fres * 1.4 + vObjPos.y * 0.35 + uTime * 0.05));
+          float depth = 0.45 + 0.55 * smoothstep(-0.4, 1.2, vObjPos.y);
+          vec3 q = floor(vObjPos * 24.0);
+          float glint = step(0.985, fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453 + uTime * 0.07));
+          vec3 crystal = vColor.rgb * (0.1 + 0.32 * depth) + vColor.rgb * fres * 1.5 + film * fres * 0.55 + glint * 1.2;
+          totalEmissiveRadiance += crystal * vGlass * uEmissiveBoost * (1.0 - uChar);
+        }
         totalEmissiveRadiance += uFlash * uFlashColor;
         if (uRim > 0.0) {
           float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);

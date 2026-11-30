@@ -74,6 +74,8 @@ export class Mesher {
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('matProps', new THREE.BufferAttribute(mat, 3));
+    // crystal shading (glossy, fresnel-lit, iridescent, self-glowing): `glass: 0..1`
+    g.setAttribute('aGlass', new THREE.BufferAttribute(new Float32Array(n).fill(o.glass ?? 0), 1));
     this.parts.push(g);
     return this;
   }

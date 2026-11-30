@@ -720,7 +720,7 @@ function lancePrism(mat) {
   return { ...rig, orb: prism };
 }
 
-const VARIANT_B = { vulcan: vulcanFlak, cannon: cannonRail, sam: samSwarm, flame: flameNapalm, howitzer: howitzerCluster, arc: arcEmp, lance: lancePrism };
+export const VARIANT_B = { vulcan: vulcanFlak, cannon: cannonRail, sam: samSwarm, flame: flameNapalm, howitzer: howitzerCluster, arc: arcEmp, lance: lancePrism };
 
 // ===========================================================================
 // Tidebreak: Perimeter Maritime Command hardware, twenty years on.
