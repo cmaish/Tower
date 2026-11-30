@@ -1104,3 +1104,4 @@ export const ACTS = CAMPAIGN_ACTS;
 export function getMap(id) {
   return MAPS.find((m) => m.id === id) || MAPS[0];
 }
+import { addThemeTests } from './themetest.js'; addThemeTests(MAPS); // TEMP theme look tests (remove with themetest.js)
