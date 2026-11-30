@@ -431,6 +431,7 @@ class App {
     if (e.code === 'Escape') {
       if (g.placing || g.mode) g.cancelModes();
       else if (g.selected) g.select(null);
+      else if (g.heroSelected) g.selectHero(false);
       else this.togglePause();
       return;
     }
@@ -483,7 +484,15 @@ class App {
         g.setMode('reinf');
         break;
       case 'KeyH':
-        g.cam.goal.set(g.level.hqCenter.x, 0, g.level.hqCenter.z);
+        // the Warden when there is one (pressing again while selected jumps home), else home
+        if (g.hero?.alive && !g.heroSelected) g.selectHero(true, true);
+        else g.cam.goal.set(g.level.hqCenter.x, 0, g.level.hqCenter.z);
+        break;
+      case 'KeyG':
+        if (g.hero) this.audio.play(g.hero.castFlare() ? 'ui_click' : 'ui_error');
+        break;
+      case 'KeyB':
+        if (g.hero) this.audio.play(g.hero.castBulwark() ? 'ui_click' : 'ui_error');
         break;
     }
   }

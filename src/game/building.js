@@ -229,6 +229,7 @@ export class Building {
   takeDamage(amount) {
     if (!this.alive) return;
     if (this.state === 'building' && this.buildT < 0.2) amount *= 0.5;
+    if (this.game.hero?.guards(this.pos)) amount *= 0.5; // inside the Warden's Bulwark
     this.hp -= amount;
     this.flash = 1;
     if (this.hp <= 0 && this.alive) {

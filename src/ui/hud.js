@@ -4,6 +4,7 @@ import { BUILDINGS, DEFENSES, SUPPORT, ENEMIES, RANKS, ARMOR_LABEL, totalCost } 
 import { formatCredits, clamp, touchUI } from '../core/util.js';
 import { TECH } from '../game/tech.js';
 import { T, TILE } from '../world/level.js';
+import { HERO } from '../game/hero.js';
 
 export const ICON = {
   wrench: '<svg viewBox="0 0 24 24"><path d="M21.7 6.3a6 6 0 0 1-7.9 7.3L6.4 21a2.1 2.1 0 0 1-3-3l7.4-7.4a6 6 0 0 1 7.3-7.9l-3.5 3.5 2.1 2.1z" fill="currentColor"/></svg>',
@@ -14,6 +15,7 @@ export const ICON = {
   ff: '<svg viewBox="0 0 24 24"><path d="M3 5l9 7-9 7zM12 5l9 7-9 7z" fill="currentColor"/></svg>',
   fff: '<svg viewBox="0 0 24 24"><path d="M1 6l7 6-7 6zM8.5 6l7 6-7 6zM16 6l7 6-7 6z" fill="currentColor"/></svg>',
   bolt: '<svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6z" fill="currentColor"/></svg>',
+  sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6" fill="currentColor"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4M4.6 4.6l2.8 2.8M16.6 16.6l2.8 2.8M4.6 19.4l2.8-2.8M16.6 7.4l2.8-2.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   shield: '<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z" fill="currentColor"/></svg>',
   target: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="2"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor"/></svg>',
@@ -116,6 +118,18 @@ export class HUD {
         </div>
       </div>
       <div class="msglog"></div>
+      ${game.hero ? `<div class="heropanel">
+        <button class="hp-portrait" title="Select the Warden (H)"><img src="${cameos.hero || ''}" alt=""><span class="hp-lv">1</span><div class="hp-dead"><b>REDEPLOY</b><span class="hp-rt"></span></div></button>
+        <div class="hp-body">
+          <div class="hp-name"><b>WARDEN</b><span class="hp-state">READY</span></div>
+          <div class="hp-bar hp-health"><div class="hp-fill"></div><span class="hp-num"></span></div>
+          <div class="hp-bar hp-xp"><div class="hp-fill"></div></div>
+          <div class="hp-abil">
+            <button class="hab" data-a="flare" title="Flare (G): a burst of light that damages and stuns everything near the Warden">${ICON.sun}<span>FLARE</span><kbd>G</kbd><i class="hab-cd"></i></button>
+            <button class="hab" data-a="bulwark" title="Bulwark (B): a shield dome that slows enemies inside it and halves damage to defences under it">${ICON.shield}<span>BULWARK</span><kbd>B</kbd><i class="hab-cd"></i></button>
+          </div>
+        </div>
+      </div>` : ''}
       <div class="selpanel panel hidden"></div>
       <div class="tooltip hidden"></div>
       <div class="pw-low hidden">${ICON.bolt} LOW POWER</div>
@@ -205,6 +219,20 @@ export class HUD {
       this.app.audio.play('ui_open');
     });
     game.on('mode', () => this.renderMode());
+    if (game.hero) {
+      el.classList.add('has-hero');
+      $('.hp-portrait').addEventListener('click', () => {
+        this.app.audio.play('ui_click');
+        game.selectHero(!game.heroSelected, true);
+      });
+      el.querySelectorAll('.hab').forEach((b) =>
+        b.addEventListener('click', () => {
+          const ok = b.dataset.a === 'flare' ? game.hero.castFlare() : game.hero.castBulwark();
+          this.app.audio.play(ok ? 'ui_click' : 'ui_error');
+        })
+      );
+      game.on('hero', () => this.renderHero(true));
+    }
     game.on('wave', () => this.renderPreview());
     this.renderPreview();
     this.resize();
@@ -522,6 +550,38 @@ export class HUD {
   }
 
   // ------------------------------------------------------------------ per-frame
+  /** the Warden's panel: health, experience, level, ability cooldown sweeps, redeploy timer */
+  renderHero(force) {
+    const h = this.game.hero, $ = this.$, el = $('.heropanel');
+    if (!el) return;
+    $('.hp-health .hp-fill').style.width = `${(h.hp / h.maxHp) * 100}%`;
+    $('.hp-xp .hp-fill').style.width = `${h.xpToNext * 100}%`;
+    const hpTxt = h.alive ? `${Math.ceil(h.hp)}` : '';
+    if (this.lastHeroHp !== hpTxt) $('.hp-num').textContent = this.lastHeroHp = hpTxt;
+    el.classList.toggle('dead', !h.alive);
+    el.classList.toggle('sel', this.game.heroSelected);
+    el.classList.toggle('hurt', h.alive && h.hp < h.maxHp * 0.35);
+    if (!h.alive) $('.hp-rt').textContent = `${Math.ceil(h.respawnT)}s`;
+    if (force || this.lastHeroLv !== h.level) {
+      $('.hp-lv').textContent = h.level;
+      $('.hp-xp').title = h.level >= 5 ? 'Maximum rank' : `Rank ${h.level}: ${Math.round(h.xpToNext * 100)}% to rank ${h.level + 1}`;
+      this.lastHeroLv = h.level;
+    }
+    const state = !h.alive ? 'DOWN' : h.path.length ? 'MOVING' : h.target ? 'ENGAGING' : 'HOLDING';
+    if (this.lastHeroState !== state) {
+      const s = $('.hp-state');
+      s.textContent = this.lastHeroState = state;
+      s.dataset.s = state;
+    }
+    for (const b of el.querySelectorAll('.hab')) {
+      const a = b.dataset.a, cd = h.cd[a], max = HERO[a].cd;
+      b.style.setProperty('--cd', (cd / max).toFixed(3));
+      b.classList.toggle('ready', h.alive && cd <= 0);
+      b.disabled = !h.alive;
+      b.querySelector('.hab-cd').textContent = cd > 0 ? Math.ceil(cd) : '';
+    }
+  }
+
   update(dt) {
     const g = this.game;
     if (!g || !this.el) return;
@@ -579,6 +639,7 @@ export class HUD {
     $('.int-fill').style.width = `${fi * 100}%`;
     $('.int-fill').className = 'int-fill ' + (fi > 0.6 ? 'g' : fi > 0.3 ? 'y' : 'r');
     $('.int-val').textContent = `${g.integrity}/${g.maxIntegrity}`;
+    if (g.hero) this.renderHero();
     // speed buttons
     this.el.querySelectorAll('.sp').forEach((b) => b.classList.toggle('on', g.paused ? b.dataset.s === '0' : +b.dataset.s === g.speed));
     // cameo affordability

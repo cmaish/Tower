@@ -134,6 +134,12 @@ export async function renderCameos() {
     rig.root.rotation.y = -0.6;
     out.reinf = shoot(rig.root, 0.8, makeBg(W, H, ['#33402e', '#0b100c']));
   }
+  {
+    // the Warden's portrait: a close crop of the upper frame
+    const rig = buildUnitModel(UNIT_BUILDERS.warden ? 'warden' : 'strider');
+    rig.root.rotation.y = -0.45;
+    out.hero = shoot(rig.root, 0.62, makeBg(W, H, ['#1f4a5c', '#060c14']));
+  }
   const enemies = ['skiff', 'gunboat', 'hovercraft', 'crab', 'submarine', 'barge', 'frigate', 'tidebreaker', 'maelstrom', 'leviathan', 'buggy', 'apc', 'tank', 'juggernaut', 'phantom', 'skimmer', 'strider', 'gunship', 'hornet', 'behemoth', 'mender', 'aegis', 'mortar', 'sapper', 'jammer', 'burrower', 'carrier', 'brood', 'broodling', 'colossus', 'dreadnought', 'matriarch', 'herald'];
   for (const t of enemies) {
     if (!UNIT_BUILDERS[t]) continue; // model not built yet
