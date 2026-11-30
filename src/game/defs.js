@@ -870,7 +870,7 @@ Object.assign(ENEMIES, {
   walker: { name: 'Prism Walker', armor: 'heavy', hp: 760, speed: 2.0, bounty: 78, leak: 3, spacing: 1.9, weapon: { kind: 'shardcannon', range: 6.5, dmg: 24, rof: 0.45 }, threat: 7 },
   refractor: { name: 'Refractor', armor: 'heavy', hp: 640, speed: 2.0, bounty: 95, leak: 3, spacing: 2.6, cap: [1, 1 / 9], shield: { radius: 3.4, hp: 1.6, regen: 7 }, threat: 9 },
   splinter: { name: 'Splinter', armor: 'light', hp: 380, speed: 2.5, bounty: 30, leak: 2, rush: true, spacing: 1.0, splits: { type: 'mote', n: 3 }, threat: 4 },
-  wisp: { name: 'Wisp', armor: 'air', hp: 135, speed: 4.4, bounty: 40, leak: 1, air: true, altitude: 5.4, spacing: 0.6, cap: [3, 1 / 3], threat: 3.6 },
+  wisp: { name: 'Wisp', armor: 'air', hp: 135, speed: 4.4, bounty: 40, leak: 1, air: true, altitude: 5.4, spacing: 0.6, cap: [2, 1 / 4], threat: 3.6 },
   dimmer: { name: 'Dimmer', armor: 'heavy', hp: 640, speed: 2.0, bounty: 90, leak: 2, spacing: 2.8, cap: [1, 1 / 10], jam: { radius: 6.5 }, threat: 8 },
   phaser: { name: 'Phaser', armor: 'heavy', hp: 780, speed: 1.9, bounty: 85, leak: 2, spacing: 2.0, cap: [1, 1 / 6], burrow: { up: 4.5, down: 3.5, speedMul: 1.5 }, threat: 9 },
   choirmender: { name: 'Choir Mender', armor: 'light', hp: 420, speed: 2.2, bounty: 70, leak: 2, spacing: 2.4, cap: [1, 1 / 9], heal: { radius: 3.8, rate: 0.045 }, threat: 6 },
@@ -879,10 +879,10 @@ Object.assign(ENEMIES, {
   hymnal: { name: 'Hymnal Carrier', armor: 'light', hp: 460, speed: 2.4, bounty: 48, leak: 2, spacing: 1.6, carries: { type: 'mote', n: 5 }, weapon: { kind: 'mg', range: 5, dmg: 1.5, rof: 2.5 }, threat: 4.8 },
   zealot: { name: 'Zealot Walker', armor: 'heavy', hp: 1080, speed: 1.9, bounty: 110, leak: 4, spacing: 2.0, weapon: { kind: 'shardcannon', range: 6.5, dmg: 30, rof: 0.5 }, threat: 10.5 },
   // bosses
-  choirmother: { name: 'The Choirmother', armor: 'heavy', hp: 14000, speed: 0.85, bounty: 1600, leak: 15, boss: true, spawns: { type: 'mote', every: 5, n: 4 }, regen: 0.002, threat: 130 },
-  glassleviathan: { name: 'The Glass Leviathan', armor: 'heavy', hp: 20000, speed: 0.8, bounty: 2000, leak: 15, boss: true, weapon: { kind: 'shardmortar', range: 13, dmg: 55, rof: 0.45 }, threat: 140 },
-  swarmqueen: { name: 'The Swarm-Queen', armor: 'heavy', hp: 16000, speed: 0.85, bounty: 2000, leak: 15, boss: true, spawns: { type: 'mote', every: 4, n: 3 }, splits: { type: 'splinter', n: 6 }, threat: 150 },
-  umbra: { name: 'The Umbra', armor: 'air', hp: 15000, speed: 0.8, bounty: 2200, leak: 15, boss: true, air: true, altitude: 8.4, eclipse: { radius: 9 }, weapon: { kind: 'shard', range: 7, dmg: 40, rof: 0.8 }, threat: 160 },
+  choirmother: { name: 'The Choirmother', armor: 'heavy', hp: 14000, speed: 0.85, bounty: 1600, leak: 10, boss: true, spawns: { type: 'mote', every: 5, n: 4 }, regen: 0.002, threat: 130 },
+  glassleviathan: { name: 'The Glass Leviathan', armor: 'heavy', hp: 16500, speed: 0.8, bounty: 2000, leak: 8, boss: true, weapon: { kind: 'shardmortar', range: 13, dmg: 55, rof: 0.45 }, threat: 140 },
+  swarmqueen: { name: 'The Swarm-Queen', armor: 'heavy', hp: 16000, speed: 0.85, bounty: 2000, leak: 10, boss: true, spawns: { type: 'mote', every: 4, n: 3 }, splits: { type: 'splinter', n: 6 }, threat: 150 },
+  umbra: { name: 'The Umbra', armor: 'air', hp: 15000, speed: 0.8, bounty: 2200, leak: 10, boss: true, air: true, altitude: 8.4, eclipse: { radius: 9 }, weapon: { kind: 'shard', range: 7, dmg: 40, rof: 0.8 }, threat: 160 },
 });
 
 for (const t of ['mote', 'glider', 'walker', 'refractor', 'splinter', 'wisp', 'dimmer', 'phaser', 'choirmender', 'obelisk', 'hymnal', 'zealot', 'choirmother', 'glassleviathan', 'swarmqueen', 'umbra']) ENEMIES[t].shard = true;

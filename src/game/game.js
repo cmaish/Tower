@@ -275,7 +275,7 @@ export class Game {
   }
 
   /** Opening flyover: sweep along the first enemy route from spawn to the HQ. */
-  introFlyover(duration = 4.2) {
+  introFlyover(duration = 5.2) {
     const L = this.level, cam = this.cam;
     const r = L.routes[0];
     const p = new THREE.Vector3(), d = new THREE.Vector3();
@@ -290,7 +290,9 @@ export class Game {
         const pitch = THREE.MathUtils.degToRad(38 + 14 * e);
         const yaw = c.yawGoal;
         c.camera.position.set(p.x + Math.sin(yaw) * Math.cos(pitch) * dist, p.y + Math.sin(pitch) * dist, p.z + Math.cos(yaw) * Math.cos(pitch) * dist);
-        c.camera.lookAt(p.x, p.y, p.z);
+        // open on the Afterlight overhead, then tilt down onto the field
+        const sky = Math.max(0, 1 - t / 2.4), lift = 24 * sky * sky * (3 - 2 * sky);
+        c.camera.lookAt(p.x, p.y + lift, p.z);
         if (k >= 1) {
           c.cinematic = null;
           c.target.copy(p);
@@ -312,12 +314,15 @@ export class Game {
   /** Slow victory orbit around the command centre. */
   victoryOrbit() {
     const c0 = this.level.hqCenter.clone();
-    let a = this.cam.yaw;
+    let a = this.cam.yaw, t = 0;
     this.cam.cinematic = {
       update(c, dt) {
         a += dt * 0.12;
-        c.camera.position.set(c0.x + Math.sin(a) * 24, 16, c0.z + Math.cos(a) * 24);
-        c.camera.lookAt(c0.x, 1.5, c0.z);
+        // drift low and tilt up past the Spire into the sky
+        t += dt;
+        const k = Math.min(1, t / 9), e = k * k * (3 - 2 * k);
+        c.camera.position.set(c0.x + Math.sin(a) * 26, 16 - 11 * e, c0.z + Math.cos(a) * 26);
+        c.camera.lookAt(c0.x, 1.5 + 24 * e, c0.z);
       },
     };
   }

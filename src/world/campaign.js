@@ -9,7 +9,7 @@ const R1 = { mote: 1, glider: 4 };
 const R2 = { mote: 1, glider: 2, splinter: 5, wisp: 8 };
 const R3 = { mote: 1, glider: 2, splinter: 3, walker: 5, wisp: 7, refractor: 9, choirmender: 11 };
 const R4 = { mote: 1, glider: 2, splinter: 3, hymnal: 4, walker: 5, wisp: 6, zealot: 8, refractor: 9, choirmender: 11 };
-const R_HAUL = { mote: 1, glider: 1, splinter: 2, walker: 3, wisp: 4, hymnal: 5, refractor: 6, choirmender: 7, zealot: 10 };
+const R_HAUL = { mote: 1, glider: 1, splinter: 2, walker: 3, wisp: 6, hymnal: 5, refractor: 6, choirmender: 7, zealot: 10 };
 const R_OPEN = { mote: 1, glider: 1, splinter: 2, walker: 2, wisp: 3, refractor: 4, choirmender: 5, zealot: 6, dimmer: 7, phaser: 7, obelisk: 8, hymnal: 4 };
 const R_NIGHT = { mote: 1, glider: 1, splinter: 2, walker: 2, wisp: 3, refractor: 4, choirmender: 5, hymnal: 5, zealot: 6, dimmer: 6, phaser: 11, obelisk: 8 };
 const R_LAST = { mote: 1, glider: 1, splinter: 2, walker: 3, wisp: 4, hymnal: 5, refractor: 6, zealot: 7, choirmender: 8, dimmer: 9 };
@@ -134,7 +134,7 @@ const OPS = [
     w: 42,
     h: 24,
     startCredits: 3400,
-    budgetMul: 0.62,
+    budgetMul: 0.56,
     salvage: 700,
     waves: 12,
     seed: 2101,
@@ -193,7 +193,7 @@ const OPS = [
     w: 40,
     h: 24,
     startCredits: 4000,
-    budgetMul: 0.58,
+    budgetMul: 0.54,
     salvage: 800,
     waves: 14,
     seed: 2303,
@@ -223,7 +223,7 @@ const OPS = [
     w: 44,
     h: 26,
     startCredits: 4200,
-    budgetMul: 0.58,
+    budgetMul: 0.5,
     salvage: 800,
     waves: 16,
     seed: 2404,
@@ -332,7 +332,7 @@ const OPS = [
     w: 40,
     h: 26,
     startCredits: 3800,
-    budgetMul: 0.88,
+    budgetMul: 0.8,
     hqModel: 'crawler',
     waves: 20,
     seed: 3404,
@@ -346,7 +346,7 @@ const OPS = [
     ruins: [[9, 10], [30, 15], [15, 22], [24, 3]],
     roster: R_OPEN,
     rosterOnly: true,
-    unlockMul: 0.6,
+    unlockMul: 0.75,
     bosses: { 10: 'obelisk', 20: 'swarmqueen' },
     intel: ['swarmqueen'],
   },
@@ -455,8 +455,9 @@ const OPS = [
     dark: {},
     w: 42,
     h: 26,
-    startCredits: 5200,
-    budgetMul: 0.62,
+    startCredits: 7000,
+    budgetMul: 0.5,
+    exclude: ['phaser'],
     waves: 20,
     seed: 4404,
     towers: ALL,
@@ -474,8 +475,8 @@ const OPS = [
     ruins: [[12, 15], [27, 8], [16, 20], [24, 4], [6, 9], [34, 16]],
     roster: R_NIGHT,
     rosterOnly: true,
-    unlockMul: 0.85,
-    bosses: { 10: 'glassleviathan', 20: 'umbra' },
+    unlockMul: 1,
+    bosses: { 11: 'glassleviathan', 20: 'umbra' },
     intel: ['glassleviathan', 'umbra'],
   },
 
