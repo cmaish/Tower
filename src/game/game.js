@@ -6,6 +6,7 @@ import { Terrain } from '../world/terrain.js';
 import { Environment, createWater } from '../world/environment.js';
 import { Props } from '../world/props.js';
 import { buildHQ } from '../models/structures.js';
+import { buildUnitModel, UNIT_BUILDERS } from '../models/units.js';
 import { buildTowerModel } from '../models/towers.js';
 import { STRUCTURE_BUILDERS } from '../models/structures.js';
 import { createHologramMaterial, createModelMaterial, globalUniforms } from '../core/materials.js';
@@ -55,7 +56,7 @@ export class Game {
     const sea = !!mapDef.lanes?.length, ore = !!mapDef.crystals?.length;
     const wet = sea || ((!!mapDef.water?.length || !!mapDef.islands?.length) && !THEMES[mapDef.theme]?.frozen); // no turbines in ice
     const fits = (t) => this.isLocked(t) || !((BUILDINGS[t].navalOnly && !sea) || (BUILDINGS[t].nearWater && !wet) || (BUILDINGS[t].nearCrystal && !ore));
-    this.arsenal = { defense: [...A.defense, ...(mapDef.addDefense || [])].filter(fits), support: A.support.filter(fits) };
+    this.arsenal = { defense: [...A.defense, ...(mapDef.addDefense || [])].filter(fits).filter((t) => !mapDef.towers || mapDef.towers.includes(t)), support: A.support.filter(fits) };
     this.tech = new TechState(this);
     // Mk IV Overdrive kits arrive with Act II
     this.overdrive = (mapDef.n || 1) >= OVERDRIVE_OP;
@@ -138,6 +139,14 @@ export class Game {
       // the Long Haul: the Ark-Crawler is the base
       this.convoy = new Convoy(this);
       this.hq = this.convoy.buildModel();
+    } else if (this.def.hqModel === 'crawler' && UNIT_BUILDERS.crawler) {
+      // Open Ground: the Ark-Crawler parked, the Lantern Core aboard
+      const rig = buildUnitModel('crawler');
+      rig.root.position.set(L.hqCenter.x, L.terrainHeight(L.hqCenter.x, L.hqCenter.z), L.hqCenter.z);
+      rig.root.rotation.y = -Math.PI / 2;
+      rig.root.traverse((o) => o.isMesh && ((o.castShadow = true), (o.receiveShadow = true)));
+      rig.coreLight?.add(new THREE.PointLight(0xffc764, 14, 16, 1.6));
+      this.hq = { root: rig.root, material: rig.material, radar: null, rig };
     } else {
       if (STRUCTURE_BUILDERS.lanternspire) {
         // the Lantern Spire: the Corps' lighthouse-headquarters
@@ -537,7 +546,7 @@ export class Game {
       const e0 = L.elev[L.idx(i, j)];
       for (let y = j; y < j + def.size; y++) for (let x = i; x < i + def.size; x++) if (L.elev[L.idx(x, y)] !== e0) return { ok: false, why: 'cant_build' };
     }
-    if (def.nearCrystal && !L.nearCrystal(i, j, def.size, def.size)) return { ok: false, why: 'cant_build', reason: 'Must be adjacent to a Viridium field' };
+    if (def.nearCrystal && !L.nearCrystal(i, j, def.size, def.size)) return { ok: false, why: 'cant_build', reason: 'Must be built beside a Lumen deposit' };
     if (def.nearWater && !L.nearWater(i, j, def.size, def.size)) return { ok: false, why: 'cant_build', reason: 'Must be built on the shoreline, next to water' };
     if (def.unique && this.buildings.some((b) => b.type === type)) return { ok: false, why: 'cant_build', reason: 'Only one Uplink allowed' };
     if (L.flow) {

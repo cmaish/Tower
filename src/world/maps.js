@@ -3,6 +3,7 @@
 // (enemy spawn). Every road must eventually connect to the HQ entrance.
 import { addLateWarThemes, lateWarCampaign } from './latewar.js';
 import { AFTERLIGHT_THEMES } from './themes.js';
+import { CAMPAIGN, CAMPAIGN_ACTS } from './campaign.js';
 
 export const THEMES = {
   temperate: {
@@ -1092,17 +1093,13 @@ MAPS.push({
   briefing: 'test', speaker: 'TEST',
 });
 
+// the Afterlight campaign leads the list (the original operations follow until they are retired)
+MAPS.unshift(...CAMPAIGN);
 // 1-based campaign position, used for research and Overdrive gating
 MAPS.forEach((m, i) => (m.n = i + 1));
 
 /** Campaign acts, shown as headers in the operation list. */
-export const ACTS = [
-  { from: 1, title: 'ACT I · THE FRONT' },
-  { from: 5, title: 'ACT II · THORNFIRE' },
-  { from: 9, title: 'ACT III · TIDEBREAK' },
-  { from: 13, title: 'ACT IV · THE LONG RETREAT' },
-  { from: 17, title: 'ACT V · THE SILENCE ENGINE' },
-];
+export const ACTS = CAMPAIGN_ACTS;
 
 export function getMap(id) {
   return MAPS.find((m) => m.id === id) || MAPS[0];

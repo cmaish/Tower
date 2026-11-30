@@ -24,7 +24,7 @@ export const RES = 4; // heightfield samples per tile
 export class Level {
   constructor(def) {
     this.def = def;
-    this.theme = THEMES[def.theme];
+    this.theme = THEMES[def.theme] || THEMES.lamplands;
     this.W = def.w;
     this.H = def.h;
     this.rng = new RNG(def.seed);
