@@ -6,6 +6,7 @@ import '@fontsource/oxanium/latin-700.css';
 import '@fontsource/oxanium/latin-800.css';
 import './style.css';
 import './core/fog.js';
+import './models/afterlight.js';
 import * as THREE from 'three';
 import { Renderer } from './core/renderer.js';
 import { Input } from './core/input.js';

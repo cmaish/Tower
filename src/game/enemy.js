@@ -114,14 +114,34 @@ export class Enemy {
     let dist;
     if (!!child.air === this.air) dist = this.dist - 0.6 - i * 0.6;
     else dist = this.nearestDist(child.air ? g.level.airRoutes[this.routeIdx] : g.level.routes[this.routeIdx]) - i * 0.6;
-    return g.spawnEnemy(type, this.routeIdx, { dist: Math.max(0, dist), lane: child.air ? undefined : rand(-0.55, 0.55), noElite: true });
+    const c = g.spawnEnemy(type, this.routeIdx, { dist: Math.max(0, dist), lane: child.air ? undefined : rand(-0.55, 0.55), noElite: true });
+    // open ground: the child sets off from where its parent stands
+    if (g.level.flow && !c.air) {
+      c.pos.set(this.pos.x + rand(-0.6, 0.6), this.pos.y, this.pos.z + rand(-0.6, 0.6));
+      c.repath();
+    }
+    return c;
+  }
+
+  /** open ground: plan a fresh route to the spire from where this walker stands */
+  repath() {
+    const L = this.game.level;
+    if (!L.flow || this.air || !this.alive) return;
+    const pts = L.flow.route(this.pos);
+    if (!pts) return;
+    this.path = L.pathFromPoints(pts);
+    this.dist = 0;
   }
 
   launch(type, n) {
     const g = this.game;
     for (let i = 0; i < n; i++) this.spawnChild(type, i);
     const at = this.rig?.bay ? this.rig.bay.getWorldPosition(new THREE.Vector3()) : this.aimPoint.clone();
-    if (ENEMIES[type].air) {
+    if (this.def.shard) {
+      g.fx.energyBurst(at, [4, 1.2, 5], 1.4);
+      g.fx.sparks(at, 10, [4, 1.4, 5], 6);
+      g.audio.play('heal', { x: this.pos.x, z: this.pos.z, volume: 0.6 });
+    } else if (ENEMIES[type].air) {
       g.fx.energyBurst(at, [4, 1.2, 0.5], 1.2);
       g.audio.play('enemy_rocket', { x: this.pos.x, z: this.pos.z, volume: 0.5 });
     } else {
@@ -150,8 +170,8 @@ export class Enemy {
     this.phase = phase;
     const g = this.game;
     g.audio.play('boss_horn', { x: this.pos.x, z: this.pos.z, volume: 0.9 });
-    g.fx.shockwave(this.pos, 6, [4, 1.2, 0.6, 1], 0.6);
-    g.fx.energyBurst(this.aimPoint, [5, 1.5, 0.6], 2.5);
+    g.fx.shockwave(this.pos, 6, this.def.shard ? [3.5, 1, 4.5, 1] : [4, 1.2, 0.6, 1], 0.6);
+    g.fx.energyBurst(this.aimPoint, this.def.shard ? [4.5, 1.4, 5.5] : [5, 1.5, 0.6], 2.5);
     g.shake(0.35);
     switch (this.type) {
       case 'colossus':
@@ -214,6 +234,49 @@ export class Enemy {
           this.launch('skiff', 4);
         }
         break;
+      // ---- Afterlight bosses
+      case 'choirmother':
+        if (phase === 1) {
+          g.notify('The Choirmother is singing: her brood pours out of the crystal!', 'warn');
+          this.launch('splinter', 3);
+        } else {
+          g.notify('The Choirmother is singing a mending hymn: every shard near her is knitting back together!', 'warn');
+          this.enraged = true;
+          for (const o of g.enemies) if (o.alive && o !== this && Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z) < 9) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.35);
+          this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.06);
+          g.fx.shockwave(this.pos, 9, [3, 1, 4, 1], 0.9);
+          this.launch('wisp', 4);
+        }
+        break;
+      case 'glassleviathan':
+        g.notify(phase === 1 ? 'The Glass Leviathan is ringing: its shockwave knocks out nearby towers!' : 'Glass Leviathan critical: it is shedding gliders and ringing faster!', 'warn');
+        this.empBlast(7, phase === 1 ? 3 : 3.5, [3.5, 1, 4.5]);
+        this.stompT = phase === 1 ? 12 : 8;
+        if (phase === 2) {
+          this.enraged = true;
+          this.launch('glider', 4);
+        }
+        break;
+      case 'swarmqueen':
+        if (phase === 1) {
+          g.notify('The Swarm-Queen is shedding her shell: splinters everywhere!', 'warn');
+          this.launch('splinter', 4);
+        } else {
+          g.notify('Swarm-Queen critical: she is calling the sky down!', 'warn');
+          this.enraged = true;
+          this.launch('wisp', 6);
+        }
+        break;
+      case 'umbra':
+        if (phase === 1) {
+          g.notify('The Umbra is eclipsing everything beneath it: towers in its shadow fire at half rate!', 'warn');
+          this.launch('wisp', 5);
+        } else {
+          g.notify('Umbra critical: its shadow is spreading!', 'warn');
+          this.enraged = true;
+          this.launch('wisp', 6);
+        }
+        break;
       default: {
         g.notify(phase === 1 ? 'The Behemoth is launching drone squadrons!' : 'Behemoth critical: it is overloading its main guns!', 'warn');
         this.launch('hornet', phase === 1 ? 3 : 4);
@@ -229,7 +292,7 @@ export class Enemy {
       this.stompT -= dt;
       if (this.stompT <= 0) {
         this.stompT = this.enraged ? 9 : 13;
-        this.empBlast(7, this.enraged ? 3 : 4);
+        this.empBlast(7, this.enraged ? 3 : 4, this.def.shard ? [3.5, 1, 4.5] : undefined);
       }
     }
     if (this.pulseT !== undefined) {
@@ -252,6 +315,7 @@ export class Enemy {
     }
     if (this.type === 'herald' && this.enraged) this.speedBoost = 1.6;
     if (this.type === 'matriarch' && this.enraged) this.speedBoost = 1.25;
+    if (this.type === 'swarmqueen' && this.enraged) this.speedBoost = 1.3;
   }
 
   /** A Silencer's field: overlapping fields keep the strongest slow and vulnerability. Cloaks fail inside it. */

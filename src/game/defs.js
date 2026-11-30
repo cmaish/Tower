@@ -881,5 +881,7 @@ Object.assign(ENEMIES, {
   umbra: { name: 'The Umbra', armor: 'air', hp: 15000, speed: 0.8, bounty: 2200, leak: 15, boss: true, air: true, altitude: 8.4, eclipse: { radius: 9 }, weapon: { kind: 'shard', range: 7, dmg: 40, rof: 0.8 }, threat: 160 },
 });
 
+for (const t of ['mote', 'glider', 'walker', 'refractor', 'splinter', 'wisp', 'dimmer', 'phaser', 'choirmender', 'obelisk', 'hymnal', 'zealot', 'choirmother', 'glassleviathan', 'swarmqueen', 'umbra']) ENEMIES[t].shard = true;
+
 /** The Shardborn's arrival order through a campaign: wave of first appearance (maps scale it with unlockMul). */
 export const SHARD_UNLOCK = { mote: 1, glider: 3, splinter: 4, walker: 5, wisp: 7, choirmender: 8, hymnal: 9, refractor: 11, zealot: 12, dimmer: 13, phaser: 14, obelisk: 15 };

@@ -289,6 +289,7 @@ export class Props {
         L.samplePath(r, d, p, dir);
         const side = (Math.floor(d / 7.5) % 2) * 2 - 1;
         const x = p.x - dir.z * side * 1.35, z = p.z + dir.x * side * 1.35;
+        if (L.flow && Math.abs(x) < L.halfW && Math.abs(z) < L.halfH) continue; // open ground: lamps only on the approaches
         const key = `${Math.round(x / 3)},${Math.round(z / 3)}`;
         if (seen.has(key)) continue;
         seen.add(key);

@@ -204,19 +204,29 @@ export class RouteMarkers {
     const g = new THREE.PlaneGeometry(0.9, 0.9);
     g.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ map: chevronTexture(), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, fog: false });
-    this.mesh = new THREE.InstancedMesh(g, mat, this.items.length);
+    // open-ground routes change length as the maze grows, so leave room
+    this.cap = L.flow ? Math.max(this.items.length * 3, 240) : this.items.length;
+    this.mesh = new THREE.InstancedMesh(g, mat, this.cap);
+    this.mesh.count = this.items.length;
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
-    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.items.length * 3), 3);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3), 3);
     game.scene.add(this.mesh);
     this.offset = 0;
     this.vis = 1;
     this.col = new THREE.Color();
   }
+  /** routes changed (open ground): restring the chevrons along the new ones */
+  rebuild() {
+    this.items = [];
+    for (const r of this.game.level.routes) for (let d = 0; d < r.length && this.items.length < this.cap; d += this.spacing) this.items.push({ r, d0: d });
+    this.mesh.count = this.items.length;
+  }
   update(dt) {
     const g = this.game, L = g.level;
     const calm = g.phase === 'battle' && g.spawnQueue.length === 0 && g.nextWave && (g.countdown > 0 || g.waveIdx === 0);
-    this.vis += ((calm ? 1 : 0.0) - this.vis) * Math.min(1, dt * 2);
+    // on open ground the route is the whole puzzle: keep it faintly visible even mid-wave
+    this.vis += ((calm ? 1 : L.flow ? 0.4 : 0.0) - this.vis) * Math.min(1, dt * 2);
     this.mesh.visible = this.vis > 0.01;
     if (!this.mesh.visible) return;
     this.offset = (this.offset + dt * 3.2) % this.spacing;

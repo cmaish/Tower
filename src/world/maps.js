@@ -1054,6 +1054,15 @@ MAPS.push(...lateWarCampaign(MAPS));
 
 // sequel look test (temporary)
 MAPS.push({ ...MAPS.find((m) => m.id === 'ashfall'), id: 'altest', theme: 'lamplands', name: 'Look test' });
+MAPS.push({
+  id: 'mazetest', name: 'Maze test', op: 'TEST', theme: 'lamplands', difficulty: 1, w: 36, h: 24, startCredits: 4000, waves: 20, seed: 909,
+  mode: 'maze', roads: [], entries: [[-8, 5], [-8, 18]], hq: [31, 10],
+  mountains: [[12, 0, 3, 4], [18, 20, 4, 4], [24, 4, 2, 3]],
+  crystals: [[6, 10, 3, 3], [27, 18, 3, 3]],
+  trees: [[0, 0, 4, 2], [0, 22, 6, 2], [33, 0, 3, 4], [32, 20, 4, 4]],
+  roster: { mote: 1, glider: 2, splinter: 3, walker: 4, wisp: 6 }, rosterOnly: true,
+  briefing: 'test', speaker: 'TEST',
+});
 
 // 1-based campaign position, used for research and Overdrive gating
 MAPS.forEach((m, i) => (m.n = i + 1));

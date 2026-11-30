@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, clamp, RNG, lerp } from '../core/util.js';
 import { THEMES } from './maps.js';
+import { FlowField } from '../game/maze.js';
 
 export const TILE = 2;
 export const T = {
@@ -159,10 +160,22 @@ export class Level {
   // Enemy routes
   // -------------------------------------------------------------------------
   buildRoutes() {
+    if (this.def.mode === 'maze') return this.buildMazeRoutes();
     const land = this.chainRoutes(this.def.roads || []).map((t) => Object.assign(this.makePath(t), { kind: 'land' }));
     const sea = this.chainRoutes(this.def.lanes || []).map((t) => Object.assign(this.makePath(t), { kind: 'sea' }));
     this.routes = [...land, ...sea];
     this.buildAirRoutes();
+  }
+
+  /** Open ground: routes come from the flow field, one per entry, and change as defences go up. */
+  buildMazeRoutes() {
+    this.flow = new FlowField(this);
+    this.refreshMazeRoutes();
+    this.buildAirRoutes();
+  }
+  refreshMazeRoutes() {
+    this.flow.compute();
+    this.routes = this.def.entries.map((e) => Object.assign(this.pathFromPoints(this.flow.entryRoute(e)), { kind: 'land', entry: e }));
   }
 
   /** Follow each off-map polyline through junctions with others in the same network to the HQ. */
@@ -226,6 +239,13 @@ export class Level {
   makePath(tiles) {
     const raw = tiles.map(([i, j]) => this.tileCenter(i, j));
     raw.push(this.hqCenter.clone());
+    return this.pathFromPoints(raw);
+  }
+
+  /** world waypoints -> corners filleted, densified, with an arc-length table */
+  pathFromPoints(raw) {
+    raw = raw.map((p) => new THREE.Vector3(p.x, 0, p.z));
+    if (raw.length < 2) raw.push(this.hqCenter.clone());
     // dedupe collinear points
     const pts = [raw[0]];
     for (let i = 1; i < raw.length - 1; i++) {
@@ -347,7 +367,9 @@ export class Level {
     this.roadDist = new Float32Array(NX * NZ).fill(99);
     this.roadLat = new Float32Array(NX * NZ);
     const segs = [];
-    for (const r of this.routes) if (r.kind !== 'sea') for (let k = 0; k < r.points.length - 1; k += 1) segs.push([r.points[k], r.points[k + 1]]);
+    // (open ground has no roads on the field itself, only the approaches from beyond its edge)
+    const offField = (p) => Math.abs(p.x) > this.halfW - 0.5 || Math.abs(p.z) > this.halfH - 0.5;
+    for (const r of this.routes) if (r.kind !== 'sea') for (let k = 0; k < r.points.length - 1; k += 1) if (!this.flow || offField(r.points[k])) segs.push([r.points[k], r.points[k + 1]]);
     // spatial bucket for speed
     const B = 4, bx = Math.ceil((NX * this.hfStep) / B), bz = Math.ceil((NZ * this.hfStep) / B);
     const buckets = new Map();

@@ -513,6 +513,11 @@ export class Game {
     if (def.nearCrystal && !L.nearCrystal(i, j, def.size, def.size)) return { ok: false, why: 'cant_build', reason: 'Must be adjacent to a Viridium field' };
     if (def.nearWater && !L.nearWater(i, j, def.size, def.size)) return { ok: false, why: 'cant_build', reason: 'Must be built on the shoreline, next to water' };
     if (def.unique && this.buildings.some((b) => b.type === type)) return { ok: false, why: 'cant_build', reason: 'Only one Uplink allowed' };
+    if (L.flow) {
+      const tiles = [];
+      for (let y = j; y < j + def.size; y++) for (let x = i; x < i + def.size; x++) tiles.push([x, y]);
+      if (!L.flow.allowsBlock(tiles, this.enemies.filter((e) => e.alive && !e.air))) return { ok: false, why: 'cant_build', reason: 'That would seal the way through: the Shardborn must always have a path' };
+    }
     if (this.grid && (def.cat === 'defense' || def.grid?.relay)) {
       const c = L.tileCenter(i + (def.size - 1) / 2, j + (def.size - 1) / 2, new THREE.Vector3());
       if (!this.grid.fieldAt(c.x, c.z)) return { ok: false, why: 'cant_build', reason: def.grid ? 'A Relay must stand inside a powered field' : 'Outside the power grid: build a Relay or a Reactor nearer' };
@@ -576,6 +581,7 @@ export class Game {
     const L = this.level;
     for (let y = j; y < j + def.size; y++) for (let x = i; x < i + def.size; x++) L.occupant[L.idx(x, y)] = b;
     this.terrain.refreshTiles();
+    this.footprintChanged();
     this.buildings.push(b);
     this.stats.built++;
     this.audio.play('build_place', { x: b.pos.x, z: b.pos.z });
@@ -628,7 +634,17 @@ export class Game {
       b.preset = true;
     }
     this.terrain.refreshTiles();
+    this.footprintChanged();
     this.updatePower();
+  }
+
+  /** open ground: a building went up or came down, so the Shardborn re-plan their way through */
+  footprintChanged() {
+    const L = this.level;
+    if (!L.flow) return;
+    L.refreshMazeRoutes();
+    for (const e of this.enemies) if (e.alive && !e.air) e.repath();
+    this.routeMarkers?.rebuild();
   }
 
   onBuildingComplete(b) {
@@ -681,6 +697,7 @@ export class Game {
     for (let y = b.j; y < b.j + b.size; y++) for (let x = b.i; x < b.i + b.size; x++) L.occupant[L.idx(x, y)] = null;
     this.terrain.refreshTiles();
     this.buildings.splice(this.buildings.indexOf(b), 1);
+    this.footprintChanged();
     b.dispose();
     if (this.selected === b) this.select(null);
     this.updatePower();
@@ -1125,10 +1142,12 @@ export class Game {
         }
         e.protector = best;
       }
-      const jammers = this.enemies.filter((e) => e.alive && e.def.jam && !e.submerged && !(e.silencedT > 0));
+      // Dimmers jam towers and grid nodes; the Umbra's eclipse does the same under its shadow
+      const jammers = this.enemies.filter((e) => e.alive && (e.def.jam || e.def.eclipse) && !e.submerged && !(e.silencedT > 0));
+      const jamR = (e) => (e.def.jam ? e.def.jam.radius : e.def.eclipse.radius * (e.enraged ? 1.4 : 1));
       for (const b of this.buildings) {
         let j = false;
-        if (b.isDefense || b.def.grid) for (const e of jammers) if (Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) < e.def.jam.radius) j = true;
+        if (b.isDefense || b.def.grid) for (const e of jammers) if (Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) < jamR(e) && !(e.def.eclipse && b.def.grid)) j = true;
         b.jammed = j;
       }
       const boss = this.enemies.some((e) => e.boss && e.alive);
