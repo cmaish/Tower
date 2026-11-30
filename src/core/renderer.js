@@ -9,6 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { N8AOPass } from 'n8ao';
+import { LensPass } from './lens.js';
 
 // Touch devices skip MSAA on the HDR target: their tile GPUs use render-to-texture multisampling,
 // and the bloom pass blends back onto that target, which is where flicker shows up.
@@ -66,7 +67,7 @@ const GradeShader = {
 };
 
 export const QUALITY = {
-  low: { ao: false, bloom: true, bloomRes: 0.35, shadow: 1024, maxDPR: 1, aa: 'fxaa', lights: 2, particles: 0.5 },
+  low: { ao: false, bloom: true, lens: false, bloomRes: 0.35, shadow: 1024, maxDPR: 1, aa: 'fxaa', lights: 2, particles: 0.5 },
   medium: { ao: false, bloom: true, bloomRes: 0.5, shadow: 2048, maxDPR: 1.25, aa: 'smaa', lights: 4, particles: 0.8 },
   high: { ao: true, aoHalf: true, bloom: true, bloomRes: 0.5, shadow: 4096, maxDPR: 1.5, aa: 'smaa', lights: 6, particles: 1 },
   ultra: { ao: true, aoHalf: false, bloom: true, bloomRes: 0.5, shadow: 4096, maxDPR: 2, aa: 'smaa', lights: 8, particles: 1 },
@@ -179,6 +180,13 @@ export class Renderer {
       hp.needsUpdate = true;
       this.bloom = bloom;
       composer.addPass(bloom);
+      // anamorphic streaks and lens-dirt glow (not on the lowest preset)
+      this.lens = null;
+      if (this.q.lens !== false) {
+        this.lens = new LensPass(w, h);
+        this.lens.setParams(this.lensParams || {});
+        composer.addPass(this.lens);
+      }
     }
     composer.addPass(new OutputPass());
     const grade = new ShaderPass(GradeShader);
@@ -225,6 +233,12 @@ export class Renderer {
       this.bloom.radius = this.bloomParams.radius;
       this.bloom.threshold = this.bloomParams.threshold;
     }
+  }
+
+  /** Lens look for the current theme: { streak, dirt, tint: [r,g,b], threshold }. */
+  setLens(p) {
+    this.lensParams = { streak: 0.35, dirt: 0.6, tint: [0.75, 0.9, 1.15], threshold: 1.6, ...(p || {}) };
+    if (this.lens) this.lens.setParams(this.lensParams);
   }
 
   setGrade(opts) {

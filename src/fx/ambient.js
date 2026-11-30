@@ -13,11 +13,44 @@ export class Weather {
     this.kind = game.level.theme.weather || { temperate: 'motes', arctic: 'snow', night: 'fireflies', wasteland: 'spores' }[game.level.def.theme] || 'motes';
     this.acc = 0;
   }
+  /** AFTERLIGHT: shards of the aurora fall as streaks of light and burst where they land. */
+  starfall(dt, cx, cz, R) {
+    const g = this.game, fx = g.fx, L = g.level;
+    const rate = L.theme.starfall || 0;
+    if (!rate) return;
+    this.sfAcc = (this.sfAcc || 0) + dt * rate * (0.6 + 0.4 * fx.q);
+    while (this.sfAcc >= 1) {
+      this.sfAcc -= 1;
+      const x = cx + rand(-R, R), z = cz + rand(-R * 0.7, R * 0.7);
+      const gy = Math.max(L.terrainHeight(x, z), -0.75);
+      // start below the RTS camera and come in at a shallow slant, so each streak crosses the view
+      const h = rand(9, 15), speed = rand(18, 24);
+      const dir = new THREE.Vector3(rand(-1.1, -0.6), -1, rand(-0.35, 0.35)).normalize();
+      const t = h / (-dir.y * speed);
+      const big = Math.random() < 0.2;
+      const start = new THREE.Vector3(x - dir.x * speed * t, gy + h, z - dir.z * speed * t);
+      const c = Math.random() < 0.5 ? [3.2, 1.6, 5.5] : [2.2, 2.6, 6];
+      fx.p.emit({ additive: true, pos: start, vel: _b.copy(dir).multiplyScalar(speed), size: big ? 0.42 : 0.26, life: t, cell: ATLAS.SOFTDOT, stretch: big ? 0.11 : 0.08, color: [...c, 1], color1: [c[0] * 1.3, c[1] * 1.3, c[2] * 1.3, 1] });
+      fx.p.emit({ additive: true, pos: start, vel: _b.copy(dir).multiplyScalar(speed * 0.985), size: big ? 0.9 : 0.6, life: t, cell: ATLAS.SOFTDOT, stretch: 0.03, color: [c[0] * 0.3, c[1] * 0.3, c[2] * 0.3, 0.6], color1: [c[0] * 0.4, c[1] * 0.4, c[2] * 0.4, 0.6] });
+      const land = new THREE.Vector3(x, gy + 0.15, z);
+      g.weapons?.after(t, () => {
+        if (!g.fx) return;
+        g.fx.sparks(land, big ? 16 : 8, c, big ? 7 : 5);
+        g.fx.p.emit({ additive: true, pos: land, size: big ? 1.6 : 1, size1: big ? 4 : 2.6, life: 0.45, cell: ATLAS.SOFTDOT, color: [...c, 1], color1: [c[0] * 0.2, c[1] * 0.2, c[2] * 0.2, 0] });
+        if (big) {
+          g.fx.shockwave(land, 2.4, [c[0] * 0.5, c[1] * 0.5, c[2] * 0.5, 0.8], 0.5);
+          g.fx.lights?.flash(land, 0xb08cff, 14, 9, 0.5);
+        }
+      });
+    }
+  }
+
   update(dt) {
     const g = this.game, fx = g.fx, cam = g.cam;
     const R = cam.viewRadius * 1.25;
     const cx = cam.target.x, cz = cam.target.z;
     const L = g.level;
+    this.starfall(dt, cx, cz, R);
     const rate = { motes: 22, snow: 190, fireflies: 14, spores: 18, embers: 34, dust: 16, rain: 320 }[this.kind] * fx.q * (g.storm > 0.3 ? 0.3 : 1);
     this.acc += dt * rate;
     while (this.acc >= 1) {

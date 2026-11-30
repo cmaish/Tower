@@ -180,6 +180,7 @@ export class Game {
     progress(0.85, 'Compiling shaders');
     await tick();
     app.renderer.setBloom(L.theme.bloom);
+    app.renderer.setLens(L.theme.lens);
     app.renderer.setScene(this.scene, this.cam.camera);
     app.renderer.renderer.toneMappingExposure = L.theme.exposure;
     app.renderer.setGrade(L.theme.grade);

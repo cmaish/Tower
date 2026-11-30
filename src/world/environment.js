@@ -11,8 +11,8 @@ void main(){
   gl_Position = p.xyww;
 }`;
 const SKY_FRAG = /* glsl */ `
-uniform vec3 uTop, uHorizon, uGround, uSunDir, uSunColor;
-uniform float uTime, uStorm;
+uniform vec3 uTop, uHorizon, uGround, uSunDir, uSunColor, uAuroraA, uAuroraB;
+uniform float uTime, uStorm, uAurora;
 varying vec3 vDir;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
@@ -30,6 +30,27 @@ void main(){
     float c = smoothstep(0.45, 0.85, fbm(cp));
     vec3 cc = mix(uHorizon * 1.1, uSunColor * 0.8 + uHorizon * 0.4, pow(sd, 4.0));
     col = mix(col, cc * (1.0 - uStorm * 0.6), c * 0.55 * smoothstep(0.0, 0.25, y));
+  }
+  // the Afterlight: curtains of light, folded by noise, streaked vertically, brightest low in the sky
+  if (uAurora > 0.0 && y > 0.0) {
+    vec2 p = d.xz / (y + 0.22);
+    float t = uTime * 0.035;
+    float glow = 0.0;
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      vec2 q = p * (0.32 + fi * 0.07) + vec2(t * (1.0 + fi * 0.35), fi * 1.9);
+      float fold = sin(q.x * 1.6 + fbm(q * 0.6 + t) * 4.2 + fi);
+      float curtain = exp(-abs(q.y * 1.2 - fold * 0.7 - fi * 0.35) * 2.6);
+      float rays = 0.45 + 0.55 * fbm(vec2(q.x * 9.0, q.y * 0.4 + t * 2.0));
+      glow += curtain * rays * (1.0 - fi * 0.18);
+    }
+    float elev = smoothstep(0.02, 0.18, y) * (1.0 - smoothstep(0.55, 1.0, y) * 0.75);
+    vec3 ac = mix(uAuroraA, uAuroraB, smoothstep(0.05, 0.45, y + fbm(p * 0.5) * 0.15));
+    col += ac * glow * elev * uAurora;
+    // stars where the sky is dark
+    vec2 sp = d.xz / (y + 0.6) * 140.0;
+    float st = step(0.996, h(floor(sp))) * smoothstep(0.1, 0.4, y) * (0.6 + 0.4 * sin(uTime * 2.0 + h(floor(sp) + 3.0) * 30.0));
+    col += vec3(0.9, 0.92, 1.0) * st * uAurora * 0.6;
   }
   col *= 1.0 - uStorm * 0.55;
   gl_FragColor = vec4(col, 1.0);
@@ -55,6 +76,9 @@ export class Environment {
       uSunColor: { value: new THREE.Color(th.sunColor) },
       uTime: globalUniforms.uTime,
       uStorm: { value: 0 },
+      uAurora: { value: th.aurora?.sky ?? 0 },
+      uAuroraA: { value: new THREE.Color(th.aurora?.a ?? 0x8a5cff) },
+      uAuroraB: { value: new THREE.Color(th.aurora?.b ?? 0x3fe0c8) },
     };
     const skyMat = new THREE.ShaderMaterial({
       uniforms: this.skyUniforms,

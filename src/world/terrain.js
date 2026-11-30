@@ -141,8 +141,13 @@ export class Terrain {
       uRange2Color: { value: new THREE.Color(1, 0.4, 0.2) },
       uCloud: { value: 0.32 },
       uStorm: { value: 0 },
+      // Afterlight: rain-wet ground and aurora light moving across it
+      uWet: { value: th.wet || 0 },
+      uAurora: { value: th.aurora?.ground ?? 0 },
+      cAuroraA: { value: col(th.aurora?.a ?? 0x8a5cff) },
+      cAuroraB: { value: col(th.aurora?.b ?? 0x3fe0c8) },
     };
-    const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: th.envIntensity * 0.8 });
+    const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: th.envIntensity * (0.8 + (th.wet || 0) * 0.9) });
     const U = this.uniforms;
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, U);
@@ -162,7 +167,8 @@ export class Terrain {
           uniform vec4 uHF, uPlay, uFoot, uRange, uRange2;
           uniform vec2 uTileCount, uCursor;
           uniform vec3 cBaseA, cBaseB, cDirt, cRock, cRoad, cSand, cBlight, cVein, uFootColor, uRangeColor, uRange2Color;
-          uniform float uSnow, uRough, uWaterLevel, uTime, uGrid, uCloud, uStorm;
+          uniform float uSnow, uRough, uWaterLevel, uTime, uGrid, uCloud, uStorm, uWet, uAurora;
+          uniform vec3 cAuroraA, cAuroraB;
           varying vec3 vTWorld; varying vec3 vTNormal;
           ${BUMP_FN}
           vec3 rangeRing(vec2 p, vec4 R, vec3 c) {
@@ -237,6 +243,13 @@ export class Terrain {
           bumpAmt = mix(bumpAmt, 0.12, rockW);
           // snow dusting on rock tops for arctic
           col = mix(col, vec3(0.86, 0.9, 0.95), uSnow * smoothstep(0.55, 0.85, Nw.y + dA.r * 0.2) * rockW);
+          // rain puddles: darker, mirror-smooth, flat; damp everywhere else
+          // low-frequency blobs, broken up a little at the edges, so puddles read as puddles
+          float pm = texture2D(tDetail, wxz * 0.041 + vec2(0.13, 0.71)).g * 0.75 + texture2D(tDetail, wxz * 0.11 + vec2(0.57, 0.29)).r * 0.35;
+          float puddle = smoothstep(0.62, 0.7, pm + dA.g * 0.05) * uWet * (1.0 - rockW) * (1.0 - bl);
+          col = mix(col * (1.0 - uWet * 0.18), col * 0.5, puddle);
+          tRough = mix(tRough * (1.0 - uWet * 0.4), 0.04, puddle);
+          bumpAmt = mix(bumpAmt, 0.0, puddle);
           // soft shroud outside the playable area
           vec2 od = max(vec2(0.0), max(uPlay.xy - wxz, wxz - uPlay.zw));
           float outside = length(od);
@@ -263,6 +276,14 @@ export class Terrain {
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
           totalEmissiveRadiance += tEm;
+          if (uAurora > 0.0) {
+            // aurora light drifting over the ground: slow coloured bands, lit by albedo like real light
+            vec2 ap = wxz * 0.017 + vec2(uTime * 0.011, -uTime * 0.006);
+            float a1 = texture2D(tDetail, ap).g;
+            float a2 = texture2D(tDetail, ap * 1.7 + vec2(0.31, 0.57) - uTime * 0.004).b;
+            float band = smoothstep(0.5, 0.86, a1 * 0.62 + a2 * 0.52);
+            totalEmissiveRadiance += diffuseColor.rgb * mix(cAuroraA, cAuroraB, a2) * band * uAurora;
+          }
           vec3 ov = rangeRing(wxz, uRange, uRangeColor) + rangeRing(wxz, uRange2, uRange2Color) * 0.7;
           if (uGrid > 0.0) {
             vec2 tc = (wxz - uPlay.xy) / ${TILE.toFixed(1)};

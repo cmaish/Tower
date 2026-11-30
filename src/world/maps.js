@@ -2,6 +2,7 @@
 // Roads are polylines of tile coords; the first point may lie outside the map
 // (enemy spawn). Every road must eventually connect to the HQ entrance.
 import { addLateWarThemes, lateWarCampaign } from './latewar.js';
+import { AFTERLIGHT_THEMES } from './themes.js';
 
 export const THEMES = {
   temperate: {
@@ -471,6 +472,8 @@ export const THEMES = {
 
 // Acts IV and V add fiercer variants of these looks
 addLateWarThemes(THEMES);
+// AFTERLIGHT (the sequel) looks
+Object.assign(THEMES, AFTERLIGHT_THEMES);
 
 
 export const MAPS = [
@@ -1048,6 +1051,9 @@ export const MAPS = [
 
 // Acts IV and V: four revisited battlefields, then the four operations of the finale
 MAPS.push(...lateWarCampaign(MAPS));
+
+// sequel look test (temporary)
+MAPS.push({ ...MAPS.find((m) => m.id === 'ashfall'), id: 'altest', theme: 'lamplands', name: 'Look test' });
 
 // 1-based campaign position, used for research and Overdrive gating
 MAPS.forEach((m, i) => (m.n = i + 1));
