@@ -88,6 +88,53 @@ export class Powers {
     if (!this.air.ready) return false;
     this.air.ready = false;
     this.air.charge = 0;
+    return this.sunfall(target);
+  }
+
+  /** Sunfall: the Lumen mirrors in orbit focus a column of sunlight onto the target */
+  sunfall(target) {
+    const g = this.game, fx = g.fx;
+    target.y = g.level.groundHeight(target.x, target.z);
+    g.audio.play('orbital_charge', { volume: 0.8 });
+    const R = 4.2, charge = 1.5, top = target.clone().setY(target.y + 70);
+    let t = 0, fired = false;
+    this.active.push({
+      update(dt) {
+        t += dt;
+        if (t < charge) {
+          const k = t / charge;
+          if (Math.random() < dt * 18) fx.beam(top, target, new THREE.Color(4, 2.6, 0.8), 0.06 + k * 0.12, 0.08);
+          if (Math.random() < dt * 10) fx.p.emit({ additive: true, pos: _a.copy(target).setY(target.y + 0.2), size: R * 2.2 * (1 - k) + 0.5, size1: 0.3, life: 0.4, cell: ATLAS.RING, stretch: -1, color: [4, 2.6, 0.8, 1], color1: [1.5, 0.8, 0.2, 0] });
+          g.flareLight(target, R * 1.5, 0.3);
+          return true;
+        }
+        if (!fired) {
+          fired = true;
+          g.audio.play('orbital_fire', { volume: 0.9 });
+          g.audio.play('explosion_large', { x: target.x, z: target.z, volume: 1 });
+          fx.beam(top, target, new THREE.Color(4.5, 3, 1.0), 1.2, 1.1);
+          fx.beam(top, target, new THREE.Color(5, 4.6, 3.6), 0.45, 0.9);
+          fx.shockwave(target, R * 2.2, [5, 3.4, 1.2, 1], 0.8);
+          fx.energyBurst(_a.copy(target).setY(target.y + 1), [5, 3.4, 1.2], 3);
+          fx.sparks(_a, 30, [5, 3.5, 1.2], 10);
+          fx.decals.add(target, R * 2.2, null, 60);
+          fx.lights.flash(_a.copy(target).setY(target.y + 3), 0xffd27a, 70, 26, 1.1);
+          g.flareLight(target, R * 3, 5);
+          g.weapons.splash(target, R, 1800 * g.powerScale, 'orbital', null, { air: true });
+          for (const e of g.enemies) if (e.alive && !e.boss && Math.hypot(e.pos.x - target.x, e.pos.z - target.z) < R) e.stunT = Math.max(e.stunT, 1.2);
+          g.shake(0.8);
+          g.screenFlash(0.25, [1, 0.85, 0.55]);
+          return true;
+        }
+        return t < charge + 1.2;
+      },
+    });
+    return true;
+  }
+
+  /** the original jet airstrike (kept for reference; the Lantern Corps uses Sunfall) */
+  jetStrike(target) {
+    const g = this.game;
     g.audio.play('jet_flyby', { volume: 0.9 });
     // approach direction: from camera-facing side, randomised
     const ang = rand(0, Math.PI * 2);

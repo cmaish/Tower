@@ -124,13 +124,17 @@ export async function renderCameos() {
     ring.rotation.x = Math.PI / 2;
     beam.add(ring);
     out.orbital = shoot(beam, 0.55, makeBg(W, H, ['#1d3550', '#05080e']));
+    // Sunfall: the same column, in captured sunlight
+    col.material.color.setRGB(4, 2.6, 0.8);
+    ring.material.color.setRGB(5, 3.2, 1);
+    out.air = shoot(beam, 0.55, makeBg(W, H, ['#5a3a12', '#0e0804']));
     ground.visible = true;
   }
   // enemy icons
   {
-    const rig = buildUnitModel('guardian');
+    const rig = buildUnitModel(UNIT_BUILDERS.bastion ? 'bastion' : 'guardian');
     rig.root.rotation.y = -0.6;
-    out.reinf = shoot(rig.root, 0.8, makeBg(W, H, ['#33402e', '#0b100c']));
+    out.reinf = shoot(rig.root, 0.8, makeBg(W, H, ['#1f4a5c', '#060c14']));
   }
   {
     // the Warden's portrait: a close crop of the upper frame

@@ -1,7 +1,7 @@
 // Friendly Guardian tanks delivered by the Armoured Support power. They drive
 // up the road toward the enemy spawn, holding position to fight anything in range.
 import * as THREE from 'three';
-import { buildUnitModel } from '../models/units.js';
+import { buildUnitModel, UNIT_BUILDERS } from '../models/units.js';
 import { angleDiff, approachAngle, clamp, damp, rand } from '../core/util.js';
 
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3();
@@ -22,7 +22,7 @@ export class Friendly {
     this.dmg = 95;
     this.rof = 0.85;
     this.cooldown = rand(0.3, 0.9);
-    this.rig = buildUnitModel('guardian');
+    this.rig = buildUnitModel(UNIT_BUILDERS.bastion ? 'bastion' : 'guardian');
     this.mat = this.rig.material;
     this.pos = new THREE.Vector3();
     this.yaw = 0;
@@ -113,24 +113,26 @@ export class Friendly {
     const r = this.rig;
     if (t) {
       const want = Math.atan2(t.pos.x - this.pos.x, t.pos.z - this.pos.z) - this.yaw;
-      r.turret.rotation.y = approachAngle(r.turret.rotation.y, want, 3 * dt);
+      const aimer = r.turret || r.body;
+      aimer.rotation.y = approachAngle(aimer.rotation.y, want, 3 * dt);
       this.cooldown -= dt;
-      if (this.cooldown <= 0 && Math.abs(angleDiff(r.turret.rotation.y, want)) < 0.15) {
+      if (this.cooldown <= 0 && Math.abs(angleDiff(aimer.rotation.y, want)) < 0.15) {
         this.cooldown = 1 / this.rof;
         r.root.updateMatrixWorld(true);
         const mz = r.muzzles[0].getWorldPosition(new THREE.Vector3());
         const aim = t.aimPoint.clone();
-        g.fx.muzzle(mz, aim.clone().sub(mz).normalize(), 1.0);
-        r.recoil[0].position.z = -0.2;
+        g.fx.muzzle(mz, aim.clone().sub(mz).normalize(), 1.0, [0.5, 0.9, 1]);
+        if (r.recoil?.[0]) r.recoil[0].position.z = -0.2;
         g.audio.play('cannon', { x: this.pos.x, z: this.pos.z, volume: 0.7 });
         g.weapons.shell(mz, aim, 45, () => {
-          g.fx.explosion(aim, 0.55, { debris: false, scorch: false });
+          g.fx.energyBurst(aim, [1.4, 3.4, 4.4], 0.8);
           g.weapons.hit(t, this.dmg, 'ap', null);
           g.weapons.splash(aim, 1.0, this.dmg * 0.3, 'ap', null);
         });
       }
-    } else r.turret.rotation.y = damp(r.turret.rotation.y, 0, 2, dt);
-    r.recoil[0].position.z = damp(r.recoil[0].position.z, 0, 8, dt);
+    } else if (r.turret) r.turret.rotation.y = damp(r.turret.rotation.y, 0, 2, dt);
+    if (r.recoil?.[0]) r.recoil[0].position.z = damp(r.recoil[0].position.z, 0, 8, dt);
+    r.tick?.(dt, { speed: this.moving ? this.speed : 0, t: g.time });
     if (this.moving && Math.random() < dt * 6 * g.fx.q) g.fx.dust(_v.copy(this.pos).setY(this.pos.y + 0.15), 0.7);
     if (this.moving) {
       this.trackD = (this.trackD || 0) + this.speed * dt;

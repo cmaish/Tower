@@ -101,6 +101,7 @@ export class Game {
     return { plant: BUILDINGS[plant].name + 's', key: BUILDINGS[plant].hotkey, hungry: hungry.join(' / ') };
   }
   powerLocked(key) {
+    if (key === 'orbital' && !this.arsenal.support.includes('uplink')) return true;
     return !!this.rules.lockPowers?.[key];
   }
 

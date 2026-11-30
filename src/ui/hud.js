@@ -110,9 +110,8 @@ export class HUD {
             </div>
             <div class="cameos"></div>
             <div class="powers">
-              <button class="power-btn" data-p="air" title="Airstrike (Z)"><img src="${cameos.air}" alt=""><div class="pw-charge"></div><span class="pl">AIRSTRIKE</span><span class="ps"></span></button>
-              <button class="power-btn" data-p="reinf" title="Armoured Support (V): drop three Guardian tanks onto a road"><img src="${cameos.reinf}" alt=""><div class="pw-charge"></div><span class="pl">ARMOUR</span><span class="ps"></span></button>
-              <button class="power-btn" data-p="orbital" title="Orbital Strike (C): requires an Orbital Uplink"><img src="${cameos.orbital}" alt=""><div class="pw-charge"></div><span class="pl">ORBITAL</span><span class="ps"></span></button>
+              <button class="power-btn" data-p="air" title="Sunfall (Z): the Lumen mirrors burn and stun everything in a circle"><img src="${cameos.air}" alt=""><div class="pw-charge"></div><span class="pl">SUNFALL</span><span class="ps"></span></button>
+              <button class="power-btn" data-p="reinf" title="Lantern Drop (V): three Bastion walkers dropped onto a road, fighting their way out"><img src="${cameos.reinf}" alt=""><div class="pw-charge"></div><span class="pl">LANTERN DROP</span><span class="ps"></span></button>
             </div>
           </div>
         </div>
@@ -542,9 +541,9 @@ export class HUD {
     if (g.placing) txt = touch ? `Tap a tile to preview, tap again to deploy ${BUILDINGS[g.placing].name}` : `Deploy ${BUILDINGS[g.placing].name} — Left click to place · Shift to place multiple · Right click to cancel`;
     else if (g.mode === 'sell') txt = `SELL MODE — ${act} a structure to decommission it`;
     else if (g.mode === 'repair') txt = `REPAIR MODE — ${act} a structure to toggle repairs`;
-    else if (g.mode === 'air') txt = 'AIRSTRIKE — select target area';
+    else if (g.mode === 'air') txt = 'SUNFALL — select target area';
     else if (g.mode === 'orbital') txt = 'ORBITAL STRIKE — select target area';
-    else if (g.mode === 'reinf') txt = 'ARMOURED SUPPORT — select a drop point on a road';
+    else if (g.mode === 'reinf') txt = 'LANTERN DROP — select a drop point on a road';
     else if (g.mode === 'squad') txt = `DEPLOY ${SQUADS[g.squadType].name.toUpperCase()} — ${act} a lane inside your power field · Shift to deploy more`;
     hint.querySelector('.mh-text').textContent = txt;
     hint.classList.toggle('hidden', !txt);
@@ -681,11 +680,12 @@ export class HUD {
     const pw = g.powers;
     const setP = (key, st, unlocked) => {
       const btn = this.el.querySelector(`.power-btn[data-p="${key}"]`);
+      if (!btn) return;
       if (g.powerLocked(key)) {
         btn.classList.add('locked');
         btn.classList.remove('ready');
         const ps = btn.querySelector('.ps');
-        const lbl = g.rules.lockPowers[key].label || 'OFFLINE';
+        const lbl = g.rules.lockPowers?.[key]?.label || 'OFFLINE';
         if (ps.textContent !== lbl) ps.textContent = lbl;
         btn.querySelector('.pw-charge').style.height = '100%';
         return;
