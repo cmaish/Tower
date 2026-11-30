@@ -138,7 +138,7 @@ export class Menus {
         const stars = p?.stars || 0;
         const card = h(`<button class="ms-card ${m === sel ? 'on' : ''} ${locked ? 'locked' : ''} th-${m.theme}">
           <div class="mc-num">${String(i + 1).padStart(2, '0')}</div>
-          <div class="mc-info"><div class="mc-op">${m.op}</div><div class="mc-name">${m.name}</div><div class="mc-sub">${THEMES[m.theme].name} · ${m.waves} waves</div></div>
+          <div class="mc-info"><div class="mc-op">${m.op}</div><div class="mc-name">${m.name}</div><div class="mc-sub">${THEMES[m.theme].name} · ${m.mode === 'offense' ? 'assault' : m.waves + ' waves'}</div></div>
           <div class="mc-stars">${[0, 1, 2].map((k) => `<i class="${k < stars ? 'on' : ''}">★</i>`).join('')}</div>
           ${locked ? '<div class="mc-lock">LOCKED</div>' : ''}
         </button>`);
@@ -159,7 +159,7 @@ export class Menus {
       el.querySelector('.br-op').textContent = sel.op;
       el.querySelector('.br-name').textContent = sel.name.toUpperCase();
       const threat = Math.max(1, Math.min(5, sel.difficulty));
-      el.querySelector('.br-meta').innerHTML = `<span>${THEMES[sel.theme].name}</span><span>${sel.waves} WAVES</span><span>$${sel.startCredits} START</span><span>THREAT ${'▮'.repeat(threat)}${'▯'.repeat(5 - threat)}</span>`;
+      el.querySelector('.br-meta').innerHTML = `<span>${THEMES[sel.theme].name}</span><span>${sel.mode === 'offense' ? 'UNTIL THE CORE FALLS' : sel.waves + ' WAVES'}</span><span>$${sel.startCredits} START</span><span>THREAT ${'▮'.repeat(threat)}${'▯'.repeat(5 - threat)}</span>`;
       const back = sel.revisits && MAPS.find((x) => x.id === sel.revisits);
       const notes = [...(back ? [['info', `Return to ${back.name}`]] : []), ...(sel.rules?.notes || [])];
       const rulesEl = el.querySelector('.br-rules');
@@ -329,7 +329,7 @@ export class Menus {
     const el = h(`<div class="modal"><div class="panel dlg help">
       <div class="dlg-title">FIELD MANUAL</div>
       <div class="help-body">
-        <section><h3>OBJECTIVE</h3><p>The Shardborn, pieces of the fallen Afterlight, hunt the Lantern that powers your base. Every one that reaches it costs <b>integrity</b>. Hold every wave, or in Countersong break the enemy's Core.</p></section>
+        <section><h3>OBJECTIVE</h3><p>The Shardborn, pieces of the fallen Afterlight, hunt the Lumen that powers your base. Every one that reaches it costs <b>integrity</b>. Hold every wave, or in Countersong break the enemy's Core.</p></section>
         <section><h3>BUILDING</h3><p>${building}</p></section>
         <section><h3>THE GRID</h3><p>A tower only works inside a <b>powered field</b>: the Lantern's own, a <b>Lumen Reactor</b>'s (build one anywhere), or a <b>Relay Pylon</b>'s. A relay must stand inside a field that is already lit, so relays chain outward. Fields glow on the ground while you build. Lose a relay, or let a Dimmer sit on it, and everything it fed goes dark.</p></section>
         <section><h3>THE WARDEN</h3><p>Your own walker frame. ${touch ? 'Tap it (or its portrait) to select it, then tap the ground to move.' : 'Click it (or press <kbd>H</kbd>) to select it, then click or right-click the ground to move.'} It fights on its own and gains rank from kills. <b>Flare</b> ${touch ? '' : '(<kbd>G</kbd>) '}stuns and burns everything close and lights the dark. <b>Bulwark</b> ${touch ? '' : '(<kbd>B</kbd>) '}raises a dome that slows enemies and halves damage to defences inside it. If the frame falls, it is rebuilt at the Lantern.</p></section>
@@ -337,7 +337,7 @@ export class Menus {
         <section><h3>TOWERS</h3><div class="help-towers">${['spark', 'lancer', 'halo', 'sunmortar', 'prism', 'sunspear', 'beacon'].map((t) => `<div><img src="${this.app.cameos[t]}"><b>${BUILDINGS[t].name}</b><span>${BUILDINGS[t].strong}</span></div>`).join('')}</div></section>
         <section><h3>MASTERIES</h3><p>Every tower upgrades to Mk II, then at Mk III you <b>choose one of two masteries</b>: Spark → Storm Repeater or <b>Starburst</b>, Lancer → Heavy or <b>Rail Lancer</b>, Halo → Crown or <b>Seraph Swarm</b>, Sun Mortar → Twin Sun or <b>Sunburst</b>, Arc Prism → Storm or <b>Stasis Prism</b>, Sunspear → Twin or <b>Refractor Spear</b>, Beacon → Lighthouse or <b>Flashpoint</b>. Towers earn Veteran and Elite ranks from kills.</p></section>
         <section><h3>KNOW THE SHARDBORN</h3><p><b>Motes</b> come in swarms; <b>Splinters</b> burst into three. <b>Wisps</b> fly. <b>Refractors</b> shield everything near them; <b>Choir Menders</b> heal. <b>Dimmers</b> jam towers and cut power fields. <b>Phasers</b> dive underground. <b>Siege Obelisks</b> stop and bombard from range. The Cantor Synod adds <b>Hymnal</b> carriers and <b>Zealot</b> walkers. A Beacon's light strips their tricks.</p></section>
-        <section class="wide"><h3>FIVE WAYS TO FIGHT</h3><p><b>Starfall:</b> roads, towers and the grid. <b>The Long Haul:</b> the Lantern rides the Ark-Crawler Lodestar from stop to stop; anything sold while it moves is refunded in full, and the Shardborn cross open ground to hunt it. <b>Open Ground:</b> no roads; your buildings shape the path, but you can never seal it. <b>The Long Night:</b> only what stands in light can be targeted. <b>Countersong:</b> buy squads in the <b>ASSAULT</b> tab and send them up the lanes to break the Synod Core.</p></section>
+        <section class="wide"><h3>FIVE WAYS TO FIGHT</h3><p><b>Starfall:</b> roads, towers and the grid. <b>The Long Haul:</b> the Lantern Core rides the Ark-Crawler Lodestar from stop to stop; anything sold while it moves is refunded in full, and the Shardborn cross open ground to hunt it. <b>Open Ground:</b> no roads; your buildings shape the path, but you can never seal it. <b>The Long Night:</b> only what stands in light can be targeted. <b>Countersong:</b> buy squads in the <b>ASSAULT</b> tab and send them up the lanes to break the Synod Core.</p></section>
         <section><h3>RESEARCH</h3><p>The <b>TECH</b> tab sells research for the current operation: Porcelain Glaze, Ground Lenses, Wide Fields, Fast Capacitors, Hot Lumen and Field Engineers. From Act II a mastered tower can take a fourth upgrade, the <b>Mk IV Overdrive</b>.</p></section>
         <section><h3>SUPPORT POWERS</h3><p><b>Sunfall</b> ${touch ? '' : '(<kbd>Z</kbd>) '}focuses the Lumen mirrors into a column of sunlight that burns and stuns everything in a circle. <b>Lantern Drop</b> ${touch ? '' : '(<kbd>V</kbd>) '}delivers three Bastion walkers onto a road to fight their way out.</p></section>
         <section><h3>CONTROLS</h3><p>${controls}</p></section>
@@ -393,7 +393,7 @@ export class Menus {
       ${result.win ? `<div class="res-stars">${[0, 1, 2].map((k) => `<i class="${k < result.stars ? 'on' : ''}" style="animation-delay:${0.3 + k * 0.25}s">★</i>`).join('')}</div>` : ''}
       ${result.win && game.def.debrief ? `<div class="res-debrief">${game.def.debrief}</div>` : ''}
       <div class="res-stats">
-        <div><span>WAVES SURVIVED</span><b>${result.win ? game.waveIdx : Math.max(0, game.waveIdx - 1)} / ${game.totalWaves}</b></div>
+        <div><span>WAVES SURVIVED</span><b>${result.win ? game.waveIdx : Math.max(0, game.waveIdx - 1)}${game.offense ? '' : ' / ' + game.totalWaves}</b></div>
         <div><span>ENEMIES DESTROYED</span><b>${s.kills}</b></div>
         <div><span>STRUCTURES DEPLOYED</span><b>${s.built}</b></div>
         <div><span>STRUCTURES LOST</span><b>${s.lost}</b></div>

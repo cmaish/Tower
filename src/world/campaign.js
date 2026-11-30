@@ -333,6 +333,7 @@ const OPS = [
     h: 26,
     startCredits: 3800,
     budgetMul: 0.88,
+    hqModel: 'crawler',
     waves: 20,
     seed: 3404,
     towers: ALL,
@@ -475,7 +476,7 @@ const OPS = [
     rosterOnly: true,
     unlockMul: 0.85,
     bosses: { 10: 'glassleviathan', 20: 'umbra' },
-    intel: ['umbra'],
+    intel: ['glassleviathan', 'umbra'],
   },
 
   // ============================================================== ACT V · COUNTERSONG (offense)
@@ -607,6 +608,7 @@ const OPS = [
     w: 46,
     h: 28,
     startCredits: 3600,
+    hqModel: 'crawler',
     waves: 30,
     seed: 5404,
     towers: ALL,
@@ -641,7 +643,7 @@ const OPS = [
     rosterOnly: true,
     unlockMul: 1.1,
     bosses: { 15: 'umbra', 25: 'swarmqueen' },
-    intel: [],
+    intel: ['umbra', 'swarmqueen'],
   },
 ];
 

@@ -134,7 +134,7 @@ export class Terrain {
       uGrid: { value: 0 },
       uCursor: { value: new THREE.Vector2() },
       uFoot: { value: new THREE.Vector4(0, 0, 0, 0) },
-      uFootColor: { value: new THREE.Color(0.2, 1, 0.4) },
+      uFootColor: { value: new THREE.Color(0.3, 0.9, 1.2) },
       uRange: { value: new THREE.Vector4(0, 0, 0, 0) },
       uRangeColor: { value: new THREE.Color(0.35, 1, 0.55) },
       uRange2: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -322,7 +322,7 @@ export class Terrain {
               vec4 tt = texture2D(tTiles, (ti + 0.5) / uTileCount);
               float near = 1.0 - smoothstep(3.0, 11.0, length(wxz - uCursor));
               float free = tt.r * (1.0 - tt.g);
-              ov += vec3(0.25, 1.0, 0.5) * (line * 0.16 * free + free * 0.008 + tt.b * free * 0.012) * near * uGrid;
+              ov += vec3(0.3, 0.9, 1.25) * (line * 0.16 * free + free * 0.008 + tt.b * free * 0.012) * near * uGrid;
             }
             if (wxz.x > uFoot.x && wxz.x < uFoot.z && wxz.y > uFoot.y && wxz.y < uFoot.w) {
               ov += uFootColor * (0.14 + line * 0.9) * uGrid;
@@ -382,7 +382,7 @@ export class Terrain {
     const L = this.level;
     const x0 = i * TILE - L.halfW, z0 = j * TILE - L.halfH;
     this.uniforms.uFoot.value.set(x0, z0, x0 + w * TILE, z0 + h * TILE);
-    this.uniforms.uFootColor.value.set(ok ? 0x30ff70 : 0xff3020);
+    this.uniforms.uFootColor.value.set(ok ? 0x5fe8ff : 0xff4f8b);
   }
   clearFootprint() {
     this.uniforms.uFoot.value.set(0, 0, 0, 0);

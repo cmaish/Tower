@@ -994,7 +994,7 @@ export class Game {
     const r = def.tiers[0].range;
     if (r) {
       const hg = L.isHighGround(i, j) ? 1.15 : 1;
-      this.terrain.setRange(cx, cz, r * hg, chk.ok ? 0x50ff90 : 0xff5040, 1);
+      this.terrain.setRange(cx, cz, r * hg, chk.ok ? 0x5fe8ff : 0xff4f8b, 1);
       if (def.minRange) this.terrain.setRange2(cx, cz, def.minRange, 0xff6030, 0.6);
     } else this.terrain.clearRange();
   }
@@ -1089,7 +1089,7 @@ export class Game {
       this.heroSelected = false;
       this.emit("hero");
     }
-    if (b && b.range) this.terrain.setRange(b.pos.x, b.pos.z, b.range, 0x50d0ff, 1);
+    if (b && b.range) this.terrain.setRange(b.pos.x, b.pos.z, b.range, 0x5fe8ff, 1);
     else this.terrain.clearRange();
     if (b && b.def.minRange) this.terrain.setRange2(b.pos.x, b.pos.z, b.def.minRange, 0xff6030, 0.6);
     this.emit('select', b);

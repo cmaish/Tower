@@ -34,7 +34,7 @@ export class Darkness {
     this.tex.flipY = false; // canvas row 0 is the north edge (minZ), as the shaders sample it
     globalUniforms.tDark.value = this.tex;
     globalUniforms.uDarkRect.value.set(this.minX, this.minZ, this.sx, this.sz);
-    globalUniforms.uDarkFloor.value = game.def.dark?.floor ?? 0.24;
+    globalUniforms.uDarkFloor.value = game.def.dark?.floor ?? 0.34;
     globalUniforms.uDark.value = this.strength;
     this.sources = [];
     this.flashes = [];
