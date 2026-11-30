@@ -135,12 +135,36 @@ Assault squads (Act V): `ranger` (fast scout), `bastion` (shielded tank), `break
 `thornspire` (fast-firing crystal spike), `refractower` (beam that splits), `hymnpylon`
 (slows and drains), `cantorbunker` (heavy cannon), `crown` (the finale's boss structure).
 
+## How each mode plays (as built)
+- **Defense (Acts I, IV)**: roads from off-map to the Lantern Spire. Towers need the grid (below).
+- **Convoy (Act II)**: maps set `mode: 'convoy'`, a three-tile-wide `haul` road, `stops` on it and
+  `legs` ({wave: stop}). The Ark-Crawler *Lodestar* is the base; when a stop's waves are cleared it
+  drives on (the next wave waits), its field (radius 15) goes with it, everything sold while it moves
+  is refunded in full, and it parks with 22 s to rebuild plus `salvage` credits. Its two sponson
+  turrets fight. Shardborn come from `entries` across open ground (flow field) to hunt it.
+- **Maze (Act III)**: `mode: 'maze'`, no roads, `entries`. A distance field grown from the base routes
+  every walker; buildings block tiles and every walker re-plans when one goes up or down; a building
+  that would seal every way through is refused. Ops 9–11 use the parked Crawler as the base.
+- **Darkness (Act IV)**: `dark: {}`. A world-space light mask is painted from the spire, Beacons, tower
+  lamps, pylons, Lumen Wells, the Warden, Flares and Sunfall; unlit Shardborn glow but cannot be
+  targeted and vanish from the radar. The Umbra's eclipse swallows light (and jams towers).
+- **Offense (Act V)**: `mode: 'offense'`, `core`, `synod` defences, `income`, `regrow`. Squads are
+  bought in the ASSAULT tab and deployed onto any lane point inside the power field; they push out
+  along the lane. Synod towers (needles, refracting beams, hymn fields, cannon) fight squads, the
+  Warden and our buildings; broken ones regrow unless squads hold the ground; the Core pulses. The
+  Shardborn still walk at the spire. Breaking the Core (or the Crown) wins.
+
 ## Systems in every mode
 - **Warden** hero (above).
 - **Spatial power grid**: a tower works only inside the radius of a powered Reactor or a Relay
   chained to one; links render as glowing conduits.
-- Research (6 projects), veterancy, Mk III masteries, support powers (Sunfall strike, Lantern
-  Drop reinforcements), difficulty levels — carried over and retuned.
+- Research (6 projects: Porcelain Glaze, Ground Lenses, Wide Fields, Fast Capacitors, Hot Lumen,
+  Field Engineers), veterancy, Mk III masteries (Mk IV Overdrive from Act II), support powers
+  (**Sunfall**: a column of captured sunlight that burns, stuns and lights the dark; **Lantern Drop**:
+  three Bastions dropped onto a road), difficulty levels — carried over and retuned.
+- Field sizes: Spire 11, Crawler 15, Reactor 8/9.5/11, Relay 6/7.5 (×1.15 with Wide Fields).
+- Balance is checked with a headless autoplayer that plays every mode (see the session scratchpad
+  `al/alsim.cjs`).
 
 ## Model conventions (for anyone building models)
 Read `src/models/towers.js` (`teslaRig`, `pulseRig`, `silencerRig`, `requiemRig` are the newest),
