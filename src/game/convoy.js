@@ -10,6 +10,48 @@ import { buildUnitModel, UNIT_BUILDERS } from '../models/units.js';
 const SPEED = 3.2;
 const _v = new THREE.Vector3(), _d = new THREE.Vector3();
 
+/** The Ark-Crawler's two sponson turrets: Kestrel's own guns, firing Lantern bolts at anything near */
+export class CrawlerGuns {
+  constructor(game, rig) {
+    this.game = game;
+    this.rig = rig;
+    this.cd = [0, 0.17];
+    // the turrets are a weapon source like a tower: shared damage code reads these
+    this.src = { def: { name: 'Ark-Crawler' }, stats: {}, damageDealt: 0, dmgMul: () => 1, addKill() {} };
+  }
+  update(dt) {
+    const g = this.game, turrets = this.rig.turrets || [];
+    turrets.forEach((tu, k) => {
+      const at = tu.yaw.getWorldPosition(_v);
+      let best = null, bd = 10;
+      for (const e of g.enemies) {
+        if (!e.targetable) continue;
+        const d = Math.hypot(e.pos.x - at.x, e.pos.z - at.z);
+        if (d < bd) {
+          bd = d;
+          best = e;
+        }
+      }
+      this.cd[k] -= dt;
+      if (!best) return;
+      const parentYaw = this.rig.root.rotation.y;
+      const want = Math.atan2(best.pos.x - at.x, best.pos.z - at.z) - parentYaw;
+      let dy = want - tu.yaw.rotation.y;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      tu.yaw.rotation.y += dy * Math.min(1, dt * 8);
+      if (this.cd[k] > 0 || Math.abs(dy) > 0.4) return;
+      this.cd[k] = 0.34;
+      const mz = tu.muzzle.getWorldPosition(new THREE.Vector3());
+      const aim = best.aimPoint.clone();
+      g.fx.tracer(mz, aim, new THREE.Color(1.4, 3.6, 4.6), 0.06, 100);
+      g.fx.sparks(aim, 3, [1.5, 3.5, 4.5], 3);
+      g.weapons.hit(best, 24, 'bullet', this.src);
+      if (Math.random() < 0.3) g.audio.play('laser_fire', { x: at.x, z: at.z, volume: 0.25 });
+    });
+  }
+}
+
 export class Convoy {
   constructor(game) {
     this.game = game;
@@ -37,6 +79,7 @@ export class Convoy {
       }
     });
     this.rig = rig;
+    this.guns = new CrawlerGuns(g, rig);
     this.light = new THREE.PointLight(0xffc764, 14, 16, 1.6);
     (rig.coreLight || rig.root).add(this.light);
     this.place(0);
@@ -58,10 +101,22 @@ export class Convoy {
     L.hqCenter.set(this.pos.x, 0, this.pos.z);
   }
 
+  /** the stop the schedule says the Crawler should be at (or driving to) after wave n */
+  due(waveN) {
+    let want = this.stop;
+    for (const [w, k] of Object.entries(this.legs)) if (waveN >= +w && k > want) want = k;
+    return want;
+  }
+
+  /** a leg is owed: the next wave waits until the field is clear and the Crawler has moved */
+  get pending() {
+    return !this.moving && this.due(this.game.waveIdx) > this.stop;
+  }
+
   /** the waves for the current stop are done: drive on, if the schedule says so */
   onWaveCleared(waveN) {
-    const next = this.legs[waveN];
-    if (next === undefined || next <= this.stop || this.moving) return false;
+    const next = this.due(waveN);
+    if (next <= this.stop || this.moving) return false;
     this.depart(next);
     return true;
   }
@@ -87,6 +142,10 @@ export class Convoy {
     g.footprintChanged();
     g.grid && (g.grid.dirty = true);
     g.notify(this.stop === this.stopAt.length - 1 ? 'The Ark-Crawler has reached the last stop. Hold here.' : 'The Ark-Crawler has parked. Dig in.', 'good');
+    g.countdown = Math.max(g.countdown, 22); // time to build at the new stop
+    // the crew strip whatever Lumen they find around each stop
+    const salvage = g.def.salvage ?? 350;
+    if (salvage) g.earn(salvage, _v.copy(this.pos).setY(this.pos.y + 4.5), true);
     g.audio.play('build_complete', { volume: 0.8 });
     g.shakeAt(this.pos, 0.3);
     g.emit('convoy');
@@ -117,5 +176,6 @@ export class Convoy {
       if (goal - this.s < 0.02) this.arrive();
     }
     this.rig.tick?.(dt, { speed, t: g.time });
+    this.guns.update(dt);
   }
 }

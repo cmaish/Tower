@@ -66,7 +66,9 @@ export class PowerGrid {
   rebuild() {
     const g = this.game, L = g.level;
     this.dirty = false;
-    const hq = { pos: L.hqCenter, r: HQ_FIELD, b: null, parent: null, on: true, depth: 0 };
+    // the Lantern Core aboard the Ark-Crawler is the largest Lumen heart there is: a wider field
+    const coreField = g.def.mode === 'convoy' || g.def.hqModel === 'crawler' ? 15 : HQ_FIELD;
+    const hq = { pos: L.hqCenter, r: coreField, b: null, parent: null, on: true, depth: 0 };
     const nodes = [hq];
     const pending = [];
     for (const b of g.buildings) {

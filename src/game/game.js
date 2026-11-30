@@ -20,7 +20,7 @@ import { Building } from './building.js';
 import { Hero } from './hero.js';
 import { PowerGrid } from './grid.js';
 import { Darkness } from './dark.js';
-import { Convoy } from './convoy.js';
+import { Convoy, CrawlerGuns } from './convoy.js';
 import { Offense, SQUADS } from './offense.js';
 import { Weapons } from './weapons.js';
 import { Powers } from './powers.js';
@@ -148,6 +148,7 @@ export class Game {
       rig.root.traverse((o) => o.isMesh && ((o.castShadow = true), (o.receiveShadow = true)));
       rig.coreLight?.add(new THREE.PointLight(0xffc764, 14, 16, 1.6));
       this.hq = { root: rig.root, material: rig.material, radar: null, rig };
+      this.crawlerGuns = new CrawlerGuns(this, rig);
     } else {
       if (STRUCTURE_BUILDERS.lanternspire) {
         // the Lantern Spire: the Corps' lighthouse-headquarters
@@ -375,6 +376,10 @@ export class Game {
 
   callWave() {
     if (this.phase !== 'battle' || !this.nextWave) return;
+    if (this.convoy?.moving || this.convoy?.pending) {
+      this.notify('The Ark-Crawler has to reach its next stop first.', 'warn');
+      return;
+    }
     const bonus = Math.floor(this.countdown * 5);
     if (bonus > 0) this.earn(bonus, null);
     if (bonus > 0) this.notify(`Early deployment bonus: $${bonus}`, 'good');
@@ -482,7 +487,7 @@ export class Game {
       // the Long Haul: once a stop's waves are beaten the Crawler drives on, and the next wave waits for it
       const cv = this.convoy;
       if (cv && !cv.moving && this.waveIdx > 0 && !this.enemies.some((e) => e.alive)) cv.onWaveCleared(this.waveIdx);
-      if (cv?.moving) this.countdown = Math.max(this.countdown, 8);
+      if (cv?.moving || cv?.pending) this.countdown = Math.max(this.countdown, 8);
       if (this.nextWave) {
         if (this.countdown <= 0 && this.waveIdx > 0) this.countdown = this.rules.waveGap ?? (this.nextWave.n % 5 === 1 ? 24 : 16);
         this.countdown -= dt;
@@ -1239,6 +1244,7 @@ export class Game {
     }
     this.hero?.update(dt);
     this.convoy?.update(dt);
+    this.crawlerGuns?.update(dt);
     this.offense?.update(dt);
     this.grid?.update(dt);
     this.dark?.update(dt);

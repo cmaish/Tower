@@ -18,22 +18,22 @@ const CYAN = new THREE.Color(1.4, 3.6, 4.6), MAGENTA = new THREE.Color(5.5, 1.3,
 
 /** Lantern Corps assault squads (one vehicle or frame each). */
 export const SQUADS = {
-  ranger: { name: 'Ranger', short: 'RANGER', cost: 175, hp: 420, armor: 'light', speed: 4.0, range: 7, dmg: 14, rof: 4, warhead: 'bullet', air: true, hotkey: '1', desc: 'Fast scout skimmer with a rapid light-repeater. Shreds swarms and flyers; fragile.' },
-  bastion: { name: 'Bastion', short: 'BASTION', cost: 500, hp: 2200, armor: 'heavy', speed: 1.9, range: 7.5, dmg: 90, rof: 0.8, warhead: 'ap', guard: 0.65, hotkey: '2', desc: 'Shielded assault walker. Soaks fire for the squads behind it.' },
-  breaker: { name: 'Breaker', short: 'BREAKER', cost: 800, hp: 1300, armor: 'heavy', speed: 1.5, range: 13, dmg: 260, rof: 0.35, warhead: 'he', siege: true, splash: 1.6, hotkey: '3', desc: 'Siege walker. Its sun-shells outrange every Synod tower; it stops to bombard structures.' },
-  mendrone: { name: 'Mender Drone', short: 'MENDER', cost: 350, hp: 380, armor: 'air', speed: 2.6, heal: 45, healR: 5.5, flying: true, hotkey: '4', desc: 'Repair drone. Mends the most damaged squad near it; cannot fight.' },
-  aegisplate: { name: 'Aegis Plate', short: 'AEGIS', cost: 600, hp: 1500, armor: 'heavy', speed: 2.0, shieldR: 4.5, shieldMul: 0.55, hotkey: '5', desc: 'Carries a shield dome: squads inside it take little more than half damage.' },
+  ranger: { name: 'Ranger', short: 'RANGER', cost: 225, hp: 420, armor: 'light', speed: 4.0, range: 7, dmg: 14, rof: 4, warhead: 'bullet', air: true, hotkey: '1', desc: 'Fast scout skimmer with a rapid light-repeater. Shreds swarms and flyers; fragile.' },
+  bastion: { name: 'Bastion', short: 'BASTION', cost: 650, hp: 2200, armor: 'heavy', speed: 1.9, range: 7.5, dmg: 90, rof: 0.8, warhead: 'ap', guard: 0.65, hotkey: '2', desc: 'Shielded assault walker. Soaks fire for the squads behind it.' },
+  breaker: { name: 'Breaker', short: 'BREAKER', cost: 1000, hp: 1300, armor: 'heavy', speed: 1.5, range: 13, dmg: 260, rof: 0.35, warhead: 'he', siege: true, splash: 1.6, hotkey: '3', desc: 'Siege walker. Its sun-shells outrange every Synod tower; it stops to bombard structures.' },
+  mendrone: { name: 'Mender Drone', short: 'MENDER', cost: 450, hp: 380, armor: 'air', speed: 2.6, heal: 45, healR: 5.5, flying: true, hotkey: '4', desc: 'Repair drone. Mends the most damaged squad near it; cannot fight.' },
+  aegisplate: { name: 'Aegis Plate', short: 'AEGIS', cost: 750, hp: 1500, armor: 'heavy', speed: 2.0, shieldR: 4.5, shieldMul: 0.55, hotkey: '5', desc: 'Carries a shield dome: squads inside it take little more than half damage.' },
 };
 export const SQUAD_LIST = Object.keys(SQUADS);
 
 /** The Synod's defences: magenta fire control of their own. */
 export const SYNOD = {
-  thornspire: { name: 'Thornspire', hp: 1400, range: 9, dmg: 9, rof: 6, fire: 'needles', air: true, bounty: 120 },
-  refractower: { name: 'Refractower', hp: 1600, range: 11, dmg: 120, rof: 0.6, fire: 'beam', split: 2, bounty: 160 },
-  hymnpylon: { name: 'Hymn Pylon', hp: 1700, range: 7.5, dps: 18, slow: 0.6, fire: 'hymn', air: true, bounty: 160 },
-  cantorbunker: { name: 'Cantor Bunker', hp: 2600, range: 10, dmg: 160, rof: 0.45, fire: 'cannon', splash: 1.8, bounty: 220 },
-  synodcore: { name: 'Synod Core', hp: 14000, range: 8, dmg: 130, rof: 1 / 7, fire: 'pulse', core: true, size: 3, bounty: 0 },
-  crown: { name: 'The Crown of Afterlight', hp: 30000, range: 14, dmg: 200, rof: 0.5, fire: 'crown', core: true, size: 3, bounty: 0 },
+  thornspire: { name: 'Thornspire', hp: 3000, range: 9, dmg: 14, rof: 6, fire: 'needles', air: true, bounty: 120 },
+  refractower: { name: 'Refractower', hp: 3400, range: 11, dmg: 190, rof: 0.6, fire: 'beam', split: 2, bounty: 160 },
+  hymnpylon: { name: 'Hymn Pylon', hp: 3600, range: 7.5, dps: 30, slow: 0.6, fire: 'hymn', air: true, bounty: 160 },
+  cantorbunker: { name: 'Cantor Bunker', hp: 5200, range: 10, dmg: 260, rof: 0.45, fire: 'cannon', splash: 1.8, bounty: 220 },
+  synodcore: { name: 'Synod Core', hp: 40000, range: 8, dmg: 220, rof: 1 / 7, fire: 'pulse', core: true, size: 3, bounty: 0 },
+  crown: { name: 'The Crown of Afterlight', hp: 90000, range: 14, dmg: 260, rof: 0.5, fire: 'crown', core: true, size: 3, bounty: 0 },
 };
 
 // ------------------------------------------------------------------------------------ squads
