@@ -35,7 +35,7 @@ world. Then the Afterlight starts to fall, and wherever it lands it becomes some
 - **Tamsin Vane, the First Cantor** — antagonist. Believes the Silence was a murder and that the
   Choir deserves to come home. Not cartoonish: she is half right.
 Speaker labels: `MARSHAL INES QUIST · LANTERN CORPS`, `DR. REN SATO · LUMEN INSTITUTE`,
-`CPT. OTO KESTREL · ARK-CRAWLER BEACON`, `TAMSIN VANE · FIRST CANTOR` (intercepted).
+`CPT. OTO KESTREL · ARK-CRAWLER LODESTAR`, `TAMSIN VANE · FIRST CANTOR` (intercepted).
 
 ## The five acts and their modes (20 operations)
 | Act | Title | Mode | What changes |
