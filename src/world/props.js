@@ -1,5 +1,7 @@
 // Scenery: instanced trees/rocks/crystals, ruins, bridges, barricades and the HQ.
+// Afterlight: crystal fields are gold Lumen, and the road lamps are Lantern posts.
 import * as THREE from 'three';
+import { buildLumenCluster, buildLanternPost, synodPropMaterials } from '../models/synod.js';
 import { Mesher, PAL, geoFrom } from '../core/modeling.js';
 import { createModelMaterial } from '../core/materials.js';
 import { RNG, fbm2, clamp } from '../core/util.js';
@@ -197,7 +199,11 @@ export class Props {
       },
     };
     const rocks = new Scatter(rockGeos, this.rockMat);
-    const crystals = new Scatter([...crystalGeos, ...blueGeos], this.crystalMat);
+    // Lumen: four cluster shapes, in the prop family's own glowing material
+    const lumenMat = synodPropMaterials().lumen;
+    this.lumenMat = lumenMat;
+    const lumenGeos = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => buildLumenCluster(L.def.seed * 8 + i).geometry);
+    const crystals = new Scatter(lumenGeos, lumenMat);
 
     const H = (x, z) => L.terrainHeight(x, z);
     // in-map tiles
@@ -212,11 +218,10 @@ export class Props {
             trees.add(rng.int(0, 3), x, H(x, z) - 0.1, z, rng.float(0, 6.28), rng.float(0.8, 1.2));
           }
         } else if (t === T.CRYSTAL) {
-          const n = rng.int(2, 3);
+          const n = rng.int(1, 2);
           for (let k = 0; k < n; k++) {
-            const x = c.x + rng.float(-0.75, 0.75), z = c.z + rng.float(-0.75, 0.75);
-            const blue = rng.chance(0.03);
-            crystals.add(blue ? 4 : rng.int(0, 3), x, H(x, z) - 0.05, z, rng.float(0, 6.28), rng.float(0.7, 1.15), rng.float(-0.1, 0.1));
+            const x = c.x + rng.float(-0.55, 0.55), z = c.z + rng.float(-0.55, 0.55);
+            crystals.add(rng.int(0, 7), x, H(x, z) - 0.08, z, rng.float(0, 6.28), rng.float(0.8, 1.15), rng.float(-0.08, 0.08));
           }
           this.crystals.push({ x: c.x, z: c.z });
         } else if (t === T.MOUNTAIN && rng.chance(0.35)) {
@@ -279,7 +284,9 @@ export class Props {
       m.box(0.18, 0.3, 0.18, { p: [0, 0.15, 0], c: PAL.concreteDark, m: 0, ro: 0.9 });
       m.box(0.1, 0.14, 0.06, { p: [0, 1.0, 0.07], c: PAL.olive, m: 0.3, ro: 0.6 });
     });
-    const sc = new Scatter([post], this.structMat);
+    // a Lantern Corps crook post: the lamp hangs out over the road (+X)
+    const lp = buildLanternPost(2).children[0];
+    const sc = new Scatter([lp.geometry], lp.material);
     this.lampHeads = [];
     const seen = new Set();
     for (const r of L.routes) {
@@ -301,7 +308,7 @@ export class Props {
         const y0 = L.terrainHeight(x, z) - 0.05;
         sc.add(0, x, y0, z, rot, 1);
         const c = Math.cos(rot), sn = Math.sin(rot);
-        const head = new THREE.Vector3(x + c * 0.6, y0 + 2.46, z - sn * 0.6);
+        const head = new THREE.Vector3(x + c * 0.42, y0 + 2.2, z - sn * 0.42);
         const tx = x + c * 1.5, tz = z - sn * 1.5;
         this.lampHeads.push({ head, target: new THREE.Vector3(tx, L.groundHeight(tx, tz), tz) });
       }
@@ -603,5 +610,7 @@ export class Props {
   update(dt, time) {
     const u = this.crystalMat.userData.uniforms;
     u.uEmissiveBoost.value = 0.85 + Math.sin(time * 1.8) * 0.2;
+    const lu = this.lumenMat?.userData.uniforms;
+    if (lu) lu.uEmissiveBoost.value = 0.9 + Math.sin(time * 1.3) * 0.15;
   }
 }

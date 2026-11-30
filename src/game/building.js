@@ -459,7 +459,7 @@ export class Building {
     if (rig.orbMat) {
       const want = !powered ? 0.1 : this.charge > 0 ? 1.5 + this.charge * 4 : 1.2 + Math.sin(g.time * 3) * 0.3;
       rig.orbMat.emissiveIntensity = damp(rig.orbMat.emissiveIntensity, want, 10, dt);
-      rig.orb.rotation.y += dt * (this.type === 'lance' ? 1.5 : 0.5);
+      rig.orb.rotation.y += dt * (this.mode === 'lance' || this.mode === 'prism' ? 1.5 : 0.5);
     }
     if (rig.spinRings) rig.spinRings.rotation.y += dt * (this.charge > 0 ? 7 : 0.8);
     // idle scanning

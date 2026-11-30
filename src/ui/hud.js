@@ -276,7 +276,7 @@ export class HUD {
       const b = document.createElement('button');
       b.className = 'cameo';
       b.dataset.type = type;
-      b.innerHTML = `<img src="${this.cameos[type]}" alt="" draggable="false"><span class="c-name">${def.short}</span><span class="c-cost">$${def.tiers[0].cost}</span><span class="c-key">${def.hotkey}</span><span class="c-pow ${def.power < 0 ? 'gen' : ''}">${ICON.bolt}${Math.abs(def.power)}</span><div class="c-lock"></div>`;
+      b.innerHTML = `<img src="${this.cameos[type]}" alt="" draggable="false"><span class="c-name">${def.short}</span><span class="c-cost">$${def.tiers[0].cost}</span><span class="c-key">${def.hotkey}</span>${this.game.grid ? '' : `<span class="c-pow ${def.power < 0 ? 'gen' : ''}">${ICON.bolt}${Math.abs(def.power)}</span>`}<div class="c-lock"></div>`;
       b.addEventListener('click', () => {
         this.game.startPlacing(type);
         // touch has no hover, so a tap shows the stats card for a few seconds

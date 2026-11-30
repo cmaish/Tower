@@ -2,11 +2,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildTowerModel } from '../models/towers.js';
-import { buildPowerPlant, buildExtractor, buildUplink, STRUCTURE_BUILDERS } from '../models/structures.js';
+import { STRUCTURE_BUILDERS } from '../models/structures.js';
 import { buildUnitModel, UNIT_BUILDERS } from '../models/units.js';
 import { createModelMaterial } from '../core/materials.js';
 import { Mesher, PAL } from '../core/modeling.js';
-import { InfantryRenderer } from '../game/infantry.js';
 
 function makeBg(w, h, tint) {
   const c = document.createElement('canvas');
@@ -91,18 +90,17 @@ export async function renderCameos() {
 
   const sm = createModelMaterial();
   // Perimeter Command towers, then the Tidebreak maritime arsenal
-  const defs = ['vulcan', 'cannon', 'sam', 'flame', 'howitzer', 'arc', 'lance', 'coil', 'torpedo', 'harpoon', 'plasma', 'tesla', 'pulse', 'rail', 'silencer', 'requiem'];
+  // the Lantern Corps' towers and grid structures
+  const defs = ['spark', 'lancer', 'halo', 'sunmortar', 'prism', 'sunspear', 'beacon'];
   for (const t of defs) {
     const rig = buildTowerModel(t, 2);
     if (rig.yaw) rig.yaw.rotation.y = -0.5;
-    out[t] = shoot(rig.root, t === 'lance' || t === 'arc' || t === 'tesla' || t === 'silencer' ? 0.95 : 0.85, bgPlayer);
+    out[t] = shoot(rig.root, t === 'prism' || t === 'sunspear' || t === 'beacon' ? 0.95 : 0.85, bgPlayer);
     await new Promise((res) => setTimeout(res, 0));
   }
-  out.power = shoot(buildPowerPlant(2, sm).root, 0.75, bgPower);
-  out.extractor = shoot(buildExtractor(2, sm).root, 0.9, bgPower);
-  out.uplink = shoot(buildUplink(1, sm).root, 0.75, bgPower);
-  out.reactor = shoot(STRUCTURE_BUILDERS.reactor(2, sm).root, 0.75, bgPower);
-  out.tidal = shoot(STRUCTURE_BUILDERS.tidal(2, sm).root, 0.9, bgPower);
+  out.lumenreactor = shoot(STRUCTURE_BUILDERS.lumenreactor(2, sm).root, 0.75, bgPower);
+  out.relay = shoot(STRUCTURE_BUILDERS.relay(2, sm).root, 1.05, bgPower);
+  out.lumenwell = shoot(STRUCTURE_BUILDERS.lumenwell(2, sm).root, 0.9, bgPower);
   // support power icons
   {
     const m = new Mesher();
@@ -140,7 +138,7 @@ export async function renderCameos() {
     rig.root.rotation.y = -0.45;
     out.hero = shoot(rig.root, 0.62, makeBg(W, H, ['#1f4a5c', '#060c14']));
   }
-  const enemies = ['skiff', 'gunboat', 'hovercraft', 'crab', 'submarine', 'barge', 'frigate', 'tidebreaker', 'maelstrom', 'leviathan', 'buggy', 'apc', 'tank', 'juggernaut', 'phantom', 'skimmer', 'strider', 'gunship', 'hornet', 'behemoth', 'mender', 'aegis', 'mortar', 'sapper', 'jammer', 'burrower', 'carrier', 'brood', 'broodling', 'colossus', 'dreadnought', 'matriarch', 'herald'];
+  const enemies = ['mote', 'glider', 'walker', 'refractor', 'splinter', 'wisp', 'dimmer', 'phaser', 'choirmender', 'obelisk', 'hymnal', 'zealot', 'choirmother', 'glassleviathan', 'swarmqueen', 'umbra'];
   for (const t of enemies) {
     if (!UNIT_BUILDERS[t]) continue; // model not built yet
     const rig = buildUnitModel(t);
@@ -148,16 +146,6 @@ export async function renderCameos() {
     if (rig.air) ground.visible = false;
     out['e_' + t] = shoot(rig.root, 0.85, bgEnemy);
     ground.visible = true;
-  }
-  // infantry: simple stand-in built from the instanced parts
-  for (const v of ['conscript', 'rocketeer']) {
-    const tmp = new THREE.Scene();
-    const ir = new InfantryRenderer(tmp, 3);
-    const fake = [-0.35, 0, 0.35].map((x, k) => ({ type: v, pos: new THREE.Vector3(x, 0, k === 1 ? 0.25 : 0), yaw: -0.6, walk: k * 1.3, scale: 1.2 }));
-    ir.update(fake);
-    const g = new THREE.Group();
-    for (const c of [...tmp.children]) g.add(c);
-    out['e_' + v] = shoot(g, 1.05, bgEnemy);
   }
   pm.dispose();
   r.dispose();

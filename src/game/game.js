@@ -8,7 +8,7 @@ import { Props } from '../world/props.js';
 import { buildHQ } from '../models/structures.js';
 import { buildTowerModel } from '../models/towers.js';
 import { STRUCTURE_BUILDERS } from '../models/structures.js';
-import { createHologramMaterial, globalUniforms } from '../core/materials.js';
+import { createHologramMaterial, createModelMaterial, globalUniforms } from '../core/materials.js';
 import { RTSCamera } from '../core/camera.js';
 import { Effects } from '../fx/effects.js';
 import { Weather, RouteMarkers, Headlights } from '../fx/ambient.js';
@@ -50,7 +50,7 @@ export class Game {
     this.rules = mapDef.rules || {};
     // which army you command; buildings the ground cannot take (torpedoes with no sea lanes, tidal
     // generators with no water, extractors with no crystal) are left out unless a map rule bans them by name
-    const A = ARSENALS[mapDef.arsenal || 'perimeter'];
+    const A = ARSENALS[mapDef.arsenal || 'lantern'];
     const sea = !!mapDef.lanes?.length, ore = !!mapDef.crystals?.length;
     const wet = sea || ((!!mapDef.water?.length || !!mapDef.islands?.length) && !THEMES[mapDef.theme]?.frozen); // no turbines in ice
     const fits = (t) => this.isLocked(t) || !((BUILDINGS[t].navalOnly && !sea) || (BUILDINGS[t].nearWater && !wet) || (BUILDINGS[t].nearCrystal && !ore));
@@ -138,7 +138,17 @@ export class Game {
       this.convoy = new Convoy(this);
       this.hq = this.convoy.buildModel();
     } else {
-      this.hq = buildHQ();
+      if (STRUCTURE_BUILDERS.lanternspire) {
+        // the Lantern Spire: the Corps' lighthouse-headquarters
+        const mat = createModelMaterial();
+        this.hq = { ...STRUCTURE_BUILDERS.lanternspire(1, mat), material: mat, radar: null };
+        this.hq.root.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+        });
+      } else this.hq = buildHQ();
       this.hq.root.position.copy(L.hqCenter);
       this.hq.root.position.y = L.terrainHeight(L.hqCenter.x, L.hqCenter.z);
       // face the HQ gate toward the incoming road
@@ -1113,6 +1123,8 @@ export class Game {
     this.props.update(dtReal, globalUniforms.uTime.value);
     if (scale > 0) this.props.updateTrees(dtReal * scale, this.fx);
     if (this.hq.radar) this.hq.radar.rotation.y += dtReal * 0.8 * (scale > 0 ? 1 : 0);
+    if (this.hq.spin) this.hq.spin.rotation.y += dtReal * 0.5 * (scale > 0 ? 1 : 0);
+    if (this.hq.orbMat) this.hq.orbMat.emissiveIntensity = 2.1 + Math.sin(this.time * 1.6) * 0.5;
     const hqf = this.integrity / this.maxIntegrity;
     if (scale > 0 && hqf < 0.6) {
       const hp = this.level.hqCenter;
