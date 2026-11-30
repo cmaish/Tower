@@ -32,7 +32,7 @@ export class Menus {
   /** Loading screen; with a map id its tip matches that operation's arsenal. */
   loading(mapId) {
     const el = h(`<div class="screen loading">
-      <div class="logo small"><div class="logo-main">IRON PERIMETER</div><div class="logo-sub">VIRIDIUM FRONT</div></div>
+      <div class="logo small"><div class="logo-main">IRON PERIMETER</div><div class="logo-sub">AFTERLIGHT</div></div>
       <div class="load-bar"><div class="load-fill"></div></div>
       <div class="load-text">Initialising</div>
       <div class="load-tip"></div>
@@ -89,14 +89,14 @@ export class Menus {
     this.clear();
     const el = h(`<div class="screen title">
       <div class="title-left">
-        <div class="logo"><div class="logo-main">IRON<br>PERIMETER</div><div class="logo-sub">VIRIDIUM FRONT</div></div>
+        <div class="logo"><div class="logo-main">IRON<br>PERIMETER</div><div class="logo-sub">AFTERLIGHT</div></div>
         <div class="menu">
-          <button class="mbtn primary" data-a="campaign"><span>CAMPAIGN</span><small>Defend the Viridium front</small></button>
+          <button class="mbtn primary" data-a="campaign"><span>CAMPAIGN</span><small>Hold the light. Twenty operations</small></button>
           <button class="mbtn" data-a="help"><span>FIELD MANUAL</span><small>How to play</small></button>
           <button class="mbtn" data-a="settings"><span>SETTINGS</span><small>Graphics, audio, controls</small></button>
           ${this.app.installPrompt ? '<button class="mbtn" data-a="install"><span>INSTALL</span><small>Play offline as an app</small></button>' : ''}
         </div>
-        <div class="title-foot">PERIMETER COMMAND · TACTICAL DEFENCE NETWORK · BUILD ${this.app.version}</div>
+        <div class="title-foot">LANTERN CORPS · FIELD COMMAND NETWORK · BUILD ${this.app.version}</div>
       </div>
     </div>`);
     this.root.appendChild(el);
