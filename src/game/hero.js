@@ -73,12 +73,12 @@ export class Hero {
     });
     g.scene.add(rig.root);
     // its lamp lights the ground around it (and, in the dark, is how you see near it)
-    this.light = new THREE.PointLight(0xbfeaff, 7, 10, 1.6);
+    this.light = new THREE.PointLight(0xffe2b0, 4, 10, 1.6); // the Warden's lamp is Lumen gold
     (rig.lamp || rig.root).add(this.light);
     if (!rig.lamp) this.light.position.set(0, 2.4, 0.4);
     this.height = rig.height || 2.6;
     // selection ring at its feet and a marker where it is walking to
-    const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 2.4, 3.2), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+    const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.5, 2.0), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
     this.ring = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.22, 48), ringMat);
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.visible = false;
@@ -217,7 +217,7 @@ export class Hero {
     this.pos.copy(this.spawnPoint());
     this.rig.root.position.copy(this.pos);
     this.rig.root.visible = true;
-    this.light.intensity = 7;
+    this.light.intensity = 4;
     this.game.fx.energyBurst(_v.copy(this.pos).setY(this.pos.y + 1.2), [0.8, 2.4, 3.2], 2);
     this.game.notify('The Warden is back in the field.', 'good');
     this.game.emit('hero');

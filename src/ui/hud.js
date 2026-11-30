@@ -650,6 +650,8 @@ export class HUD {
       const c = Math.max(0, Math.ceil(g.countdown));
       val = `${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`;
     }
+    const cvy = g.convoy;
+    if (cvy) label = cvy.moving ? 'CRAWLER MOVING' : cvy.pending ? 'CLEAR THE STOP' : `STOP ${cvy.stop + 1}/${cvy.stopAt.length} · ${label}`;
     $('.wave-label').textContent = label;
     $('.wave-count').textContent = val;
     $('.btn-call').disabled = !next || spawning;
@@ -702,11 +704,13 @@ export class HUD {
     setP('reinf', pw.reinf, true);
     setP('orbital', pw.orbital, pw.hasUplink);
     // boss bar
-    const boss = g.enemies.find((e) => e.boss && e.alive);
+    // (in Countersong the bar tracks the Synod Core, or the Crown, unless a boss is walking)
+    const boss = g.enemies.find((e) => e.boss && e.alive) || (g.offense?.core.alive ? g.offense.core : null);
     const bb = $('.bossbar');
     bb.classList.toggle('hidden', !boss);
     if (boss) {
-      $('.bb-name').textContent = boss.def.name.toUpperCase();
+      const nm = boss.def.name.toUpperCase();
+      if (this.lastBossName !== nm) $('.bb-name').textContent = this.lastBossName = nm;
       $('.bb-fill').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
     }
     this.updateSelection();
@@ -729,16 +733,16 @@ export class HUD {
       for (let j = 0; j < L.H; j++)
         for (let i = 0; i < L.W; i++) {
           const t = L.type[L.idx(i, j)], e = L.elev[L.idx(i, j)];
-          let col = e === 1 ? '#3f5a34' : '#2c4027';
-          if (L.theme.snow) col = e === 1 ? '#8c99a3' : '#6f7c86';
-          else if (L.theme.tree === 'dead') col = e === 1 ? '#5c5038' : '#463d2c';
-          if (t === T.ROAD) col = '#6b6556';
-          if (t === T.WATER) col = L.theme.frozen ? '#9fb8c8' : '#1f4652';
-          if (t === T.BRIDGE) col = '#7a7468';
-          if (t === T.CRYSTAL) col = '#2fbf55';
-          if (t === T.TREE) col = L.theme.snow ? '#3c4f44' : '#1d3018';
-          if (t === T.MOUNTAIN) col = '#57524a';
-          if (t === T.HQ) col = '#c8b070';
+          let col = e === 1 ? '#25415c' : '#182c42';
+          if (L.theme.snow) col = e === 1 ? '#6f8aa6' : '#56708c';
+          else if (L.theme.tree === 'dead') col = e === 1 ? '#3c4458' : '#2d3446';
+          if (t === T.ROAD) col = '#5a6c86';
+          if (t === T.WATER) col = L.theme.frozen ? '#9fb8c8' : '#0b3858';
+          if (t === T.BRIDGE) col = '#71839c';
+          if (t === T.CRYSTAL) col = '#e0a83e';
+          if (t === T.TREE) col = L.theme.snow ? '#3a5068' : '#0e1c2c';
+          if (t === T.MOUNTAIN) col = '#3d4a60';
+          if (t === T.HQ) col = '#f1ede4';
           x.fillStyle = col;
           x.fillRect(Math.floor(i * tw), Math.floor(j * th), Math.ceil(tw), Math.ceil(th));
         }
@@ -753,20 +757,20 @@ export class HUD {
     for (const bd of g.buildings) {
       const [x, y] = toR(bd.pos.x, bd.pos.z);
       const s = bd.size * this.radarScale[0] * 0.8;
-      ctx.fillStyle = bd.hp / bd.maxHp < 0.35 ? '#ffb030' : '#7dffb0';
+      ctx.fillStyle = bd.hp / bd.maxHp < 0.35 ? '#ffc24a' : '#7ff0ff';
       ctx.fillRect(x - s / 2, y - s / 2, s, s);
     }
     for (const f of g.friendlies) {
       if (!f.alive) continue;
       const [x, y] = toR(f.pos.x, f.pos.z);
-      ctx.fillStyle = '#59d8ff';
+      ctx.fillStyle = '#ffffff';
       ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
     const blink = Math.sin(performance.now() / 120) > 0;
     for (const e of g.enemies) {
       if (!e.alive || (e.cloaked && e.revealT <= 0) || e.lit === false) continue;
       const [x, y] = toR(e.pos.x, e.pos.z);
-      ctx.fillStyle = e.boss ? (blink ? '#ffffff' : '#ff2a1a') : e.air ? '#ff9a6a' : '#ff3a2a';
+      ctx.fillStyle = e.boss ? (blink ? '#ffd6f6' : '#d85cff') : e.air ? '#ffa8f2' : '#ec5cff';
       const s = e.boss ? 5 : e.infantry ? 2 : 3;
       ctx.fillRect(x - s / 2, y - s / 2, s, s);
     }
@@ -776,7 +780,7 @@ export class HUD {
       const p = g.groundPoint((x * 0.5 + 0.5) * innerWidth, (-y * 0.5 + 0.5) * innerHeight) || new THREE.Vector3(g.cam.target.x, 0, g.cam.target.z);
       return toR(p.x, p.z);
     });
-    ctx.strokeStyle = 'rgba(220,255,230,0.85)';
+    ctx.strokeStyle = 'rgba(205,246,255,0.9)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     corners.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
@@ -809,7 +813,7 @@ export class HUD {
       tmp.copy(e.pos).setY(e.pos.y + (e.infantry ? 1.05 : (e.rig?.height || 1) + 0.45));
       if (!this.project(tmp, P)) continue;
       const w = e.boss ? 90 : e.infantry ? 16 : 30;
-      this.pips(ctx, P[0] - w / 2, P[1], w, e.boss ? 6 : 4, e.hp / e.maxHp, e.boss ? 24 : e.infantry ? 4 : 8);
+      this.pips(ctx, P[0] - w / 2, P[1], w, e.boss ? 6 : 4, e.hp / e.maxHp, e.boss ? 24 : e.infantry ? 4 : 8, true);
       if (e.elite) this.chevrons(ctx, P[0] - w / 2 - 7, P[1] + 2, 2);
       if (e.protector && e.protector.shieldUp) {
         ctx.fillStyle = 'rgba(255,120,80,0.9)';
@@ -818,11 +822,11 @@ export class HUD {
       if (hovered) {
         ctx.font = '600 12px Rajdhani, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillStyle = 'rgba(8,4,20,0.72)';
         const label = (e.elite ? 'ELITE ' : '') + e.def.name.toUpperCase();
         const tw = ctx.measureText(label).width + 10;
         ctx.fillRect(P[0] - tw / 2, P[1] - 22, tw, 16);
-        ctx.fillStyle = '#ff8a7a';
+        ctx.fillStyle = '#f2a8ff';
         ctx.fillText(label, P[0], P[1] - 10);
         ctx.fillStyle = '#bbb';
         ctx.font = '500 11px "Share Tech Mono", monospace';
@@ -865,15 +869,19 @@ export class HUD {
       ctx.font = f.kind === 'rank' ? '700 14px Rajdhani, sans-serif' : '700 13px "Share Tech Mono", monospace';
       ctx.fillStyle = 'rgba(0,0,0,0.7)';
       ctx.fillText(f.text, P[0] + 1, P[1] + 1);
-      ctx.fillStyle = f.kind === 'income' ? '#6dff8a' : f.kind === 'rank' ? '#ffd24a' : '#ffe08a';
+      ctx.fillStyle = f.kind === 'income' ? '#ffe2a0' : f.kind === 'rank' ? '#fff0c4' : '#ffc24a';
+      ctx.shadowColor = 'rgba(255,176,40,0.85)';
+      ctx.shadowBlur = 8;
       ctx.fillText(f.text, P[0], P[1]);
+      ctx.shadowBlur = 0;
     }
     ctx.globalAlpha = 1;
     if (this.floats.length > 60) this.floats.splice(0, this.floats.length - 60);
   }
 
-  pips(ctx, x, y, w, h, f, n) {
-    const col = f > 0.5 ? '#4dff6a' : f > 0.25 ? '#ffd23a' : '#ff3a2a';
+  pips(ctx, x, y, w, h, f, n, enemy = false) {
+    // ours in Lantern cyan, theirs in Shard magenta; both turn gold, then threat pink, as they break
+    const col = f > 0.5 ? (enemy ? '#e070ff' : '#5fe8ff') : f > 0.25 ? '#ffc24a' : '#ff4f8b';
     ctx.fillStyle = 'rgba(0,0,0,0.75)';
     ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
     const gap = 1, pw = (w - gap * (n - 1)) / n;
@@ -903,7 +911,7 @@ export class HUD {
     ctx.beginPath();
     ctx.arc(0, 0, 9, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = kind === 'bolt' ? '#ff4a3a' : '#7fd6ff';
+    ctx.fillStyle = kind === 'bolt' ? '#ff4f8b' : '#7fe8ff';
     ctx.beginPath();
     if (kind === 'bolt') {
       ctx.moveTo(1, -7);

@@ -18,7 +18,7 @@ function makeBg(w, h, tint) {
   g.fillStyle = grd;
   g.fillRect(0, 0, w, h);
   g.globalAlpha = 0.08;
-  g.strokeStyle = '#9fffc0';
+  g.strokeStyle = '#9fe9ff';
   for (let x = 0; x < w; x += 16) {
     g.beginPath();
     g.moveTo(x, 0);
@@ -63,13 +63,13 @@ export async function renderCameos() {
   const rim = new THREE.DirectionalLight(0x7fb8ff, 2.2);
   rim.position.set(-5, 3, -5);
   scene.add(rim);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(4, 32), new THREE.MeshStandardMaterial({ color: 0x3a3d33, roughness: 0.95 }));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(4, 32), new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.6, metalness: 0.2 }));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
   const cam = new THREE.PerspectiveCamera(26, W / H, 0.1, 100);
-  const bgPlayer = makeBg(W, H, ['#33402e', '#0b100c']);
-  const bgEnemy = makeBg(W, H, ['#47231f', '#100808']);
+  const bgPlayer = makeBg(W, H, ['#22405a', '#060b14']);
+  const bgEnemy = makeBg(W, H, ['#3a1a4a', '#0c0614']);
   const bgPower = makeBg(W, H, ['#2c3d4a', '#080c10']);
 
   const out = {};

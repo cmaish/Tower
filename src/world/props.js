@@ -514,22 +514,28 @@ export class Props {
   }
 
   buildBarricades(rng) {
-    // Czech hedgehogs and concrete barriers along the outskirts & near HQ
+    // Afterlight: inert shard debris on the outskirts, porcelain Lantern barriers and lit bollards near the base
     const L = this.level;
     const hedge = geoFrom((m) => {
-      for (let k = 0; k < 3; k++) {
-        const r = [0, 0, 0];
-        r[k] = Math.PI / 4;
-        m.box(0.12, 1.1, 0.12, { p: [0, 0.38, 0], r3: k === 0 ? [0.95, 0, 0.0] : k === 1 ? [0, 0, 0.95] : [0.95, 1.57, 0], c: PAL.darkSteel, m: 0.85, ro: 0.55, bevel: 0.02 });
+      // a dead cluster of fallen shard glass, dark violet with a faint inner light
+      const spikes = [[0, 0.62, 0, 0.13, 0.05, 0.1], [0.16, 0.42, 0.08, 0.09, 0.6, -0.4], [-0.14, 0.38, -0.06, 0.08, -0.5, 0.5], [0.04, 0.3, -0.18, 0.07, 0.3, 0.7]];
+      for (const [x, h, z, r, rx, rz] of spikes) {
+        m.cyl(r * 0.2, r, h * 2, { p: [x, h * 0.85, z], r3: [rx * 0.5, 0, rz * 0.5], c: 0x3a2350, m: 0.3, ro: 0.12, e: 0.25, glass: 1, seg: 5 });
       }
+      m.cyl(0.32, 0.38, 0.12, { p: [0, 0.03, 0], c: 0x17121f, m: 0.6, ro: 0.2, seg: 7 });
     });
     const barrier = geoFrom((m) => {
-      m.extrudeX([[-0.35, 0], [0.35, 0], [0.12, 0.7], [-0.12, 0.7]], 1.4, { c: PAL.concrete, m: 0, ro: 0.9, bevel: 0.03 });
-      m.hazardStrip(1.3, 0.1, 0.02, { p: [0, 0.45, 0.21], axis: 'x' });
+      m.extrudeX([[-0.35, 0], [0.35, 0], [0.12, 0.7], [-0.12, 0.7]], 1.4, { c: 0xe9e6df, m: 0.1, ro: 0.25, bevel: 0.03 });
+      m.box(1.3, 0.05, 0.02, { p: [0, 0.45, 0.21], c: 0x5fe8ff, m: 0, ro: 0.3, e: 2.2 });
+      m.box(1.42, 0.05, 0.62, { p: [0, 0.025, 0], c: 0xc9a24a, m: 0.95, ro: 0.28 });
     });
     const sandbag = geoFrom((m) => {
-      for (let i = 0; i < 5; i++) m.box(0.45, 0.2, 0.28, { p: [-0.9 + i * 0.45, 0.1, 0], c: 0x8b7a58, m: 0, ro: 1, bevel: 0.09 });
-      for (let i = 0; i < 4; i++) m.box(0.45, 0.2, 0.28, { p: [-0.68 + i * 0.45, 0.29, 0], c: 0x7d6d4e, m: 0, ro: 1, bevel: 0.09 });
+      // three Lantern bollards: porcelain posts, gold bands, lit caps
+      for (const x of [-0.8, 0, 0.8]) {
+        m.cyl(0.1, 0.12, 0.62, { p: [x, 0.31, 0], c: 0xe9e6df, m: 0.1, ro: 0.22, seg: 10 });
+        m.cyl(0.125, 0.125, 0.05, { p: [x, 0.44, 0], c: 0xc9a24a, m: 0.95, ro: 0.28, seg: 10 });
+        m.cyl(0.075, 0.09, 0.07, { p: [x, 0.66, 0], c: 0x5fe8ff, m: 0, ro: 0.3, e: 2.4, seg: 10 });
+      }
     });
     const sc = new Scatter([hedge, barrier, sandbag], this.structMat);
     // near HQ entrance
