@@ -3,5 +3,4 @@
 import './lantern.js';
 import './shardborn.js';
 import './bosses.js';
-import './warden.js';
 import './synod.js';

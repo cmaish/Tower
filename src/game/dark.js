@@ -1,17 +1,21 @@
 // The Long Night (Act IV). The Afterlight is eclipsed and the world is dark: only light makes
 // things real. A world-space light mask is painted every frame from every source (the spire,
-// Beacons, tower lamps, grid pylons, Lumen wells, the Warden's lamp, Flares, bright bursts) and
-// the shaders dim whatever lies outside it, leaving self-lit things (shard cores, lamps) glowing.
-// A Shardborn outside the light can be seen glowing but cannot be targeted. The Umbra's eclipse
-// swallows the light under it.
+// Beacons, tower lamps, grid pylons, Lumen wells, Sunfall, bright bursts) and the shaders dim
+// whatever lies outside it, leaving self-lit things (shard cores, lamps) glowing. A Shardborn
+// outside the light can be seen glowing but cannot be targeted. The Umbra's eclipse swallows the
+// light under it: only Sunfall, or a Beacon flaring at it as it passes, lays it bare.
 import * as THREE from 'three';
 import { globalUniforms } from '../core/materials.js';
 import { HQ_FIELD } from './grid.js';
 
 const SIZE = 256;
-// light colours (canvas rgb): the spire, Lantern cyan, plain lamps, Lumen gold, the Warden, Flares
+// light colours (canvas rgb): the spire, Lantern cyan, plain lamps, Lumen gold, Lantern Drop walkers, bursts
 const SPIRE = '190,225,255', CYAN = '120,235,255', LAMP = '200,215,235', GOLD = '255,200,110', WHITE = '235,245,255', WARM = '255,235,200';
 export const VIOLET = '210,160,255';
+// a Beacon's flare at the Umbra: how long it stays exposed, and how long the Beacon takes to recharge
+export const BEACON_FLARE = { reveal: 4, recharge: 12, rechargeFlashpoint: 7 };
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const FLARE_COL = new THREE.Color(2.4, 4.2, 5);
 
 export class Darkness {
   constructor(game) {
@@ -71,8 +75,6 @@ export class Darkness {
       else r = 2.5;
       out.push([b.pos.x, b.pos.z, r, 1, col]);
     }
-    const h = g.hero;
-    if (h?.alive) out.push([h.pos.x, h.pos.z, 7, 1, WHITE]);
     for (const f of g.friendlies || []) if (f.alive) out.push([f.pos.x, f.pos.z, 5, 0.9, WHITE]);
     for (const f of this.flashes) {
       const k = 1 - f.t / f.life;
@@ -99,17 +101,60 @@ export class Darkness {
     return e.lit !== false;
   }
 
+  /** A Beacon's light is the one lamp the Umbra cannot simply swallow: when the Umbra passes
+   *  through it, the Beacon flares and lays it bare for a few seconds, then recharges. Beacons
+   *  take turns, so a line of them under its flight path keeps it exposed. */
+  beaconFlares(dt) {
+    const g = this.game;
+    for (const b of g.buildings) if (b.flareCd > 0) b.flareCd -= dt;
+    for (const e of g.enemies) {
+      if (!e.alive || !e.def.eclipse) continue;
+      if (e.revealT > 0) e.revealT -= dt;
+      if (e.revealT > 0.4) continue; // still exposed: the next Beacon waits its turn
+      let best = null, bd = Infinity;
+      for (const b of g.buildings) {
+        if (!b.def.light || b.state !== 'active' || b.powered === false || b.empT > 0 || b.flareCd > 0) continue;
+        const r = b.def.light * (b.stats?.range ? b.stats.range / b.def.tiers[0].range : 1);
+        const d = Math.hypot(b.pos.x - e.pos.x, b.pos.z - e.pos.z);
+        if (d < r && d < bd) {
+          bd = d;
+          best = b;
+        }
+      }
+      if (best) this.beaconFlare(best, e);
+    }
+  }
+
+  beaconFlare(b, e) {
+    const g = this.game, F = BEACON_FLARE;
+    e.revealT = F.reveal;
+    e.flash = Math.max(e.flash || 0, 1);
+    b.flareCd = b.tier >= 2 && b.spec === 'b' ? F.rechargeFlashpoint : F.recharge;
+    const from = _a.copy(b.pos).setY(b.pos.y + (b.topY || 3));
+    const to = _b.copy(e.aimPoint || e.pos);
+    g.fx.beam(from, to, FLARE_COL, 0.22, 0.5);
+    g.fx.energyBurst(from, [2.4, 4.2, 5], 1.6);
+    g.fx.energyBurst(to, [2.4, 4.2, 5], 3.4);
+    g.fx.lights.flash(from, 0x9ff4ff, 40, 16, 0.6);
+    g.audio.play('orbital_fire', { x: b.pos.x, z: b.pos.z, volume: 0.45 });
+    if (!this.saidFlare) {
+      this.saidFlare = true;
+      g.notify('A Beacon flared: the Umbra is exposed. Fire on it now!', 'good');
+    }
+  }
+
   update(dt) {
     const g = this.game;
     for (const f of this.flashes) f.t += dt;
     this.flashes = this.flashes.filter((f) => f.t < f.life);
     this.collect();
+    this.beaconFlares(dt);
     const ecl = this.eclipses();
     // who can be seen (and so targeted)
     for (const e of g.enemies) {
       if (!e.alive) continue;
       const was = e.lit;
-      e.lit = this.litAt(e.pos.x, e.pos.z, ecl);
+      e.lit = e.revealT > 0 || this.litAt(e.pos.x, e.pos.z, ecl);
       if (e.lit && was === false) e.flash = Math.max(e.flash, 0.35); // a glint as it steps into the light
     }
     // paint the mask (about 30 times a second is plenty: it is blurred light)
@@ -140,6 +185,21 @@ export class Darkness {
       grd.addColorStop(0, 'rgba(0,0,0,0.92)');
       grd.addColorStop(0.7, 'rgba(0,0,0,0.6)');
       grd.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = grd;
+      c.beginPath();
+      c.arc(px, pz, pr, 0, Math.PI * 2);
+      c.fill();
+    }
+    // a Beacon's flare burns through the eclipse around the exposed Umbra
+    c.globalCompositeOperation = 'lighter';
+    for (const e of g.enemies) {
+      if (!e.alive || !(e.revealT > 0)) continue;
+      const k = Math.min(1, e.revealT / 1.2);
+      const px = (e.pos.x - this.minX) * kx, pz = (e.pos.z - this.minZ) * kz, pr = 5 * kx;
+      const grd = c.createRadialGradient(px, pz, 0, px, pz, pr);
+      grd.addColorStop(0, `rgba(${CYAN},${0.9 * k})`);
+      grd.addColorStop(0.6, `rgba(${CYAN},${0.45 * k})`);
+      grd.addColorStop(1, `rgba(${CYAN},0)`);
       c.fillStyle = grd;
       c.beginPath();
       c.arc(px, pz, pr, 0, Math.PI * 2);

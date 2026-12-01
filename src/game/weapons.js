@@ -684,7 +684,6 @@ export class Weapons {
             if (d < 1.6) b.takeDamage(dmg * (d < 0.5 ? 1 : 0.6));
           }
           for (const f of g.friendlies) if (f.alive && Math.hypot(f.pos.x - to.x, f.pos.z - to.z) < 1.8) f.takeDamage(dmg);
-          if (g.hero?.alive && Math.hypot(g.hero.pos.x - to.x, g.hero.pos.z - to.z) < 1.8) g.hero.takeDamage(dmg);
           g.shakeAt(to, 0.25);
         }, { small: false, shard: true });
         break;

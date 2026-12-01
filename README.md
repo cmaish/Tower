@@ -1,7 +1,7 @@
 # IRON PERIMETER: AFTERLIGHT
 
 The sequel to *Iron Perimeter: Viridium Front*, set forty years after the Silence Engine.
-A 3D real-time tower defence with a hero unit, a spatial power grid and five ways to fight,
+A 3D real-time tower defence with a spatial power grid and five ways to fight,
 across a twenty-operation campaign. It runs in the browser and installs as a Progressive Web App.
 
 Everything is generated at runtime: every model, texture, particle sprite, sound effect and music
@@ -20,15 +20,13 @@ Lumen. The **Cantor Synod** and its First Cantor, Tamsin Vane, call it a homecom
 
 | Act | Mode | What changes |
 |---|---|---|
-| I · Starfall | Defence | Roads, towers, the **Warden** hero and the **power grid** |
+| I · Starfall | Defence | Roads, towers and the **power grid** |
 | II · The Long Haul | Convoy | The base rides the Ark-Crawler *Lodestar* from stop to stop |
 | III · Open Ground | Maze | No roads: your buildings shape the Shardborn's path |
-| IV · The Long Night | Darkness | Only what stands in light can be targeted |
+| IV · The Long Night | Darkness | Only what stands in light can be targeted; Beacons flare at the Umbra |
 | V · Countersong | Offense | Send squads up the lanes to break the Synod Core |
 
 ## Systems
-- **The Warden**: a walker frame you command directly. It levels up during an operation and has
-  two abilities, **Flare** (stun and burn, lights the dark) and **Bulwark** (a slowing shield dome).
 - **The grid**: towers work only inside a powered field — the Lantern's, a Lumen Reactor's, or a
   Relay Pylon's chained from one. Fields glow on the ground while you build; light conduits link them.
 - **Seven Lantern towers** with Mk II and a choice of two Mk III masteries: Spark Repeater, Lancer,

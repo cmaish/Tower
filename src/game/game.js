@@ -17,7 +17,6 @@ import { NightLights } from '../world/nightlights.js';
 import { InfantryRenderer } from './infantry.js';
 import { Enemy } from './enemy.js';
 import { Building } from './building.js';
-import { Hero } from './hero.js';
 import { PowerGrid } from './grid.js';
 import { Darkness } from './dark.js';
 import { Convoy, CrawlerGuns } from './convoy.js';
@@ -207,14 +206,11 @@ export class Game {
     this.selected = null;
     this.hover = { tile: null, point: null, enemy: null, building: null };
     this.placePresets();
-    // the Warden: the player's own walker frame (every AFTERLIGHT operation unless a map opts out)
-    this.hero = this.def.hero === false ? null : new Hero(this);
     this.grid = this.def.grid === false ? null : new PowerGrid(this);
     this.dark = this.def.dark ? new Darkness(this) : null;
     this.squads = [];
     this.synod = [];
     this.offense = this.def.mode === 'offense' ? new Offense(this) : null;
-    this.heroSelected = false;
     // camera start: look at HQ, then sweep
     this.cam.jumpTo(L.hqCenter.x * 0.5, L.hqCenter.z * 0.5, 62);
     progress(0.85, 'Compiling shaders');
@@ -787,7 +783,6 @@ export class Game {
   onEnemyKilled(e, src) {
     if (e.selfDestruct) return;
     this.stats.kills++;
-    this.hero?.onKill(e, src);
     if (!e.infantry) this.audio.play('kill_confirm', { x: e.pos.x, z: e.pos.z, volume: 0.35 });
     if (e.boss) this.say('boss_down');
     if (src && src.addKill) src.addKill();
@@ -824,14 +819,6 @@ export class Game {
 
   findStructureTarget(pos, range) {
     let best = null, bd = range;
-    const h = this.hero;
-    if (h?.alive) {
-      const d = Math.hypot(h.pos.x - pos.x, h.pos.z - pos.z) - 0.6;
-      if (d < bd) {
-        bd = d;
-        best = h;
-      }
-    }
     for (const f of [...this.friendlies, ...this.squads]) {
       if (!f.alive || f.drop > 0) continue;
       const d = Math.hypot(f.pos.x - pos.x, f.pos.z - pos.z) - 0.6;
@@ -863,8 +850,6 @@ export class Game {
       if (d < r) b.takeDamage(dmg * (1 - (Math.max(0, d) / r) * 0.5));
     }
     for (const f of this.friendlies) if (f.alive && Math.hypot(f.pos.x - pos.x, f.pos.z - pos.z) < r) f.takeDamage(dmg * 0.6);
-    const h = this.hero;
-    if (h?.alive && Math.hypot(h.pos.x - pos.x, h.pos.z - pos.z) < r) h.takeDamage(dmg * 0.6);
   }
 
   /** Knock defences within r offline for t seconds. */
@@ -1036,17 +1021,7 @@ export class Game {
       if (ok) this.cancelModes();
       return;
     }
-    // the Warden: click it to select it; with it selected, a click on open ground sends it there
-    const h = this.hero;
-    if (h?.alive && Math.hypot(p.x - h.pos.x, p.z - h.pos.z) < 1.4 && !this.mode) {
-      this.selectHero(!this.heroSelected);
-      return;
-    }
     const b = this.hover.building;
-    if (this.heroSelected && !b && !this.mode) {
-      if (h.order(p)) this.audio.play('ui_click');
-      return;
-    }
     if (this.mode === 'sell') {
       if (b) this.sellBuilding(b);
       else this.audio.play('ui_error');
@@ -1065,23 +1040,7 @@ export class Game {
     }
   }
 
-  /** Select (or deselect) the Warden; selecting it clears any building selection. */
-  selectHero(on, center = false) {
-    if (!this.hero) return;
-    this.heroSelected = on;
-    if (on) {
-      this.select(null);
-      this.audio.play('select');
-      if (center && this.hero.alive) this.cam.goal.set(this.hero.pos.x, 0, this.hero.pos.z);
-    } else if (!this.selected && !this.placing) this.terrain.clearRange();
-    this.emit('hero');
-  }
-
   rightClick() {
-    if (this.heroSelected && !this.placing && !this.mode && this.hover.point) {
-      if (this.hero.order(this.hover.point)) this.audio.play('ui_click');
-      return;
-    }
     if (this.placing || this.mode) {
       this.cancelModes();
       this.audio.play('ui_click');
@@ -1090,10 +1049,6 @@ export class Game {
 
   select(b) {
     this.selected = b;
-    if (b && this.heroSelected) {
-      this.heroSelected = false;
-      this.emit("hero");
-    }
     if (b && b.range) this.terrain.setRange(b.pos.x, b.pos.z, b.range, 0x5fe8ff, 1);
     else this.terrain.clearRange();
     if (b && b.def.minRange) this.terrain.setRange2(b.pos.x, b.pos.z, b.def.minRange, 0xff6030, 0.6);
@@ -1247,7 +1202,6 @@ export class Game {
       f.update(dt);
       if (!f.alive) this.friendlies.splice(i--, 1);
     }
-    this.hero?.update(dt);
     this.convoy?.update(dt);
     this.crawlerGuns?.update(dt);
     this.offense?.update(dt);
@@ -1266,7 +1220,6 @@ export class Game {
     this.ambLoop?.stop(0.5);
     this.offense?.dispose();
     this.dark?.dispose();
-    this.hero?.dispose();
     this.grid?.dispose();
     for (const e of this.enemies) e.stopSounds?.();
     for (const b of this.buildings) b.sound?.stop(0.2);

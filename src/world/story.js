@@ -14,7 +14,7 @@ export const STORY = {
       "Warden, the sky is falling. That is not a figure of speech.\n\nForty minutes ago pieces of the Afterlight, the aurora that has hung over us every night since the Silence, came down over the eastern Lamplands, and what landed got up and walked. The farmers are calling them shards. They are glass and light, they move like animals, and they are heading for the Lumen Wells outside Halcyon.\n\nYou have a Warden frame, the Lantern Spire, Spark Repeaters for the swarms and Lancers for anything heavier. Remember the rule: a tower only works inside a powered field. The Spire powers what is close; Relay Pylons carry the field further out, as long as each one stands in a field that is already lit.\n\nHold the road for 12 waves.",
     debrief:
       "The road held, and the wells are still burning.\n\nThe Institute has a man who wants to look at what you broke. Dr. Ren Sato is eighty-three years old and built the Silence Engine, and he has driven out to the orchards in the middle of the night. He says he has heard this before.",
-    rules: { notes: [['info', 'The Warden: click to command · G Flare · B Bulwark'], ['info', 'Towers work only inside a powered field'], ['plus', 'Relay Pylons extend the field']] },
+    rules: { notes: [['info', 'The Shardborn follow the roads to the Lantern'], ['info', 'Towers work only inside a powered field'], ['plus', 'Relay Pylons extend the field']] },
   },
   orchard: {
     speaker: SATO,
@@ -116,7 +116,7 @@ export const STORY = {
       "It has been dark for three days, Warden, and the sun has not risen. The Choir has pulled the Afterlight in around the world like a coat, and the shards followed the Lodestar all the way home.\n\nIn the dark the shards are hard to see, and what you cannot see, you cannot hit. Our towers can only target a shard standing in light. The Spire, every tower's own lamp, your frame's lamp, the Lumen Wells: they all make light. Beacons make a great deal of it, and the shards in it slow down and lose their tricks.\n\nFlare lights up everything around you. So does Sunfall. Use them.\n\nThis is the landward road into Saltreach, and the Core is behind those walls again. Hold for 15 waves.",
     debrief:
       "Still dark. Still holding.\n\nSato has been writing all night, if you can call it night. Forty years ago he used the word counter-song for the Silence Engine: the Choir's own song played back inverted until it choked. This one is different. He calls it the Countersong: a pattern played through the Lantern Core, loud enough for the whole Choir to hear, that gives it something other than hunger.\n\nHe needs time, and we need Black Harbour, where the Institute ships are.",
-    rules: { notes: [['info', 'Darkness: only what is lit can be targeted'], ['plus', 'Beacons and Lumen Wells light the dark'], ['info', 'Flare and Sunfall light up the dark']] },
+    rules: { notes: [['info', 'Darkness: only what is lit can be targeted'], ['plus', 'Beacons and Lumen Wells light the dark'], ['info', 'Sunfall lights up the dark']] },
   },
   blackharbour: {
     speaker: QUIST,
@@ -140,7 +140,7 @@ export const STORY = {
       "Warden. You know who I am, so I will not waste your night.\n\nI believed the Choir was coming home to forgive us. I built the Synod on that, and when the Starfall came I led it to your wells myself. Then the sky went out, and I heard what it was really singing. It is coming home, but it is starving, and what it is growing in the dark is not a homecoming. It is a mouth. We call it the Umbra.\n\nMy Vigil stands where the Choir listens closest. Hold it. The Choir will send one of its Leviathans first, and then the Umbra. Its shadow puts out every light beneath it, even your towers' lamps; only your frame's Flare or a Sunfall will show it to your guns. When it falls I will give your Doctor the one thing he does not have: where to sing.\n\nFour roads, 20 waves.",
     debrief:
       "The Umbra is broken, and there is a grey edge on the sky over my Vigil, the first in a week. Here is my half of the bargain.\n\nThe Choir is building itself a body in the Glass Wilds, a crown of crystal where the Afterlight has been drawn down to the ground. That is where it listens. That is where your Doctor has to sing.\n\nMy hardliners have dug in on every road to it. They stopped answering to me the night I answered you. Your Marshal says you are not defending any more. Good. Neither am I.",
-    rules: { notes: [['minus', 'A Glass Leviathan comes first'], ['minus', 'Boss: the Umbra eclipses light'], ['info', 'Flare or Sunfall reveals the Umbra'], ['minus', 'Four roads, all at once']] },
+    rules: { notes: [['minus', 'A Glass Leviathan comes first'], ['minus', 'Boss: the Umbra eclipses light'], ['plus', 'Beacons flare at the Umbra and expose it'], ['minus', 'Four roads, all at once']] },
   },
 
   // ============================================================== ACT V · COUNTERSONG

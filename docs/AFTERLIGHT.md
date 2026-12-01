@@ -25,8 +25,8 @@ world. Then the Afterlight starts to fall, and wherever it lands it becomes some
    Choir a song other than hunger. *We did not silence it this time. We answered it.*
 
 ## Characters (speakers)
-- **The Warden** (player): Lantern Corps field commander who fights in a Warden frame (the hero
-  unit). Addressed as "Warden".
+- **The Warden** (player): the Lantern Corps field commander. Addressed as "Warden". (There is no
+  hero unit: an early build had a Warden walker frame, removed so that the game is pure tower defence.)
 - **Marshal Ines Quist** — commands the Lantern Corps; granddaughter of Amara Quist of the Delta.
   Dry, warm, unflappable. Most briefings.
 - **Dr. Ren Sato** — in his eighties; built the Silence Engine and has carried it since.
@@ -40,10 +40,10 @@ Speaker labels: `MARSHAL INES QUIST · LANTERN CORPS`, `DR. REN SATO · LUMEN IN
 ## The five acts and their modes (20 operations)
 | Act | Title | Mode | What changes |
 |---|---|---|---|
-| I | STARFALL | **Defense** | Roads, towers, plus the Warden hero and a spatial power grid (towers need to be inside a Reactor or Relay radius). |
+| I | STARFALL | **Defense** | Roads, towers and a spatial power grid (towers need to be inside a Reactor or Relay radius). |
 | II | THE LONG HAUL | **Convoy** | The base is the Ark-Crawler, which moves along a road one leg per wave. Enemies hunt the Crawler across open ground. Towers left behind can be packed up for a full refund. |
 | III | OPEN GROUND | **Maze** | No roads. Enemies path across open ground to the target; towers block tiles and shape the route. You can never seal the path completely. |
-| IV | THE LONG NIGHT | **Darkness** | The Afterlight is eclipsed. Enemies are invisible and untargetable outside light. Beacons, tower lamps, the Warden's lamp and flares make light. |
+| IV | THE LONG NIGHT | **Darkness** | The Afterlight is eclipsed. Enemies are invisible and untargetable outside light. Beacons, tower lamps and Sunfall make light; Beacons flare at the Umbra to expose it. |
 | V | COUNTERSONG | **Offense** | Roles reversed: you send squads along the lanes into Cantor and Shardborn defences and destroy their core. |
 
 Operations (name · setting · notes):
@@ -102,11 +102,6 @@ Each has Mk I, Mk II and two Mk III masteries (A/B), built like the original tow
 Support: `lumenreactor` (power source, radius), `relay` (extends the grid), `lumenwell`
 (income; on Lumen deposits). Headquarters: `lanternspire` (ours), `synodcore` (the enemy's, Act V).
 
-### The Warden (hero)
-A tall white-and-gold walker frame with a light-lance and a shield arm. Moves where you order,
-auto-fires, levels up within an operation. Abilities: **Flare** (light burst: damage + stun,
-lights up the dark), **Bulwark** (a shield dome that slows enemies and protects towers).
-
 ### Shardborn (enemy)
 | Key | Name | Notes |
 |---|---|---|
@@ -146,16 +141,18 @@ Assault squads (Act V): `ranger` (fast scout), `bastion` (shielded tank), `break
   every walker; buildings block tiles and every walker re-plans when one goes up or down; a building
   that would seal every way through is refused. Ops 9–11 use the parked Crawler as the base.
 - **Darkness (Act IV)**: `dark: {}`. A world-space light mask is painted from the spire, Beacons, tower
-  lamps, pylons, Lumen Wells, the Warden, Flares and Sunfall; unlit Shardborn glow but cannot be
-  targeted and vanish from the radar. The Umbra's eclipse swallows light (and jams towers).
+  lamps, pylons, Lumen Wells and Sunfall; unlit Shardborn glow but cannot be targeted and vanish
+  from the radar. The Umbra's eclipse swallows light (and jams towers). Sunfall exposes it, and so
+  does a powered Beacon: when the Umbra enters its light it flares, exposing it for 4 s, then
+  recharges for 12 s (7 s with the Flashpoint mastery). Beacons take turns, so a line of them under
+  its flight path keeps it exposed (`BEACON_FLARE` in `dark.js`).
 - **Offense (Act V)**: `mode: 'offense'`, `core`, `synod` defences, `income`, `regrow`. Squads are
   bought in the ASSAULT tab and deployed onto any lane point inside the power field; they push out
-  along the lane. Synod towers (needles, refracting beams, hymn fields, cannon) fight squads, the
-  Warden and our buildings; broken ones regrow unless squads hold the ground; the Core pulses. The
+  along the lane. Synod towers (needles, refracting beams, hymn fields, cannon) fight squads and
+  our buildings; broken ones regrow unless squads hold the ground; the Core pulses. The
   Shardborn still walk at the spire. Breaking the Core (or the Crown) wins.
 
 ## Systems in every mode
-- **Warden** hero (above).
 - **Spatial power grid**: a tower works only inside the radius of a powered Reactor or a Relay
   chained to one; links render as glowing conduits.
 - Research (6 projects: Porcelain Glaze, Ground Lenses, Wide Fields, Fast Capacitors, Hot Lumen,

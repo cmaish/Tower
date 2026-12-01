@@ -337,7 +337,7 @@ export class SynodDefence {
     else g.notify(`${this.def.name} destroyed.`, 'good');
   }
 
-  /** squads, the Warden and any of our buildings in reach */
+  /** squads and any of our buildings in reach */
   findTarget() {
     const g = this.game, R = this.def.range;
     let best = null, bd = R;
@@ -351,7 +351,6 @@ export class SynodDefence {
       }
     };
     for (const s of g.squads) consider(s, s.air);
-    consider(g.hero, false);
     for (const b of g.buildings) consider(b, false);
     return best;
   }
@@ -404,7 +403,7 @@ export class SynodDefence {
       t.takeDamage(dmg);
       // the beam refracts on into the next targets
       let from = aim, hits = 0;
-      for (const s of [...g.squads, g.hero].filter((s) => s?.alive && s !== t)) {
+      for (const s of g.squads.filter((s) => s.alive && s !== t)) {
         if (hits >= (d.split || 0)) break;
         if (Math.hypot(s.pos.x - t.pos.x, s.pos.z - t.pos.z) > 5) continue;
         const to = s.aimPoint.clone();
@@ -422,7 +421,7 @@ export class SynodDefence {
         g.fx.energyBurst(aim, [4.5, 1.3, 5.5], 1.1);
         g.fx.sparks(aim, 10, [4.5, 1.4, 5.5], 6);
         for (const s of g.squads) if (s.alive && Math.hypot(s.pos.x - aim.x, s.pos.z - aim.z) < d.splash) s.takeDamage(s === t ? dmg : dmg * 0.5);
-        if (t === g.hero || t.isDefense !== undefined) t.takeDamage?.(dmg);
+        if (t.isDefense !== undefined) t.takeDamage?.(dmg);
       }, { r: 6, g: 1.4, b: 7 });
     }
     for (const rc of list(r.recoil)) rc.position.z = damp(rc.position.z, 0, 8, dt);
@@ -436,10 +435,6 @@ export class SynodDefence {
       if (!s.alive || Math.hypot(s.pos.x - this.pos.x, s.pos.z - this.pos.z) > d.range) continue;
       s.slowT = 0.3;
       s.damage(d.dps * dt * (g.diff?.enemyDmg || 1));
-      any = true;
-    }
-    if (g.hero?.alive && Math.hypot(g.hero.pos.x - this.pos.x, g.hero.pos.z - this.pos.z) < d.range) {
-      g.hero.takeDamage(d.dps * dt);
       any = true;
     }
     this.ringT = (this.ringT || 0) - dt;
@@ -463,7 +458,6 @@ export class SynodDefence {
     g.shakeAt(this.pos, 0.3);
     const dmg = d.dmg * (g.diff?.enemyDmg || 1);
     for (const s of g.squads) if (s.alive && Math.hypot(s.pos.x - this.pos.x, s.pos.z - this.pos.z) < R) s.takeDamage(dmg);
-    if (g.hero?.alive && Math.hypot(g.hero.pos.x - this.pos.x, g.hero.pos.z - this.pos.z) < R) g.hero.takeDamage(dmg);
   }
 
   dispose() {

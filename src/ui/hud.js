@@ -4,7 +4,6 @@ import { BUILDINGS, DEFENSES, SUPPORT, ENEMIES, RANKS, ARMOR_LABEL, totalCost } 
 import { formatCredits, clamp, touchUI } from '../core/util.js';
 import { TECH } from '../game/tech.js';
 import { T, TILE } from '../world/level.js';
-import { HERO } from '../game/hero.js';
 import { SQUADS, SQUAD_LIST } from '../game/offense.js';
 
 export const ICON = {
@@ -122,18 +121,6 @@ export class HUD {
         </div>
       </div>
       <div class="msglog"></div>
-      ${game.hero ? `<div class="heropanel">
-        <button class="hp-portrait" title="Select the Warden (H)"><img src="${cameos.hero || ''}" alt=""><span class="hp-lv">1</span><div class="hp-dead"><b>REDEPLOY</b><span class="hp-rt"></span></div></button>
-        <div class="hp-body">
-          <div class="hp-name"><b>WARDEN</b><span class="hp-state">READY</span></div>
-          <div class="hp-bar hp-health"><div class="hp-fill"></div><span class="hp-num"></span></div>
-          <div class="hp-bar hp-xp"><div class="hp-fill"></div></div>
-          <div class="hp-abil">
-            <button class="hab" data-a="flare" title="Flare (G): a burst of light that damages and stuns everything near the Warden">${ICON.sun}<span>FLARE</span><kbd>G</kbd><i class="hab-cd"></i></button>
-            <button class="hab" data-a="bulwark" title="Bulwark (B): a shield dome that slows enemies inside it and halves damage to defences under it">${ICON.shield}<span>BULWARK</span><kbd>B</kbd><i class="hab-cd"></i></button>
-          </div>
-        </div>
-      </div>` : ''}
       <div class="selpanel panel hidden"></div>
       <div class="tooltip hidden"></div>
       <div class="pw-low hidden">${ICON.bolt} LOW POWER</div>
@@ -223,20 +210,6 @@ export class HUD {
       this.app.audio.play('ui_open');
     });
     game.on('mode', () => this.renderMode());
-    if (game.hero) {
-      el.classList.add('has-hero');
-      $('.hp-portrait').addEventListener('click', () => {
-        this.app.audio.play('ui_click');
-        game.selectHero(!game.heroSelected, true);
-      });
-      el.querySelectorAll('.hab').forEach((b) =>
-        b.addEventListener('click', () => {
-          const ok = b.dataset.a === 'flare' ? game.hero.castFlare() : game.hero.castBulwark();
-          this.app.audio.play(ok ? 'ui_click' : 'ui_error');
-        })
-      );
-      game.on('hero', () => this.renderHero(true));
-    }
     game.on('wave', () => this.renderPreview());
     this.renderPreview();
     this.resize();
@@ -575,38 +548,6 @@ export class HUD {
   }
 
   // ------------------------------------------------------------------ per-frame
-  /** the Warden's panel: health, experience, level, ability cooldown sweeps, redeploy timer */
-  renderHero(force) {
-    const h = this.game.hero, $ = this.$, el = $('.heropanel');
-    if (!el) return;
-    $('.hp-health .hp-fill').style.width = `${(h.hp / h.maxHp) * 100}%`;
-    $('.hp-xp .hp-fill').style.width = `${h.xpToNext * 100}%`;
-    const hpTxt = h.alive ? `${Math.ceil(h.hp)}` : '';
-    if (this.lastHeroHp !== hpTxt) $('.hp-num').textContent = this.lastHeroHp = hpTxt;
-    el.classList.toggle('dead', !h.alive);
-    el.classList.toggle('sel', this.game.heroSelected);
-    el.classList.toggle('hurt', h.alive && h.hp < h.maxHp * 0.35);
-    if (!h.alive) $('.hp-rt').textContent = `${Math.ceil(h.respawnT)}s`;
-    if (force || this.lastHeroLv !== h.level) {
-      $('.hp-lv').textContent = h.level;
-      $('.hp-xp').title = h.level >= 5 ? 'Maximum rank' : `Rank ${h.level}: ${Math.round(h.xpToNext * 100)}% to rank ${h.level + 1}`;
-      this.lastHeroLv = h.level;
-    }
-    const state = !h.alive ? 'DOWN' : h.path.length ? 'MOVING' : h.target ? 'ENGAGING' : 'HOLDING';
-    if (this.lastHeroState !== state) {
-      const s = $('.hp-state');
-      s.textContent = this.lastHeroState = state;
-      s.dataset.s = state;
-    }
-    for (const b of el.querySelectorAll('.hab')) {
-      const a = b.dataset.a, cd = h.cd[a], max = HERO[a].cd;
-      b.style.setProperty('--cd', (cd / max).toFixed(3));
-      b.classList.toggle('ready', h.alive && cd <= 0);
-      b.disabled = !h.alive;
-      b.querySelector('.hab-cd').textContent = cd > 0 ? Math.ceil(cd) : '';
-    }
-  }
-
   update(dt) {
     const g = this.game;
     if (!g || !this.el) return;
@@ -666,7 +607,6 @@ export class HUD {
     $('.int-fill').style.width = `${fi * 100}%`;
     $('.int-fill').className = 'int-fill ' + (fi > 0.6 ? 'g' : fi > 0.3 ? 'y' : 'r');
     $('.int-val').textContent = `${g.integrity}/${g.maxIntegrity}`;
-    if (g.hero) this.renderHero();
     // speed buttons
     this.el.querySelectorAll('.sp').forEach((b) => b.classList.toggle('on', g.paused ? b.dataset.s === '0' : +b.dataset.s === g.speed));
     // cameo affordability

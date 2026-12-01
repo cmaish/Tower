@@ -136,12 +136,6 @@ export async function renderCameos() {
     rig.root.rotation.y = -0.6;
     out.reinf = shoot(rig.root, 0.8, makeBg(W, H, ['#1f4a5c', '#060c14']));
   }
-  {
-    // the Warden's portrait: a close crop of the upper frame
-    const rig = buildUnitModel(UNIT_BUILDERS.warden ? 'warden' : 'strider');
-    rig.root.rotation.y = -0.45;
-    out.hero = shoot(rig.root, 0.62, makeBg(W, H, ['#1f4a5c', '#060c14']));
-  }
   // Countersong assault squads
   for (const t of ['ranger', 'bastion', 'breaker', 'mendrone', 'aegisplate']) {
     const rig = buildUnitModel(UNIT_BUILDERS[t] ? t : 'guardian');
