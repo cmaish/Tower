@@ -388,7 +388,7 @@ const OPS = [
     w: 40,
     h: 24,
     startCredits: 5000,
-    budgetMul: 0.47,
+    budgetMul: 0.42,
     waves: 16,
     seed: 4202,
     towers: ALL,
