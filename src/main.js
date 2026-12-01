@@ -66,6 +66,12 @@ class App {
     this.canvas = document.getElementById('view');
     this.renderer = new Renderer(this.canvas);
     this.renderer.setQuality(this.settings.quality);
+    // a device that cannot hold the frame rate even at the lowest render scale drops a preset
+    // for this session (the saved setting is untouched)
+    this.renderer.onAutoQuality = (name) => {
+      console.info('[quality] frames are slow: stepping down to', name);
+      this.applyQuality(name);
+    };
     this.audio = new AudioSystem();
     this.menus = new Menus(this);
     this.hud = new HUD(this);
@@ -119,8 +125,8 @@ class App {
     save(LS_SETTINGS, this.settings);
   }
 
-  applyQuality() {
-    this.renderer.setQuality(this.settings.quality);
+  applyQuality(name = this.settings.quality) {
+    this.renderer.setQuality(name);
     if (this.game) {
       this.game.env.setShadowSize(this.renderer.q.shadow);
       this.renderer.setScene(this.game.scene, this.game.cam.camera);

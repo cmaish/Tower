@@ -134,9 +134,8 @@ export class Environment {
     scene.add(sun);
     scene.add(sun.target);
     this.sun = sun;
-    this.flashLight = new THREE.DirectionalLight(0xbcd6ff, 0);
-    this.flashLight.position.set(10, 80, -20);
-    scene.add(this.flashLight);
+    // the lightning light is added on the first strike: an unlit light still costs every pixel
+    this.flashLight = null;
     this.storm = 0;
     this.lightning = 0;
   }
@@ -163,10 +162,16 @@ export class Environment {
   }
 
   strike(intensity = 1) {
+    if (!this.flashLight) {
+      this.flashLight = new THREE.DirectionalLight(0xbcd6ff, 0);
+      this.flashLight.position.set(10, 80, -20);
+      this.scene.add(this.flashLight);
+    }
     this.lightning = Math.max(this.lightning, intensity);
   }
 
   update(dt) {
+    if (!this.flashLight) return;
     if (this.lightning > 0) {
       this.lightning = Math.max(0, this.lightning - dt * 3.5);
       const flick = this.lightning * (0.6 + Math.random() * 0.4);

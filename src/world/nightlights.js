@@ -138,7 +138,9 @@ export class NightLights {
   constructor(game, quality) {
     this.game = game;
     const scene = game.scene, L = game.level;
-    const Q = { low: [0, 0, 0], medium: [4, 0, 0], high: [7, 2, 1], ultra: [10, 3, 2] }[quality] || [4, 0, 0];
+    // [lamp spotlights, vehicle spotlights, of which cast shadows]: every real light is paid for by
+    // every lit pixel; the volumetric cones, halos and ground pools carry the look on their own
+    const Q = { low: [0, 0, 0], medium: [2, 0, 0], high: [3, 0, 0], ultra: [6, 1, 1] }[quality] || [2, 0, 0];
     [this.nSpots, this.nVeh, this.nShadow] = Q;
     // ---------------------------------------------------------------- lamp list
     this.lamps = [];

@@ -40,6 +40,8 @@ three.js / WebGL2: N8AO ambient occlusion, bloom, an anamorphic lens pass (strea
 ACES tone mapping and a cinematic grade; a moving aurora in the sky and on the ground, rain-wet
 ground that mirrors lights, falling Starfall, crystal shading (fresnel, thin-film colour, glints)
 for every Lumen and Shard crystal, and per-act themes.
+Dynamic resolution, and an automatic step down to a lighter preset when a device cannot hold
+the frame rate, keep it playable on slower GPUs.
 
 ## Play
 

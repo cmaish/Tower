@@ -1115,7 +1115,8 @@ export class Game {
     let simDt = dtReal * scale;
     globalUniforms.uTime.value += simDt || 0;
     // fixed-ish substeps for stability at high speed
-    const steps = Math.max(1, Math.ceil(simDt / (1 / 45)));
+    // (capped: on a slow frame at 3x speed, more substeps would only make the next frame slower)
+    const steps = Math.min(8, Math.max(1, Math.ceil(simDt / (1 / 45))));
     const h = simDt / steps;
     for (let s = 0; s < steps && simDt > 0; s++) this.step(h);
     // presentation (real time)

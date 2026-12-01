@@ -131,6 +131,13 @@ export class HUD {
     this.el = el;
     const $ = (s) => el.querySelector(s);
     this.$ = $;
+    const stat = new Map();
+    // for elements that live as long as the HUD (never re-rendered)
+    this.$s = (s) => {
+      let e = stat.get(s);
+      if (!e) stat.set(s, (e = el.querySelector(s)));
+      return e;
+    };
     this.overlay = $('.overlay');
     this.octx = this.overlay.getContext('2d');
     this.radar = $('.radar canvas');
@@ -227,7 +234,8 @@ export class HUD {
 
   resize() {
     if (!this.overlay) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // health pips and labels stay crisp at 1.5x; a full-screen 2x canvas is cleared every frame
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     this.overlay.width = innerWidth * dpr;
     this.overlay.height = innerHeight * dpr;
     this.overlay.style.width = innerWidth + 'px';
@@ -236,8 +244,12 @@ export class HUD {
   }
 
   get sidebarWidth() {
+    // measured once per resize (read every frame for edge scrolling)
+    if (this._sbw !== undefined && this._sbwW === innerWidth && this._sbwH === innerHeight) return this._sbw;
     const sb = this.el?.querySelector('.sidebar');
-    return sb ? sb.getBoundingClientRect().width : 0;
+    this._sbwW = innerWidth;
+    this._sbwH = innerHeight;
+    return (this._sbw = sb ? sb.getBoundingClientRect().width : 0);
   }
 
   // ------------------------------------------------------------------ cameos
@@ -548,10 +560,27 @@ export class HUD {
   }
 
   // ------------------------------------------------------------------ per-frame
+  /** write only on change */
+  txt(e, v) {
+    v = String(v);
+    if (e && e._t !== v) {
+      e._t = v;
+      e.textContent = v;
+    }
+  }
+
+  sty(e, prop, v) {
+    const k = '_s' + prop;
+    if (e && e[k] !== v) {
+      e[k] = v;
+      e.style[prop] = v;
+    }
+  }
+
   update(dt) {
     const g = this.game;
     if (!g || !this.el) return;
-    const $ = this.$;
+    const $ = this.$s;
     // credits ticker (C&C style counting)
     const diff = g.credits - this.shownCredits;
     if (Math.abs(diff) >= 1) {
@@ -570,13 +599,17 @@ export class HUD {
     }
     // power bar
     const maxP = Math.max(100, g.supply, g.demand) * 1.15;
-    $('.pw-supply').style.height = `${(g.supply / maxP) * 100}%`;
-    $('.pw-demand').style.bottom = `${(g.demand / maxP) * 100}%`;
-    $('.powerbar').classList.toggle('low', g.lowPower);
-    $('.pw-low').classList.toggle('hidden', !g.lowPower);
-    $('.powerbar').title = `Power ${g.supply} supply / ${g.demand} demand`;
+    this.sty($('.pw-supply'), 'height', `${((g.supply / maxP) * 100).toFixed(1)}%`);
+    this.sty($('.pw-demand'), 'bottom', `${((g.demand / maxP) * 100).toFixed(1)}%`);
+    if (this.lastLowPower !== g.lowPower) {
+      this.lastLowPower = g.lowPower;
+      $('.powerbar').classList.toggle('low', g.lowPower);
+      $('.pw-low').classList.toggle('hidden', !g.lowPower);
+    }
+    const pt = `Power ${g.supply} supply / ${g.demand} demand`;
+    if ($('.powerbar')._title !== pt) $('.powerbar').title = $('.powerbar')._title = pt;
     // wave
-    $('.wave-n').textContent = g.waveIdx;
+    this.txt($('.wave-n'), g.waveIdx);
     const next = g.nextWave;
     const spawning = g.spawnQueue.length > 0;
     let label, val;
@@ -593,10 +626,15 @@ export class HUD {
     }
     const cvy = g.convoy;
     if (cvy) label = cvy.moving ? 'CRAWLER MOVING' : cvy.pending ? 'CLEAR THE STOP' : `STOP ${cvy.stop + 1}/${cvy.stopAt.length} · ${label}`;
-    $('.wave-label').textContent = label;
-    $('.wave-count').textContent = val;
-    $('.btn-call').disabled = !next || spawning;
-    $('.btn-call').classList.toggle('pulse', !!next && !spawning && g.countdown > 3);
+    this.txt($('.wave-label'), label);
+    this.txt($('.wave-count'), val);
+    const callOff = !next || spawning, pulse = !!next && !spawning && g.countdown > 3;
+    if (this.lastCallOff !== callOff || this.lastPulse !== pulse) {
+      this.lastCallOff = callOff;
+      this.lastPulse = pulse;
+      $('.btn-call').disabled = callOff;
+      $('.btn-call').classList.toggle('pulse', pulse);
+    }
     if (this.lastWaveIdx !== g.waveIdx || this.lastSpawning !== spawning) {
       this.lastWaveIdx = g.waveIdx;
       this.lastSpawning = spawning;
@@ -604,24 +642,34 @@ export class HUD {
     }
     // integrity
     const fi = g.integrity / g.maxIntegrity;
-    $('.int-fill').style.width = `${fi * 100}%`;
-    $('.int-fill').className = 'int-fill ' + (fi > 0.6 ? 'g' : fi > 0.3 ? 'y' : 'r');
-    $('.int-val').textContent = `${g.integrity}/${g.maxIntegrity}`;
+    this.sty($('.int-fill'), 'width', `${(fi * 100).toFixed(1)}%`);
+    const ic = 'int-fill ' + (fi > 0.6 ? 'g' : fi > 0.3 ? 'y' : 'r');
+    if ($('.int-fill')._c !== ic) $('.int-fill').className = $('.int-fill')._c = ic;
+    this.txt($('.int-val'), `${g.integrity}/${g.maxIntegrity}`);
     // speed buttons
-    this.el.querySelectorAll('.sp').forEach((b) => b.classList.toggle('on', g.paused ? b.dataset.s === '0' : +b.dataset.s === g.speed));
+    const spKey = g.paused ? 0 : g.speed;
+    if (this.lastSpKey !== spKey) {
+      this.lastSpKey = spKey;
+      this.el.querySelectorAll('.sp').forEach((b) => b.classList.toggle('on', g.paused ? b.dataset.s === '0' : +b.dataset.s === g.speed));
+    }
     // cameo affordability
     if (this.techEls?.length) this.updateTech();
-    for (const c of this.squadEls || []) c.classList.toggle('poor', g.credits < SQUADS[c.dataset.squad].cost);
-    for (const c of this.cameoEls) {
-      const def = BUILDINGS[c.dataset.type];
-      c.classList.toggle('poor', g.credits < def.tiers[0].cost);
-      const locked = !!def.unique && g.buildings.some((b) => b.type === c.dataset.type);
-      c.classList.toggle('locked', locked);
+    // (affordability only changes with credits or buildings)
+    const afKey = g.credits + '|' + g.buildings.length;
+    if (this.lastAfKey !== afKey) {
+      this.lastAfKey = afKey;
+      for (const c of this.squadEls || []) c.classList.toggle('poor', g.credits < SQUADS[c.dataset.squad].cost);
+      for (const c of this.cameoEls) {
+        const def = BUILDINGS[c.dataset.type];
+        c.classList.toggle('poor', g.credits < def.tiers[0].cost);
+        const locked = !!def.unique && g.buildings.some((b) => b.type === c.dataset.type);
+        c.classList.toggle('locked', locked);
+      }
     }
     // powers
     const pw = g.powers;
     const setP = (key, st, unlocked) => {
-      const btn = this.el.querySelector(`.power-btn[data-p="${key}"]`);
+      const btn = $(`.power-btn[data-p="${key}"]`);
       if (!btn) return;
       if (g.powerLocked(key)) {
         btn.classList.add('locked');
@@ -629,13 +677,17 @@ export class HUD {
         const ps = btn.querySelector('.ps');
         const lbl = g.rules.lockPowers?.[key]?.label || 'OFFLINE';
         if (ps.textContent !== lbl) ps.textContent = lbl;
-        btn.querySelector('.pw-charge').style.height = '100%';
+        this.sty(btn.querySelector('.pw-charge'), 'height', '100%');
         return;
       }
       const f = st.ready ? 1 : st.charge / st.time;
-      btn.querySelector('.pw-charge').style.height = `${(1 - f) * 100}%`;
-      btn.classList.toggle('ready', st.ready && unlocked);
-      btn.classList.toggle('locked', !unlocked);
+      this.sty(btn._pc || (btn._pc = btn.querySelector('.pw-charge')), 'height', `${((1 - f) * 100).toFixed(1)}%`);
+      const cls = (st.ready && unlocked ? 'r' : '') + (unlocked ? '' : 'l');
+      if (btn._cls !== cls) {
+        btn._cls = cls;
+        btn.classList.toggle('ready', st.ready && unlocked);
+        btn.classList.toggle('locked', !unlocked);
+      }
       const ps = btn.querySelector('.ps');
       const txt = !unlocked ? 'NEEDS UPLINK' : st.ready ? 'READY' : `${Math.ceil(st.time - st.charge)}s`;
       if (ps.textContent !== txt) ps.textContent = txt;
@@ -647,11 +699,14 @@ export class HUD {
     // (in Countersong the bar tracks the Synod Core, or the Crown, unless a boss is walking)
     const boss = g.enemies.find((e) => e.boss && e.alive) || (g.offense?.core.alive ? g.offense.core : null);
     const bb = $('.bossbar');
-    bb.classList.toggle('hidden', !boss);
+    if (this.lastBossOn !== !!boss) {
+      this.lastBossOn = !!boss;
+      bb.classList.toggle('hidden', !boss);
+    }
     if (boss) {
       const nm = boss.def.name.toUpperCase();
       if (this.lastBossName !== nm) $('.bb-name').textContent = this.lastBossName = nm;
-      $('.bb-fill').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
+      this.sty($('.bb-fill'), 'width', `${((boss.hp / boss.maxHp) * 100).toFixed(1)}%`);
     }
     this.updateSelection();
     this.drawRadar(dt);

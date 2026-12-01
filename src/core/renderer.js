@@ -1,11 +1,10 @@
 // WebGL2 renderer with HDR post-processing chain:
-// [N8AO ambient occlusion | RenderPass] -> Unreal bloom -> ACES output -> cinematic grade -> SMAA/FXAA
+// [N8AO ambient occlusion | RenderPass] -> Unreal bloom -> lens -> ACES output + cinematic grade (one pass) -> SMAA/FXAA
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { N8AOPass } from 'n8ao';
@@ -15,9 +14,20 @@ import { LensPass } from './lens.js';
 // and the bloom pass blends back onto that target, which is where flicker shows up.
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
+// Tone mapping and sRGB encoding (what three's OutputPass does) are folded into the grade, so the
+// chain spends one full-resolution pass on them instead of two. Each sample is tone-mapped and
+// encoded before grading, exactly as the separate passes did.
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
+    toneMappingExposure: { value: 1 },
+    // the lens pass's streak and glow, added here instead of in a pass of their own
+    tStreak: { value: null },
+    tGlow: { value: null },
+    tDirt: { value: null },
+    uStreak: { value: 0 },
+    uDirt: { value: 0 },
+    uStreakTint: { value: new THREE.Color(1, 1, 1) },
     uTime: { value: 0 },
     uRes: { value: new THREE.Vector2(1, 1) },
     uVignette: { value: 0.55 },
@@ -34,10 +44,40 @@ const GradeShader = {
     uScan: { value: 0 },
   },
   vertexShader: /* glsl */ `
+    precision highp float;
+    uniform mat4 modelViewMatrix;
+    uniform mat4 projectionMatrix;
+    attribute vec3 position;
+    attribute vec2 uv;
     varying vec2 vUv;
     void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
+    precision highp float;
     uniform sampler2D tDiffuse;
+    #ifdef LENS
+      uniform sampler2D tStreak, tGlow, tDirt;
+      uniform float uStreak, uDirt;
+      uniform vec3 uStreakTint;
+    #endif
+    #include <tonemapping_pars_fragment>
+    #include <colorspace_pars_fragment>
+    vec3 outputOf(vec3 c){
+      #ifdef ACES_FILMIC_TONE_MAPPING
+        c = ACESFilmicToneMapping(c);
+      #elif defined( AGX_TONE_MAPPING )
+        c = AgXToneMapping(c);
+      #elif defined( NEUTRAL_TONE_MAPPING )
+        c = NeutralToneMapping(c);
+      #elif defined( REINHARD_TONE_MAPPING )
+        c = ReinhardToneMapping(c);
+      #elif defined( LINEAR_TONE_MAPPING )
+        c = LinearToneMapping(c);
+      #endif
+      #ifdef SRGB_TRANSFER
+        c = sRGBTransferOETF(vec4(c, 1.0)).rgb;
+      #endif
+      return c;
+    }
     uniform float uTime, uVignette, uGrain, uCA, uSat, uContrast, uFlash, uDesat, uDamage, uScan;
     uniform vec2 uRes;
     uniform vec3 uLift, uGain, uFlashColor;
@@ -48,9 +88,13 @@ const GradeShader = {
       float r2 = dot(dc, dc);
       vec2 off = dc * r2 * uCA * 4.0;
       vec3 col;
-      col.r = texture2D(tDiffuse, vUv - off).r;
-      col.g = texture2D(tDiffuse, vUv).g;
-      col.b = texture2D(tDiffuse, vUv + off).b;
+      vec3 lens = vec3(0.0);
+      #ifdef LENS
+        lens = texture2D(tStreak, vUv).rgb * uStreakTint * uStreak + texture2D(tGlow, vUv).rgb * (0.15 + texture2D(tDirt, vUv).r * 1.6) * uDirt;
+      #endif
+      col.r = outputOf(texture2D(tDiffuse, vUv - off).rgb + lens).r;
+      col.g = outputOf(texture2D(tDiffuse, vUv).rgb + lens).g;
+      col.b = outputOf(texture2D(tDiffuse, vUv + off).rgb + lens).b;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(l), col, uSat * (1.0 - uDesat));
       col = (col - 0.5) * uContrast + 0.5;
@@ -66,12 +110,60 @@ const GradeShader = {
     }`,
 };
 
+// shadowEvery: the sun's shadow map covers the whole (fixed) map, so it only needs redrawing when
+// something moves; redrawing it every other frame halves the shadow pass for no visible change.
+// lights: pooled point lights for muzzle flashes and blasts. Every light is paid for by every lit
+// pixel, so the pools stay small.
 export const QUALITY = {
-  low: { ao: false, bloom: true, lens: false, bloomRes: 0.35, shadow: 1024, maxDPR: 1, aa: 'fxaa', lights: 2, particles: 0.5 },
-  medium: { ao: false, bloom: true, bloomRes: 0.5, shadow: 2048, maxDPR: 1.25, aa: 'smaa', lights: 4, particles: 0.8 },
-  high: { ao: true, aoHalf: true, bloom: true, bloomRes: 0.5, shadow: 4096, maxDPR: 1.5, aa: 'smaa', lights: 6, particles: 1 },
-  ultra: { ao: true, aoHalf: false, bloom: true, bloomRes: 0.5, shadow: 4096, maxDPR: 2, aa: 'smaa', lights: 8, particles: 1 },
+  low: { ao: false, bloom: true, lens: false, bloomRes: 0.35, shadow: 1024, shadowEvery: 2, maxDPR: 1, aa: 'fxaa', lights: 2, particles: 0.5 },
+  medium: { ao: false, bloom: true, bloomRes: 0.5, shadow: 2048, shadowEvery: 2, maxDPR: 1.25, aa: 'smaa', lights: 3, particles: 0.8 },
+  high: { ao: true, aoHalf: true, bloom: true, bloomRes: 0.5, shadow: 2048, shadowEvery: 2, maxDPR: 1.25, aa: 'smaa', lights: 4, particles: 1 },
+  ultra: { ao: true, aoHalf: false, bloom: true, bloomRes: 0.5, shadow: 4096, shadowEvery: 1, maxDPR: 2, aa: 'smaa', lights: 6, particles: 1 },
 };
+const LOWER = { ultra: 'high', high: 'medium', medium: 'low' };
+
+const TONE_DEFINES = {
+  [THREE.LinearToneMapping]: 'LINEAR_TONE_MAPPING',
+  [THREE.ReinhardToneMapping]: 'REINHARD_TONE_MAPPING',
+  [THREE.ACESFilmicToneMapping]: 'ACES_FILMIC_TONE_MAPPING',
+  [THREE.AgXToneMapping]: 'AGX_TONE_MAPPING',
+  [THREE.NeutralToneMapping]: 'NEUTRAL_TONE_MAPPING',
+};
+
+/** Output (tone mapping + colour space) and the cinematic grade in a single full-screen pass. */
+class GradeOutputPass extends Pass {
+  constructor() {
+    super();
+    this.uniforms = THREE.UniformsUtils.clone(GradeShader.uniforms);
+    this.material = new THREE.RawShaderMaterial({ name: 'GradeOutput', uniforms: this.uniforms, vertexShader: GradeShader.vertexShader, fragmentShader: GradeShader.fragmentShader });
+    this.fsQuad = new FullScreenQuad(this.material);
+    this.key = null;
+    this.lens = false;
+  }
+
+  render(renderer, writeBuffer, readBuffer) {
+    this.uniforms.tDiffuse.value = readBuffer.texture;
+    this.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
+    const key = renderer.outputColorSpace + '|' + renderer.toneMapping + '|' + this.lens;
+    if (this.key !== key) {
+      this.key = key;
+      const d = {};
+      if (THREE.ColorManagement.getTransfer(renderer.outputColorSpace) === THREE.SRGBTransfer) d.SRGB_TRANSFER = '';
+      if (TONE_DEFINES[renderer.toneMapping]) d[TONE_DEFINES[renderer.toneMapping]] = '';
+      if (this.lens) d.LENS = '';
+      this.material.defines = d;
+      this.material.needsUpdate = true;
+    }
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    if (!this.renderToScreen && this.clear) renderer.clear();
+    this.fsQuad.render(renderer);
+  }
+
+  dispose() {
+    this.material.dispose();
+    this.fsQuad.dispose();
+  }
+}
 
 export class Renderer {
   constructor(canvas) {
@@ -188,8 +280,11 @@ export class Renderer {
         composer.addPass(this.lens);
       }
     }
-    composer.addPass(new OutputPass());
-    const grade = new ShaderPass(GradeShader);
+    const grade = new GradeOutputPass();
+    if (this.lens) {
+      this.lens.foldInto(grade.uniforms);
+      grade.lens = true;
+    }
     grade.uniforms.uRes.value.set(w, h);
     if (this.grade) {
       for (const k of ['uVignette', 'uGrain', 'uCA', 'uSat', 'uContrast', 'uDesat']) grade.uniforms[k].value = this.grade.uniforms[k].value;
@@ -260,6 +355,10 @@ export class Renderer {
       this.applySize();
     }
     this.renderer.info.reset();
+    const sm = this.renderer.shadowMap;
+    sm.autoUpdate = false;
+    this.shadowFrame = ((this.shadowFrame || 0) + 1) % (this.q.shadowEvery || 1);
+    if (this.shadowFrame === 0) sm.needsUpdate = true;
     this.grade.uniforms.uTime.value = time;
     this.composer.render(dt);
     this.adapt(dt);
@@ -271,6 +370,8 @@ export class Renderer {
    * 60 fps reads as "slow" and the next one down reads as "fast"; without memory the scale would
    * bounce between them every few seconds. A scale that proved too slow is therefore not retried
    * until a back-off expires, and the back-off doubles each time (15 s up to 4 min).
+   * If frames are still slow at the lowest scale, the preset itself steps down (Ultra to High to
+   * Medium to Low) for the rest of the session, through onAutoQuality; the saved setting is kept.
    */
   adapt(dt) {
     if (this.lockScale) return;
@@ -284,13 +385,21 @@ export class Renderer {
     const med = sorted[Math.floor(sorted.length * 0.5)];
     const round = (v) => Math.round(v * 100) / 100;
     let next = this.dprScale;
-    if (med > 1 / 40 && this.dprScale > 0.55) {
+    if (med > 1 / 48 && this.dprScale <= 0.7 + 1e-3 && LOWER[this.qualityName] && this.onAutoQuality && !this.lockQuality) {
+      this.slowAtFloor = (this.slowAtFloor || 0) + 1;
+      if (this.slowAtFloor >= 2) {
+        this.slowAtFloor = 0;
+        this.onAutoQuality(LOWER[this.qualityName]);
+        return;
+      }
+    } else this.slowAtFloor = 0;
+    if (med > 1 / 48 && this.dprScale > 0.7) {
       this.failScale = this.dprScale;
       this.backoff = Math.min(240, (this.backoff || 7.5) * 2);
       this.retryAt = this.clock + this.backoff;
       // a raise that failed straight away goes back to the scale that held; otherwise step down
       const raiseFailed = this.raisedFrom && this.clock - this.raisedAt < 8;
-      next = raiseFailed ? this.raisedFrom : round(Math.max(0.55, this.dprScale - 0.15));
+      next = raiseFailed ? this.raisedFrom : round(Math.max(0.7, this.dprScale - 0.15));
       this.raisedFrom = 0;
     } else if (med < 1 / 58 && this.dprScale < 1) {
       const up = round(Math.min(1, this.dprScale + 0.1));

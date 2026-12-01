@@ -156,6 +156,15 @@ export class LensPass extends Pass {
     this.rtGlow.setSize(Math.max(2, this.w >> 1), Math.max(2, this.h >> 1));
   }
 
+  /**
+   * Fold the composite into a later full-screen pass (the grade): that pass adds the streak and
+   * glow itself, so this pass only does its quarter-resolution work and passes the frame through.
+   */
+  foldInto(uniforms) {
+    this.fold = uniforms;
+    this.needsSwap = false;
+  }
+
   render(renderer, writeBuffer, readBuffer) {
     const q = this.quad;
     const run = (mat, target) => {
@@ -178,6 +187,16 @@ export class LensPass extends Pass {
     this.glow.uniforms.tDiffuse.value = this.rtBright.texture;
     this.glow.uniforms.uStep.value.set(3 / this.w, 3 / this.h);
     run(this.glow, this.rtGlow);
+    if (this.fold) {
+      const f = this.fold, c = this.comp.uniforms;
+      f.tStreak.value = this.rtB.texture;
+      f.tGlow.value = this.rtGlow.texture;
+      f.tDirt.value = c.tDirt.value;
+      f.uStreak.value = c.uStreak.value;
+      f.uDirt.value = c.uDirt.value;
+      f.uStreakTint.value.copy(c.uStreakTint.value);
+      return;
+    }
     this.comp.uniforms.tDiffuse.value = readBuffer.texture;
     this.comp.uniforms.tStreak.value = this.rtB.texture;
     this.comp.uniforms.tGlow.value = this.rtGlow.texture;
